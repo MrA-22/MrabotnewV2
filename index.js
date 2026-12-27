@@ -14,6 +14,7 @@ import antiStatusMention, { rememberStatusPermission } from './lib/AntiStatus.js
 import { generateGroupEventCard } from './lib/profileCard.js'
 import { rememberContactsBatch, rememberMessagePushName, resolveMemberDisplayName } from './lib/contactCache.js'
 import { isLocalAIOnline, getOllamaConfig } from './lib/localAI.js'
+import { startSteviaReminderScheduler } from './lib/steviaReminder.js'
 const origLog = console.log
 import express from "express";
 import qrcode from "qrcode"; 
@@ -1326,6 +1327,7 @@ async function startBot() {
             const t = setTimeout(() => updateGroupCache().catch(() => {}), 15000);
             if (typeof t.unref === 'function') t.unref();
             startScheduler();
+            startSteviaReminderScheduler(sock);
         }
     });
     

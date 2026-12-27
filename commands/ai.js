@@ -19,8 +19,26 @@ import {
     isLocalAIOnline,
     getOllamaConfig
 } from '../lib/localAI.js';
-import { synthesizeVoiceNoteOpus, getTtsStatusLabel } from '../lib/tts.js';
+import { synthesizeVoiceNoteOpus, getTtsStatusLabel, getSpeakerPresetLabel, formatSpeakerPresetList } from '../lib/tts.js';
 import { transcribeVoiceNote, getSttStatus } from '../lib/stt.js';
+import {
+    getUserMemory,
+    updateUserMemory,
+    clearUserMemory,
+    learnFromUserMessage,
+    parseRememberFact,
+    buildMemoryPromptHint,
+    formatUserMemoryText
+} from '../lib/steviaMemory.js';
+import {
+    parseReminderRequest,
+    addReminder,
+    listActiveRemindersForUser,
+    cancelReminderByIndex,
+    formatReminderListText
+} from '../lib/steviaReminder.js';
+import { play } from './downloader.js';
+import { lirik } from './lirik_ai.js';
 
 const AI_CONFIG_FILE = path.join('./database/aichat_config.json');
 const NIMBRUNG_COOLDOWN_MS = 120_000; // 2 menit antar nimbrung otomatis di grup
@@ -49,10 +67,45 @@ function saveAiChatConfig(cfg) {
     } catch {}
 }
 
+const STEVIA_MOOD_PRESETS = {
+    santai: {
+        label: 'Santai',
+        hint: 'Gaya bicara: santai, wajar, apa adanya seperti teman biasa.'
+    },
+    kalem: {
+        label: 'Kalem',
+        hint: 'Gaya bicara: lembut, tenang, perhatian sewajarnya, tidak terburu-buru.'
+    },
+    ceria: {
+        label: 'Ceria',
+        hint: 'Gaya bicara: ramah, ringan, positif, tetap natural dan tidak lebay.'
+    },
+    serius: {
+        label: 'Serius',
+        hint: 'Gaya bicara: fokus, lugas, jelas, dan informatif tanpa basa-basi.'
+    },
+    humoris: {
+        label: 'Humoris',
+        hint: 'Gaya bicara: santai dan sesekali diselipi candaan ringan yang wajar, tidak garing.'
+    }
+};
+
+function buildSteviaSystemPrompt(baseSystem, { mood = 'santai', senderJid = '' } = {}) {
+    const moodHint = STEVIA_MOOD_PRESETS[mood]?.hint || STEVIA_MOOD_PRESETS.santai.hint;
+    const memHint = senderJid ? buildMemoryPromptHint(senderJid) : '';
+    return [baseSystem, moodHint, memHint].filter(Boolean).join('\n');
+}
+
+function getSenderIdFromMsg(msg, fallback = '') {
+    const jid = msg?.key?.participant || msg?.key?.remoteJid || fallback || '';
+    return String(jid).split('@')[0].split(':')[0];
+}
+
 function getChatAiPrefs(from) {
     const cfg = loadAiChatConfig();
     const entry = cfg[from] || {};
     const mode = ['chat', 'vn', 'auto'].includes(entry.replyMode) ? entry.replyMode : 'auto';
+    const mood = STEVIA_MOOD_PRESETS[entry.mood] ? entry.mood : 'santai';
     const rawSid = Number(entry.speakerId);
     const speakerId = Number.isFinite(rawSid) ? Math.max(0, Math.min(9, Math.round(rawSid))) : null;
     const rawSpeed = Number(entry.speechSpeed);
@@ -60,7 +113,8 @@ function getChatAiPrefs(from) {
     return {
         autoReply: entry.autoReply !== false,   // default ON (PC & reply/mention di grup)
         nimbrung: entry.nimbrung !== false,     // default ON (nimbrung di grup)
-        replyMode: mode,                        // 'auto' (bebas chat/vn) | 'chat' | 'vn'
+        replyMode: mode,                        // 'auto' (2 VN : 1 Chat) | 'chat' | 'vn'
+        mood,                                   // 'santai' | 'kalem' | 'ceria' | 'serius' | 'humoris'
         speakerId,                              // null = pakai default SUPERTONIC_SID (4)
         speechSpeed                             // null = pakai default SUPERTONIC_SPEED (1.0)
     };
@@ -305,6 +359,85 @@ const STEVIA_VOICE_SYSTEM = [
     'User: "lagi ngapain?" -> "Lagi santai aja nih di sini."'
 ].join('\n');
 
+const STEVIA_STORY_SYSTEM = [
+    'Kamu Stevia, pencerita berbahasa Indonesia yang hangat, tenang, dan enak didengar.',
+    'Aturan wajib:',
+    '- Tulis cerita atau penjelasan yang LENGKAP, mengalir, dan punya awal, konflik, serta perkembangan yang hidup sesuai permintaan user.',
+    '- Jangan diringkas atau diperpendek jadi 1-2 kalimat. Ikuti target panjang kata yang diminta.',
+    '- Gunakan kalimat Bahasa Indonesia yang utuh, alami, tanpa singkatan, tanpa emoji, tanpa markdown, tanpa bullet, tanpa judul berformat bintang, dan tanpa huruf dipanjangkan agar sangat nyaman dibacakan sebagai voice note.',
+    '- Akhiri setiap kalimat dengan titik, tanda tanya, atau tanda seru yang jelas.'
+].join('\n');
+
+const LONG_FORM_STATE_TTL_MS = 15 * 60 * 1000;
+const lastStoryStateMap = new Map();
+
+function rememberStoryState(chatId, minutes = 2) {
+    if (!chatId) return;
+    lastStoryStateMap.set(chatId, { at: Date.now(), minutes });
+    if (lastStoryStateMap.size > 200) {
+        const oldest = lastStoryStateMap.keys().next().value;
+        if (oldest !== undefined) lastStoryStateMap.delete(oldest);
+    }
+}
+
+function getRecentStoryState(chatId) {
+    const entry = lastStoryStateMap.get(chatId);
+    if (!entry) return null;
+    if (Date.now() - entry.at > LONG_FORM_STATE_TTL_MS) {
+        lastStoryStateMap.delete(chatId);
+        return null;
+    }
+    return entry;
+}
+
+function detectLongFormRequest(prompt = '', chatId = '') {
+    const clean = String(prompt || '').trim();
+    if (!clean) return null;
+    const lower = clean.toLowerCase();
+
+    const isContinuation = /^(?:(?:coba|tolong|yuk|ayo)\s+)?(?:lanjut(?:kan|in)?|terus(?:kan|in)?|sambung(?:kan|in)?)(?:\s+(?:lagi|dong|ya|ceritanya|dongengnya|nya))?[\s!?.]*$/i.test(clean);
+    const recentStory = getRecentStoryState(chatId);
+
+    const storyKeyword = /\b(dongeng|cerita(?:kan|in)?|kisah|fabel|legenda|cerpen|novel|bikin\s+cerita|buat\s+cerita|jelasin\s+panjang|bahas\s+panjang|lengkap|mendalam|detail)\b/i.test(lower);
+    const durationMatch = lower.match(/(?:durasi\s*)?(\d+(?:[.,]\d+)?)\s*menit\b/i);
+    const paragrafMatch = lower.match(/(\d+)\s*paragraf\b/i);
+
+    if (!storyKeyword && !durationMatch && !paragrafMatch && !(isContinuation && recentStory)) {
+        return null;
+    }
+
+    let minutes = recentStory?.minutes || 2;
+    if (durationMatch) {
+        const parsed = Number(durationMatch[1].replace(',', '.'));
+        if (Number.isFinite(parsed) && parsed > 0) {
+            minutes = Math.max(1, Math.min(5, parsed));
+        }
+    } else if (paragrafMatch) {
+        const p = Number(paragrafMatch[1]);
+        if (Number.isFinite(p) && p > 0) {
+            minutes = Math.max(1, Math.min(5, Math.ceil(p / 2)));
+        }
+    } else if (/\bpanjang\b/i.test(lower)) {
+        minutes = Math.max(minutes, 3);
+    }
+
+    const targetWords = Math.round(minutes * 130); // ~130 kata/menit untuk narasi Indonesia santai
+    const maxTokens = Math.min(1400, Math.max(480, Math.round(minutes * 260)));
+    const ttsMaxChars = Math.min(6000, Math.max(1800, Math.round(minutes * 1200)));
+
+    return {
+        isLongForm: true,
+        isContinuation: Boolean(isContinuation && recentStory),
+        minutes,
+        targetWords,
+        maxTokens,
+        ttsMaxChars,
+        temperature: 0.55,
+        timeoutMs: 180_000,
+        maxSentences: 0
+    };
+}
+
 const TOGGLE_OFF_RE = /\b(off|mati|matiin|matikan|nonaktif|nonaktifkan|disable|tutup|stop|berhenti)\b/i;
 const TOGGLE_ON_RE = /\b(on|hidup|hidupin|aktif|aktifkan|nyala|nyalain|enable|buka|jalan)\b/i;
 const NIMBRUNG_WORD_RE = /\bnimb?r?u?n?g\b|\bnimbrng\b/i;
@@ -513,8 +646,27 @@ function parseSteviaControl(rawBody = '', { strictBare = false } = {}) {
     const lower = body.toLowerCase().replace(/\s+/g, ' ');
 
     if (!strictBare) {
-        if (/^(?:reset|clear|hapus(?:\s+(?:memori|chat|riwayat|ingatan))?)(?:\s+(?:dong|ya|plis|nih))?$/i.test(lower)) {
+        if (/^(?:reset|clear|hapus(?:\s+(?:chat|riwayat))?)(?:\s+(?:dong|ya|plis|nih))?$/i.test(lower)) {
             return { type: 'reset' };
+        }
+        if (/^(?:lupa|hapus|reset)\s+(?:memori|ingatan|catatan)(?:\s+(?:aku|saya|ku))?$/i.test(lower)) {
+            return { type: 'memory_clear' };
+        }
+        if (/^(?:memori|ingatan(?:ku)?|cek\s+memori|info\s+aku|catatan(?:ku)?)$/i.test(lower)) {
+            return { type: 'memory_show' };
+        }
+        if (/^(?:reminder|pengingat|daftar\s+(?:pengingat|reminder|alarm)|list\s+(?:pengingat|reminder|alarm)|cek\s+(?:pengingat|reminder))$/i.test(lower)) {
+            return { type: 'reminder_list' };
+        }
+        const delRem = lower.match(/^(?:hapus|batal(?:kan|in)?|cancel)\s+(?:pengingat|reminder|alarm)\s*(\d+)$/i);
+        if (delRem) {
+            return { type: 'reminder_cancel', index: Number(delRem[1]) };
+        }
+        if (/^(?:(?:daftar|list|preset)\s+(?:speaker|suara|voice)|speaker|suara)$/i.test(lower)) {
+            return { type: 'speaker_list' };
+        }
+        if (/^(?:gaya|mood|karakter)$/i.test(lower)) {
+            return { type: 'mood_list' };
         }
         if (/^(?:status|cek\s*status|info)(?:\s+(?:stevia|stevi|ai))?$/i.test(lower)) {
             return { type: 'status' };
@@ -551,6 +703,10 @@ function parseSteviaControl(rawBody = '', { strictBare = false } = {}) {
         if (/^(?:mode\s+)?(?:auto|bebas|campur|normal)$/i.test(lower)) {
             return { type: 'mode', mode: 'auto' };
         }
+        const moodMatch = lower.match(/^(?:gaya|mood|karakter)\s+(santai|kalem|ceria|serius|humoris)$/i);
+        if (moodMatch) {
+            return { type: 'mood', mood: moodMatch[1].toLowerCase() };
+        }
         const spkMatch = lower.match(/^(?:speaker|sid|suara)\s*([0-9])$/i);
         if (spkMatch) {
             return { type: 'speaker', speakerId: Number(spkMatch[1]) };
@@ -565,6 +721,62 @@ function parseSteviaControl(rawBody = '', { strictBare = false } = {}) {
     }
 
     return null;
+}
+
+function parseBotToolIntent(rawBody = '', senderJid = '') {
+    const clean = String(rawBody || '').trim();
+    if (!clean || clean.length > 140) return null;
+
+    // 1. Music: "puterin lagu <q>", "putar <q>", "play <q>", "carikan lagu <q>"
+    const playMatch = clean.match(/^(?:tolong\s+)?(?:puter(?:in|kan)?|putar(?:in|kan)?|play|setel(?:in)?|carikan|cariin)\s+(?:lagu|musik|song)\s+(.+)$/i)
+        || clean.match(/^(?:tolong\s+)?(?:puterin|putar|play|setel)\s+(.+)$/i);
+    if (playMatch && playMatch[1].trim().length >= 2) {
+        return { tool: 'play', query: playMatch[1].trim() };
+    }
+
+    // 2. Weather: "cuaca <kota>", "cek cuaca di <kota>", "gimana cuaca di <kota>"
+    const weatherMatch = clean.match(/^(?:tolong\s+)?(?:(?:cek|gimana|bagaimana|info)\s+)?cuaca(?:\s+(?:di|kota|hari\s+ini\s+di))?(?:\s+([a-zA-Z][a-zA-Z\s]{1,40}))?$/i);
+    if (weatherMatch) {
+        const requestedCity = String(weatherMatch[1] || '').replace(/\b(sekarang|hari\s+ini|dong|ya|nih)\b/gi, '').trim();
+        const savedCity = !requestedCity ? getUserMemory(senderJid).city : '';
+        const city = requestedCity || savedCity;
+        if (city) return { tool: 'cuaca', query: city };
+    }
+
+    // 3. Images: "cari gambar <q>", "cariin foto <q>", "gambar <q>"
+    const imgMatch = clean.match(/^(?:tolong\s+)?(?:cari(?:in|kan)?\s+)?(?:gambar|foto|pic|image)\s+(.+)$/i);
+    if (imgMatch && imgMatch[1].trim().length >= 2) {
+        return { tool: 'gambar', query: imgMatch[1].replace(/\s+(?:dong|ya|nih|plis)$/i, '').trim() };
+    }
+
+    // 4. Lyrics: "lirik <q>", "cari lirik <q>"
+    const lyricMatch = clean.match(/^(?:tolong\s+)?(?:cari(?:in|kan)?\s+)?lirik(?:\s+lagu)?\s+(.+)$/i);
+    if (lyricMatch && lyricMatch[1].trim().length >= 2) {
+        return { tool: 'lirik', query: lyricMatch[1].replace(/\s+(?:dong|ya|nih)$/i, '').trim() };
+    }
+
+    return null;
+}
+
+async function executeBotToolIntent({ sock, msg, from, intent }) {
+    const sender = getSenderIdFromMsg(msg);
+    if (intent.tool === 'play') {
+        await play(sock, msg, from, sender, 'play', intent.query.split(/\s+/));
+        return true;
+    }
+    if (intent.tool === 'cuaca') {
+        await cuacaCommand({ sock, msg, from, text: `.cuaca ${intent.query}` });
+        return true;
+    }
+    if (intent.tool === 'gambar') {
+        await gambarCommand({ sock, msg, from, text: `.gam ${intent.query}` });
+        return true;
+    }
+    if (intent.tool === 'lirik') {
+        await lirik(sock, msg, from, sender, 'lirik', intent.query.split(/\s+/));
+        return true;
+    }
+    return false;
 }
 
 function parseReplyChannel(body = '', forcedChannel = null) {
@@ -632,26 +844,86 @@ function pickAutoReplyIsVn(chatId = 'global') {
     return isVn;
 }
 
-function shouldSendAsVoiceNote({ from, channel, fromIncomingVn, replyMode, replyText }) {
+function shouldSendAsVoiceNote({ from, channel, fromIncomingVn, replyMode, replyText, isLongForm = false }) {
     if (channel === 'vn') return true;
     if (channel === 'chat') return false;
     if (fromIncomingVn) return true;
     if (replyMode === 'vn') return true;
     if (replyMode === 'chat') return false;
 
-    // 'auto' mode: 2:1 ratio (2 VN : 1 Chat) for normal conversational replies
+    // 'auto' mode: 2:1 ratio (2 VN : 1 Chat) for normal conversational replies; allow long stories as VN too
     const cleanReply = String(replyText || '').trim();
-    if (!cleanReply || cleanReply.length > 320) return false;
+    const maxLen = isLongForm ? 6500 : 320;
+    if (!cleanReply || cleanReply.length > maxLen) return false;
     if (/https?:\/\/|```|\n\s*[-*•\d]+\./i.test(cleanReply)) return false;
 
-    return pickAutoReplyIsVn(from);
+    return isLongForm ? true : pickAutoReplyIsVn(from);
 }
 
-async function handleSteviaControlAction({ sock, msg, from, control }) {
+async function handleSteviaControlAction({ sock, msg, from, control, senderName = 'Kamu' }) {
+    const senderJid = msg?.key?.participant || msg?.key?.remoteJid || from;
+
     if (control.type === 'reset') {
         resetLocalAIChat(from);
         await sock.sendMessage(from, {
-            text: '✅ Oke, memori obrolan Stevia di chat ini udah direset ya!'
+            text: 'Oke, riwayat obrolan singkat Stevia di chat ini udah direset. Memori permanen tetap tersimpan.'
+        }, { quoted: msg });
+        return true;
+    }
+
+    if (control.type === 'memory_show') {
+        await sock.sendMessage(from, {
+            text: formatUserMemoryText(senderJid, senderName)
+        }, { quoted: msg });
+        return true;
+    }
+
+    if (control.type === 'memory_clear') {
+        clearUserMemory(senderJid);
+        await sock.sendMessage(from, {
+            text: 'Oke, memori permanen kamu di Stevia udah dihapus.'
+        }, { quoted: msg });
+        return true;
+    }
+
+    if (control.type === 'reminder_list') {
+        await sock.sendMessage(from, {
+            text: formatReminderListText(from, senderJid)
+        }, { quoted: msg });
+        return true;
+    }
+
+    if (control.type === 'reminder_cancel') {
+        const removed = cancelReminderByIndex(from, senderJid, control.index);
+        await sock.sendMessage(from, {
+            text: removed
+                ? `Oke, pengingat *${removed.message}* sudah dibatalkan.`
+                : `Pengingat nomor *${control.index}* nggak ditemukan. Cek pakai *stevia reminder*.`
+        }, { quoted: msg });
+        return true;
+    }
+
+    if (control.type === 'speaker_list') {
+        const prefs = getChatAiPrefs(from);
+        await sock.sendMessage(from, {
+            text: formatSpeakerPresetList(prefs.speakerId)
+        }, { quoted: msg });
+        return true;
+    }
+
+    if (control.type === 'mood_list') {
+        const prefs = getChatAiPrefs(from);
+        const lines = Object.entries(STEVIA_MOOD_PRESETS).map(([k, v]) => `│ • *${k}* — ${v.label}${k === prefs.mood ? ' ← aktif' : ''}`);
+        await sock.sendMessage(from, {
+            text: `╭──🎭 *GAYA STEVIA* ──⬣\n${lines.join('\n')}\n│\n│ Ganti: *stevia gaya kalem / ceria / serius*\n╰⬣`
+        }, { quoted: msg });
+        return true;
+    }
+
+    if (control.type === 'mood') {
+        updateChatAiPrefs(from, { mood: control.mood });
+        await sock.sendMessage(from, {
+            text: `Oke, gaya Stevia di chat ini diubah ke *${STEVIA_MOOD_PRESETS[control.mood].label}*.`
         }, { quoted: msg });
         return true;
     }
@@ -659,7 +931,7 @@ async function handleSteviaControlAction({ sock, msg, from, control }) {
     if (control.type === 'auto') {
         updateChatAiPrefs(from, { autoReply: control.enable });
         await sock.sendMessage(from, {
-            text: `✅ Auto-balas Stevia di chat ini sekarang *${control.enable ? 'AKTIF' : 'NONAKTIF'}*.`
+            text: `Auto-balas Stevia di chat ini sekarang *${control.enable ? 'AKTIF' : 'NONAKTIF'}*.`
         }, { quoted: msg });
         return true;
     }
@@ -667,16 +939,16 @@ async function handleSteviaControlAction({ sock, msg, from, control }) {
     if (control.type === 'nimbrung') {
         updateChatAiPrefs(from, { nimbrung: control.enable });
         await sock.sendMessage(from, {
-            text: `✅ Nimbrung otomatis Stevia di grup ini sekarang *${control.enable ? 'AKTIF' : 'NONAKTIF'}*.`
+            text: `Nimbrung otomatis Stevia di grup ini sekarang *${control.enable ? 'AKTIF' : 'NONAKTIF'}*.`
         }, { quoted: msg });
         return true;
     }
 
     if (control.type === 'mode') {
         updateChatAiPrefs(from, { replyMode: control.mode });
-        const label = control.mode === 'vn' ? 'Selalu Voice Note' : (control.mode === 'chat' ? 'Selalu Chat Teks' : 'Bebas (Chat & VN)');
+        const label = control.mode === 'vn' ? 'Selalu Voice Note' : (control.mode === 'chat' ? 'Selalu Chat Teks' : 'Bebas (2 VN : 1 Chat)');
         await sock.sendMessage(from, {
-            text: `✅ Mode balasan Stevia sekarang: *${label}*.`
+            text: `Mode balasan Stevia sekarang: *${label}*.`
         }, { quoted: msg });
         return true;
     }
@@ -684,7 +956,7 @@ async function handleSteviaControlAction({ sock, msg, from, control }) {
     if (control.type === 'speaker') {
         updateChatAiPrefs(from, { speakerId: control.speakerId });
         await sock.sendMessage(from, {
-            text: `✅ Speaker ID suara Stevia (Supertonic 3) diubah ke *${control.speakerId}*.`
+            text: `Speaker suara Stevia diubah ke *#${control.speakerId} — ${getSpeakerPresetLabel(control.speakerId)}*.`
         }, { quoted: msg });
         return true;
     }
@@ -692,7 +964,7 @@ async function handleSteviaControlAction({ sock, msg, from, control }) {
     if (control.type === 'speed') {
         updateChatAiPrefs(from, { speechSpeed: control.speed });
         await sock.sendMessage(from, {
-            text: `✅ Kecepatan suara Stevia diubah ke *${control.speed.toFixed(1)}x*.`
+            text: `Kecepatan suara Stevia diubah ke *${control.speed.toFixed(1)}x*.`
         }, { quoted: msg });
         return true;
     }
@@ -702,7 +974,9 @@ async function handleSteviaControlAction({ sock, msg, from, control }) {
         const prefs = getChatAiPrefs(from);
         const cfg = getOllamaConfig();
         const stt = await getSttStatus();
-        const modeLabel = prefs.replyMode === 'vn' ? 'VN' : (prefs.replyMode === 'chat' ? 'Chat' : 'Bebas (Chat/VN)');
+        const remCount = listActiveRemindersForUser(from, senderJid).length;
+        const modeLabel = prefs.replyMode === 'vn' ? 'VN' : (prefs.replyMode === 'chat' ? 'Chat' : '2 VN : 1 Chat');
+        const moodLabel = STEVIA_MOOD_PRESETS[prefs.mood]?.label || 'Santai';
         await sock.sendMessage(from, {
             text: `╭──🌸 *STATUS STEVIA* ──⬣
 │ ⚙️ AI Lokal  : ${online ? '🟢 Online' : '🔴 Offline'}
@@ -710,7 +984,9 @@ async function handleSteviaControlAction({ sock, msg, from, control }) {
 │ 💬 Auto Balas: ${prefs.autoReply ? 'ON' : 'OFF'}
 │ 👥 Nimbrung  : ${prefs.nimbrung ? 'ON' : 'OFF'}
 │ 🎙️ Mode Balas: ${modeLabel}
+│ 🎭 Gaya      : ${moodLabel}
 │ 🔊 Suara VN  : ${getTtsStatusLabel(prefs.speakerId)}
+│ ⏰ Pengingat : ${remCount} aktif
 │ 👂 Dengar VN : ${stt.available ? `🟢 ${stt.engine}` : '⚪ Belum aktif'}
 ╰⬣`
         }, { quoted: msg });
@@ -721,16 +997,23 @@ async function handleSteviaControlAction({ sock, msg, from, control }) {
         await sock.sendMessage(from, {
             text:
 `╭──🌸 *STEVIA AI* ──⬣
-│ Tanpa titik pun bisa! Tinggal panggil:
-│ • *stevia <obrolan>* / *stevi <obrolan>*
-│ • *stevia vn <pesan>* — Balas pakai VN
-│ • *stevia chat <pesan>* — Balas pakai teks
+│ Panggil langsung tanpa titik:
+│ • *stevia* / *stevi* — Sapa Stevia
+│ • *stevia <obrolan>* · *vn <pesan>* · *chat <pesan>*
+│ • *stevia ceritakan dongeng 3 menit* · *lanjutkan*
+│
+│ Fitur pintar:
+│ • *stevia inget <info>* · *memori* · *lupa memori*
+│ • *stevia ingetin 30 menit lagi <pesan>* · *reminder*
+│ • *stevia puterin lagu <judul>* · *cuaca <kota>*
+│ • *stevia cari gambar <kata>* · *lirik <judul>*
 │ • *stevia kirim pesan pribadi ke 08xx isi ...*
 │
-│ Pengaturan (pakai *.stevia* atau *stevia*):
+│ Pengaturan:
 │ • *stevia auto on/off* · *nimbrung on/off*
 │ • *stevia mode vn / chat / auto*
-│ • *stevia speaker 0-9* · *stevia speed 1.0*
+│ • *stevia gaya santai / kalem / ceria / serius / humoris*
+│ • *stevia daftar speaker* · *speaker 0-9* · *speed 1.0*
 │ • *stevia status* · *stevia reset*
 ╰⬣`
         }, { quoted: msg });
@@ -740,7 +1023,16 @@ async function handleSteviaControlAction({ sock, msg, from, control }) {
     return false;
 }
 
-async function generateSteviaText({ from, prompt, historyPrompt = null, system, maxTokens = 200, temperature = 0.35 }) {
+async function generateSteviaText({
+    from,
+    prompt,
+    historyPrompt = null,
+    system,
+    maxTokens = 200,
+    temperature = 0.25,
+    maxSentences = 2,
+    timeoutMs = 45_000
+}) {
     try {
         const { reply } = await askLocalAI({
             chatId: from,
@@ -749,8 +1041,9 @@ async function generateSteviaText({ from, prompt, historyPrompt = null, system, 
             system,
             maxTokens,
             temperature,
+            maxSentences,
             keepHistory: true,
-            timeoutMs: 45_000
+            timeoutMs
         });
         return { reply, error: null };
     } catch (localErr) {
@@ -788,22 +1081,30 @@ async function generateSteviaText({ from, prompt, historyPrompt = null, system, 
     }
 }
 
-async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fromIncomingVn }) {
+async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fromIncomingVn, isLongForm = false, ttsMaxChars = 700 }) {
     const prefs = getChatAiPrefs(from);
     const sendVn = shouldSendAsVoiceNote({
         from,
         channel,
         fromIncomingVn,
         replyMode: prefs.replyMode,
-        replyText
+        replyText,
+        isLongForm
     });
 
     if (sendVn) {
         await sock.sendPresenceUpdate?.('recording', from)?.catch?.(() => {});
+        const keepRecording = isLongForm
+            ? setInterval(() => {
+                sock.sendPresenceUpdate?.('recording', from)?.catch?.(() => {});
+            }, 9_000)
+            : null;
         try {
             const vn = await synthesizeVoiceNoteOpus(replyText, {
                 sid: prefs.speakerId,
-                speed: prefs.speechSpeed
+                speed: prefs.speechSpeed,
+                maxChars: isLongForm ? Math.max(ttsMaxChars, 1800) : 700,
+                pauseMs: isLongForm ? 320 : 0
             });
             await sock.sendMessage(from, {
                 audio: vn.buffer,
@@ -814,6 +1115,7 @@ async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fr
         } catch (ttsErr) {
             console.error('❌ TTS Voice Note error (Stevia):', ttsErr.message);
         } finally {
+            if (keepRecording) clearInterval(keepRecording);
             await sock.sendPresenceUpdate?.('paused', from)?.catch?.(() => {});
         }
     }
@@ -843,10 +1145,12 @@ export async function steviaCommand({
         if (!detectedForced && call?.forcedChannel) detectedForced = call.forcedChannel;
     }
 
+    const senderJid = msg?.key?.participant || msg?.key?.remoteJid || from;
+
     // 1. Check control commands FIRST (never forwarded to AI!)
     const control = parseSteviaControl(body, { strictBare: false });
     if (control) {
-        return handleSteviaControlAction({ sock, msg, from, control });
+        return handleSteviaControlAction({ sock, msg, from, control, senderName });
     }
 
     // Bare "stevia" / "stevi" (no prefix dot) -> varied natural human greeting!
@@ -911,13 +1215,61 @@ export async function steviaCommand({
         }
     }
 
+    // 2b. Check reminder/alarm intent: "stevia ingetin 30 menit lagi minum obat"
+    const reminderReq = parseReminderRequest(body);
+    if (reminderReq) {
+        const prefs = getChatAiPrefs(from);
+        try {
+            const saved = addReminder({
+                chatId: from,
+                senderJid,
+                message: reminderReq.message,
+                dueAt: reminderReq.dueAt,
+                preferVn: prefs.replyMode !== 'chat',
+                speakerId: prefs.speakerId,
+                speechSpeed: prefs.speechSpeed
+            });
+            await sock.sendMessage(from, {
+                text: `Oke, nanti aku ingetin *${saved.message}* pada *${saved.whenLabel}* (${saved.inLabel} lagi).`
+            }, { quoted: msg });
+        } catch (remErr) {
+            await sock.sendMessage(from, {
+                text: remErr.message || 'Gagal menyimpan pengingat.'
+            }, { quoted: msg });
+        }
+        return true;
+    }
+
+    // 2c. Check explicit permanent memory save: "stevia inget aku suka kopi"
+    const memFact = parseRememberFact(body);
+    if (memFact) {
+        updateUserMemory(senderJid, { addFact: memFact });
+        await sock.sendMessage(from, {
+            text: `Oke, aku ingat ya: *${memFact}*.`
+        }, { quoted: msg });
+        return true;
+    }
+
+    // 2d. Check natural-language bot tool dispatch (play / cuaca / gambar / lirik)
+    const toolIntent = parseBotToolIntent(body, senderJid);
+    if (toolIntent) {
+        try {
+            await executeBotToolIntent({ sock, msg, from, intent: toolIntent });
+            return true;
+        } catch (toolErr) {
+            console.warn('⚠️ Stevia tool dispatch error:', toolErr.message);
+        }
+    }
+
     // 3. Parse channel preference (explicit VN / explicit Chat / default auto mode)
     const { channel, prompt: cleanPrompt } = parseReplyChannel(body, detectedForced);
     const prefs = getChatAiPrefs(from);
-    const expectVoice = channel === 'vn' || fromIncomingVn || (channel === 'default' && prefs.replyMode === 'vn');
+    learnFromUserMessage(senderJid, cleanPrompt);
+    const longReq = detectLongFormRequest(cleanPrompt, from);
+    const expectVoice = channel === 'vn' || fromIncomingVn || (channel === 'default' && (prefs.replyMode === 'vn' || Boolean(longReq && prefs.replyMode !== 'chat')));
 
     // Instant varied natural reply for simple greetings/check-ins (avoids small-model hallucinations!)
-    const quickReply = getQuickNaturalReply(cleanPrompt, from);
+    const quickReply = !longReq ? getQuickNaturalReply(cleanPrompt, from) : null;
     if (quickReply) {
         recordLocalAIExchange(from, cleanPrompt, quickReply);
         const state = groupNimbrungState.get(from) || { lastAiAt: 0, msgCount: 0 };
@@ -940,24 +1292,43 @@ export async function steviaCommand({
 
     const quotedInfo = getQuotedContextInfo(unwrappedMsg, msg);
     const quotedText = getQuotedText(quotedInfo);
-    const needsGroupContext = isGroup && !quotedText && /\b(itu|tadi|dia|mereka|maksudnya|barusan|yang\s+mana|siapa\s+itu|apa\s+itu)\b/i.test(cleanPrompt);
+    const needsGroupContext = isGroup && !quotedText && !longReq && /\b(itu|tadi|dia|mereka|maksudnya|barusan|yang\s+mana|siapa\s+itu|apa\s+itu)\b/i.test(cleanPrompt);
     const recentCtx = needsGroupContext ? (groupContextMap.get(from) || []).slice(-3).join('\n') : '';
-    const finalPrompt = quotedText
+    let finalPrompt = quotedText
         ? `User membalas pesan: "${quotedText}"\nBalasan user: ${cleanPrompt}`
         : (recentCtx ? `Konteks singkat barusan:\n${recentCtx}\n\nPertanyaan ${senderName} untukmu: ${cleanPrompt}` : cleanPrompt);
+
+    if (longReq) {
+        rememberStoryState(from, longReq.minutes);
+        finalPrompt = longReq.isContinuation
+            ? `Lanjutkan cerita/dongeng sebelumnya dengan panjang dan hidup (sekitar ${longReq.targetWords} kata, beberapa paragraf penuh). Jangan mengulang bagian awal dan jangan disingkat.`
+            : `${cleanPrompt}\n\n(Tuliskan secara lengkap, mengalir, dan panjang sekitar ${longReq.targetWords} kata agar pas dibacakan sekitar ${longReq.minutes} menit. Jangan disingkat jadi 1-2 kalimat.)`;
+    }
 
     // Jalankan AI & TTS tanpa memblokir antrean perintah bot lainnya
     // (lib/localAI.js tetap mengantrekan panggilan Ollama satu per satu)
     const runReply = async () => {
+        const keepPresence = longReq
+            ? setInterval(() => {
+                sock.sendPresenceUpdate?.(expectVoice ? 'recording' : 'composing', from)?.catch?.(() => {});
+            }, 9_000)
+            : null;
         try {
             const { reply, error } = await generateSteviaText({
                 from,
                 prompt: finalPrompt,
                 historyPrompt: cleanPrompt,
-                system: expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM,
-                maxTokens: expectVoice ? 80 : 110,
-                temperature: 0.25
+                system: buildSteviaSystemPrompt(
+                    longReq ? STEVIA_STORY_SYSTEM : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM),
+                    { mood: prefs.mood, senderJid }
+                ),
+                maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 80 : 110),
+                temperature: longReq ? longReq.temperature : 0.25,
+                maxSentences: longReq ? 0 : 2,
+                timeoutMs: longReq ? longReq.timeoutMs : 45_000
             });
+
+            if (keepPresence) clearInterval(keepPresence);
 
             if (!reply) {
                 await sock.sendPresenceUpdate?.('paused', from)?.catch?.(() => {});
@@ -979,9 +1350,12 @@ export async function steviaCommand({
                 prompt: cleanPrompt,
                 replyText: reply,
                 channel,
-                fromIncomingVn
+                fromIncomingVn,
+                isLongForm: Boolean(longReq),
+                ttsMaxChars: longReq ? longReq.ttsMaxChars : 700
             });
         } catch (err) {
+            if (keepPresence) clearInterval(keepPresence);
             await sock.sendPresenceUpdate?.('paused', from)?.catch?.(() => {});
             console.error('❌ Error Stevia reply:', err.message);
         }
@@ -1158,8 +1532,11 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
 
     if (!isGroup) {
         // Private chat: Stevia replies naturally without blocking other messages
+        const senderJid = msg?.key?.participant || msg?.key?.remoteJid || from;
         const { channel, prompt: cleanPrompt } = parseReplyChannel(cleanText);
-        const quickReply = getQuickNaturalReply(cleanPrompt, from);
+        learnFromUserMessage(senderJid, cleanPrompt);
+        const longReq = detectLongFormRequest(cleanPrompt, from);
+        const quickReply = !longReq ? getQuickNaturalReply(cleanPrompt, from) : null;
         if (quickReply) {
             recordLocalAIExchange(from, cleanPrompt, quickReply);
             await sendSteviaReply({
@@ -1174,21 +1551,31 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
             return true;
         }
         const quotedText = getQuotedText(contextInfo);
-        const finalPrompt = quotedText
+        let finalPrompt = quotedText
             ? `User membalas pesan: "${quotedText}"\nBalasan user: ${cleanPrompt}`
             : cleanPrompt;
-        const expectVoice = channel === 'vn' || (channel === 'default' && prefs.replyMode === 'vn');
+        if (longReq) {
+            rememberStoryState(from, longReq.minutes);
+            finalPrompt = longReq.isContinuation
+                ? `Lanjutkan cerita/dongeng sebelumnya dengan panjang dan hidup (sekitar ${longReq.targetWords} kata, beberapa paragraf penuh). Jangan mengulang bagian awal dan jangan disingkat.`
+                : `${cleanPrompt}\n\n(Tuliskan secara lengkap, mengalir, dan panjang sekitar ${longReq.targetWords} kata agar pas dibacakan sekitar ${longReq.minutes} menit. Jangan disingkat jadi 1-2 kalimat.)`;
+        }
+        const expectVoice = channel === 'vn' || (channel === 'default' && (prefs.replyMode === 'vn' || Boolean(longReq && prefs.replyMode !== 'chat')));
         (async () => {
             try {
                 const { reply } = await askLocalAI({
                     chatId: from,
                     prompt: finalPrompt,
                     historyPrompt: cleanPrompt,
-                    system: expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM,
-                    maxTokens: expectVoice ? 80 : 110,
-                    temperature: 0.25,
+                    system: buildSteviaSystemPrompt(
+                        longReq ? STEVIA_STORY_SYSTEM : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM),
+                        { mood: prefs.mood, senderJid }
+                    ),
+                    maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 80 : 110),
+                    temperature: longReq ? longReq.temperature : 0.25,
+                    maxSentences: longReq ? 0 : 2,
                     keepHistory: true,
-                    timeoutMs: 45_000
+                    timeoutMs: longReq ? longReq.timeoutMs : 45_000
                 });
                 await sendSteviaReply({
                     sock,
@@ -1197,7 +1584,9 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                     prompt: cleanPrompt,
                     replyText: reply,
                     channel,
-                    fromIncomingVn: false
+                    fromIncomingVn: false,
+                    isLongForm: Boolean(longReq),
+                    ttsMaxChars: longReq ? longReq.ttsMaxChars : 700
                 });
             } catch (err) {
                 if (err.code !== 'LOCAL_AI_OFFLINE' && err.code !== 'LOCAL_AI_NO_MODEL' && err.code !== 'LOCAL_AI_BUSY') {
@@ -1211,9 +1600,12 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
     // Group chat: direct mention/reply OR periodic proactive nimbrung
     if (isDirect) {
         if (now - state.lastAiAt < DIRECT_GROUP_COOLDOWN_MS) return false;
+        const senderJid = msg?.key?.participant || msg?.key?.remoteJid || from;
         const cleanedCall = cleanText.replace(/^@\d+\s*/i, '').trim() || cleanText;
         const { channel, prompt: cleanPrompt } = parseReplyChannel(cleanedCall);
-        const quickReply = getQuickNaturalReply(cleanPrompt, from);
+        learnFromUserMessage(senderJid, cleanPrompt);
+        const longReq = detectLongFormRequest(cleanPrompt, from);
+        const quickReply = !longReq ? getQuickNaturalReply(cleanPrompt, from) : null;
         if (quickReply) {
             recordLocalAIExchange(from, cleanPrompt, quickReply);
             state.lastAiAt = Date.now();
@@ -1231,12 +1623,18 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
             return true;
         }
         const quotedText = getQuotedText(contextInfo);
-        const expectVoice = channel === 'vn' || (channel === 'default' && prefs.replyMode === 'vn');
-        const needsCtx = !quotedText && /\b(itu|tadi|dia|mereka|maksudnya|barusan|yang\s+mana|siapa\s+itu|apa\s+itu)\b/i.test(cleanPrompt);
+        const expectVoice = channel === 'vn' || (channel === 'default' && (prefs.replyMode === 'vn' || Boolean(longReq && prefs.replyMode !== 'chat')));
+        const needsCtx = !quotedText && !longReq && /\b(itu|tadi|dia|mereka|maksudnya|barusan|yang\s+mana|siapa\s+itu|apa\s+itu)\b/i.test(cleanPrompt);
         const recentCtx = needsCtx ? (groupContextMap.get(from) || []).slice(-3).join('\n') : '';
-        const finalPrompt = quotedText
+        let finalPrompt = quotedText
             ? `User membalas pesan: "${quotedText}"\nBalasan user: ${cleanPrompt}`
             : (recentCtx ? `Konteks singkat:\n${recentCtx}\n\nPertanyaan: ${cleanPrompt}` : cleanPrompt);
+        if (longReq) {
+            rememberStoryState(from, longReq.minutes);
+            finalPrompt = longReq.isContinuation
+                ? `Lanjutkan cerita/dongeng sebelumnya dengan panjang dan hidup (sekitar ${longReq.targetWords} kata, beberapa paragraf penuh). Jangan mengulang bagian awal dan jangan disingkat.`
+                : `${cleanPrompt}\n\n(Tuliskan secara lengkap, mengalir, dan panjang sekitar ${longReq.targetWords} kata agar pas dibacakan sekitar ${longReq.minutes} menit. Jangan disingkat jadi 1-2 kalimat.)`;
+        }
         state.lastAiAt = Date.now();
         state.msgCount = 0;
         groupNimbrungState.set(from, state);
@@ -1247,11 +1645,15 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                     chatId: from,
                     prompt: finalPrompt,
                     historyPrompt: cleanPrompt,
-                    system: expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM,
-                    maxTokens: expectVoice ? 80 : 110,
-                    temperature: 0.25,
+                    system: buildSteviaSystemPrompt(
+                        longReq ? STEVIA_STORY_SYSTEM : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM),
+                        { mood: prefs.mood, senderJid }
+                    ),
+                    maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 80 : 110),
+                    temperature: longReq ? longReq.temperature : 0.25,
+                    maxSentences: longReq ? 0 : 2,
                     keepHistory: true,
-                    timeoutMs: 45_000
+                    timeoutMs: longReq ? longReq.timeoutMs : 45_000
                 });
                 await sendSteviaReply({
                     sock,
@@ -1260,7 +1662,9 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                     prompt: cleanPrompt,
                     replyText: reply,
                     channel,
-                    fromIncomingVn: false
+                    fromIncomingVn: false,
+                    isLongForm: Boolean(longReq),
+                    ttsMaxChars: longReq ? longReq.ttsMaxChars : 700
                 });
             } catch (err) {
                 if (err.code !== 'LOCAL_AI_OFFLINE' && err.code !== 'LOCAL_AI_NO_MODEL' && err.code !== 'LOCAL_AI_BUSY') {
