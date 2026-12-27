@@ -6,7 +6,7 @@ import { ownerCommand } from '../commands/owner.js';
 import { adminMenuCommand } from '../commands/admin.js';
 import { omCommand, gambarCommand, cuacaCommand, vidCommand } from '../commands/ai.js';
 import { sendMediaBack } from '../commands/q.js';
-import { downloaderCommand, play, Apk} from '../commands/downloader.js';
+import { downloaderCommand, play, handlePlaySelection, Apk } from '../commands/downloader.js';
 import { lirik } from '../commands/lirik_ai.js';
 import { userCommands, claimVidCommand, tflimitCommand, addLimitCommand, setLimitCommand, remLimitCommand } from "../commands/user.js";
 import { bucinCommands } from "../commands/bucin.js";
@@ -25,7 +25,7 @@ import {
     getRandomWaifu,
     getRandomAnime
 } from '../commands/game.js';
-import { stickerFromImage, stickerFromText, memeSticker, stickerAnimasi, stickerReply, toImg, stikerAudio } from '../commands/tools.js'
+import { stickerFromImage, stickerFromText, memeSticker, stickerAnimasi, stickerReply, toImg, stikerAudio, stikerMusik } from '../commands/tools.js'
 import { vidsCommand } from "../commands/vids.js";
 import { handleGroupFeatures, groupTagHandler } from '../commands/fiturgrup.js';
 const groupCache = new Map();
@@ -220,6 +220,12 @@ export default async function messageHandler(m, sock,) {
     const sender = senderJid.split('@')[0].split(':')[0];
     const reply = (text) => sock.sendMessage(from, { text }, { quoted: msg });
 
+    // HANDLE REPLY ANGKA UNTUK LIST .play
+    if (!isCommand) {
+        const pickedPlay = await handlePlaySelection(sock, msg, from, sender, text, unwrappedMsg);
+        if (pickedPlay) return;
+    }
+
     // MENU UTAMA
     if (cmd === "menu") {
         const mentionJid = senderJid;
@@ -305,8 +311,10 @@ export default async function messageHandler(m, sock,) {
         await stickerAnimasi({ sock, msg, from })
     } else if (cmd === "rstkr") {
         return stickerReply({ sock, msg, from, text: args.join(" ") })
-    } else if (["stikeraudio", "stkaudio", "stikersuara", "stiksuara"].includes(cmd)) {
+    } else if (["stikeraudio", "stkaudio", "stikersuara", "stiksuara", "stsuara"].includes(cmd)) {
         await stikerAudio({ sock, msg, from, text: args.join(" ") })
+    } else if (["stikermusik", "stkmusik", "stmusik"].includes(cmd)) {
+        await stikerMusik({ sock, msg, from, text: args.join(" ") })
     }
     if (cmd === "toimg") {
         await toImg({ sock, msg, from })

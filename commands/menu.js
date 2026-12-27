@@ -186,7 +186,8 @@ export function allMenu({ senderName }) {
 ┣ 😂 .stmm
 ┣ ✨ .stnim
 ┣ 🧹 .rstkr
-┣ 🔊 .stkaudio [teks/reply audio/video]
+┣ 🔊 .stkaudio [teks/reply video/audio]
+┣ 🎵 .stkmusik [judul lagu / reply media]
 ╰──────────────⬣
 
 📥 *DOWNLOADER*
@@ -287,8 +288,11 @@ export function tutorialMenu() {
 ┣ 🧹 .rstkr
 ┃ ➜ Menganti pack dan autor stiker
 ┃
-┣ 🔊 .stkaudio <teks> / reply audio/video
-┃ ➜ Membuat stiker + suara (MR.A Bot · Stiker Suara)
+┣ 🔊 .stkaudio <teks> / reply video/audio
+┃ ➜ Stiker bersuara asli WA (ikon speaker mute/unmute)
+┃
+┣ 🎵 .stkmusik <judul lagu> / reply media
+┃ ➜ Stiker musik langsung dari lagu YouTube
 ╰──────────────⬣
 
 📥 *DOWNLOADER*
@@ -433,8 +437,11 @@ export async function menuStiker({ sock, msg, from }) {
                 '   🎞 *.stnim*',
                 '   ➠ Buat stiker animasi dari video/gif.',
                 '',
-                '   🔊 *.stkaudio <teks>*',
-                '   ➠ Buat stiker suara (bisa teks atau reply audio/video).',
+                '   🔊 *.stkaudio <teks>* / reply video',
+                '   ➠ Stiker bersuara asli WA (ikon speaker)',
+                '',
+                '   🎵 *.stkmusik <judul lagu>*',
+                '   ➠ Stiker musik dari lagu YouTube / reply media',
         ];
 
         const menuText = formatBoxedText('MENU STIKER', lines);

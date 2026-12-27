@@ -851,10 +851,11 @@ const BOT_COMMANDS_CATALOG = [
     { cmd: ".stmm <atas>|<bawah>", cat: "Stiker", desc: "Buat stiker meme dari gambar" },
     { cmd: ".stnim", cat: "Stiker", desc: "Buat stiker animasi dari video/GIF" },
     { cmd: ".rstkr <pack>|<author>", cat: "Stiker", desc: "Ubah metadata pack & author stiker" },
-    { cmd: ".stkaudio <teks / reply audio/video>", cat: "Stiker", desc: "Buat Stiker Suara (MR.A Bot · Stiker Suara) + audio PTT" },
+    { cmd: ".stkaudio <teks / reply video/audio>", cat: "Stiker", desc: "Buat Stiker Bersuara asli WA (ikon speaker) · MR.A Bot" },
+    { cmd: ".stkmusik <judul lagu / reply media>", cat: "Stiker", desc: "Buat Stiker Musik langsung dari lagu YouTube · MR.A Bot" },
     { cmd: ".toimg", cat: "Stiker", desc: "Ubah stiker kembali menjadi gambar PNG" },
     { cmd: ".media <url>", cat: "Downloader", desc: "Unduh media TikTok, YouTube, Instagram, dll" },
-    { cmd: "!play <judul lagu>", cat: "Downloader", desc: "Cari & kirim audio MP3 dari YouTube" },
+    { cmd: ".play <judul/penyanyi>", cat: "Downloader", desc: "Cari daftar lagu YouTube lalu reply angka 1–10 untuk unduh MP3" },
     { cmd: "!apk <nama aplikasi>", cat: "Downloader", desc: "Unduh file APK Android" },
     { cmd: "!daftar <Nama> | <Umur>", cat: "Profil & Saldo", desc: "Daftar akun bot & bonus saldo Rp 500.000" },
     { cmd: ".profil", cat: "Profil & Saldo", desc: "Tampilkan kartu profil visual (Level, Saldo, Limit, XP)" },
@@ -1434,17 +1435,24 @@ async function startBot() {
     const queue = []
 
     sock.ev.on('messages.upsert', async ({ messages }) => {
+        if (!Array.isArray(messages) || !messages.length) return
 
-        const msg = messages?.[0]
-        if (!msg) return
-        if (!msg.message) return
+        for (const msg of messages) {
+            if (!msg || !msg.message) continue
 
-        // ❌ jangan blok status broadcast
-        // if (msg.key?.remoteJid === 'status@broadcast') return
+            // Jangan blok groupStatusMentionMessage meskipun dikirim bersama batch lain
+            const hasGroupStatus = Boolean(
+                msg.isGroupStatus ||
+                msg.message?.groupStatusMentionMessage ||
+                msg.message?.groupStatusMessageV2 ||
+                msg.message?.groupStatusMessage ||
+                msg.message?.ephemeralMessage?.message?.groupStatusMentionMessage
+            )
 
-        if (msg.key?.fromMe && !msg.message?.conversation) return
+            if (!hasGroupStatus && msg.key?.fromMe && !msg.message?.conversation) continue
 
-        queue.push(msg)
+            queue.push(msg)
+        }
 
         if (processing) return
         processing = true
@@ -1452,7 +1460,6 @@ async function startBot() {
         while (queue.length) {
             const m = queue.shift()
             try {
-
                 // jalankan anti status dulu
                 await antiStatusMention({
                     sock,

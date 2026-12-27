@@ -1,11 +1,16 @@
 import sharp from 'sharp'
 import fs from 'fs-extra'
 import path from 'path'
+import util from 'util'
+import axios from 'axios'
 import { Sticker } from 'wa-sticker-formatter'
-import { exec } from 'child_process'
+import { exec, execFile } from 'child_process'
 import { pipeline } from 'stream/promises'
-import { downloadMediaMessage } from '@whiskeysockets/baileys'
+import { downloadMediaMessage, extractMessageContent } from '@whiskeysockets/baileys'
+import { searchYouTubeTracks } from './downloader.js'
 
+const execFilePromise = util.promisify(execFile)
+const pythonCmd = process.platform === 'win32' ? 'py' : 'python3'
 const tmpDir = path.resolve('tmp')
 await fs.ensureDir(tmpDir)
 
@@ -62,10 +67,33 @@ async function cleanupTmpFolder() {
 /**
  * 📥 Download image/video/sticker message
  */
+function getMessageParts(msg) {
+    const content = extractMessageContent(msg?.message) || msg?.message || {}
+    const contextInfo =
+        content?.extendedTextMessage?.contextInfo ||
+        content?.imageMessage?.contextInfo ||
+        content?.videoMessage?.contextInfo ||
+        content?.audioMessage?.contextInfo ||
+        content?.stickerMessage?.contextInfo ||
+        msg?.message?.extendedTextMessage?.contextInfo ||
+        null
+    const rawQuoted = contextInfo?.quotedMessage || null
+    const quoted = rawQuoted ? (extractMessageContent(rawQuoted) || rawQuoted) : null
+    return { content, contextInfo, quoted }
+}
+
+async function safeUnlinkFiles(paths = []) {
+    for (const p of paths) {
+        if (!p) continue
+        try {
+            if (await fs.pathExists(p)) await fs.unlink(p)
+        } catch {}
+    }
+}
+
 async function downloadAndSaveMessage({ sock, msg, from, type = 'image' }) {
     let messageToDownload
-    const quoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage
-    const contextInfo = msg.message?.extendedTextMessage?.contextInfo
+    const { content, contextInfo, quoted } = getMessageParts(msg)
 
     // Determine which message to download
     if (type === 'image' && quoted?.imageMessage) {
@@ -78,19 +106,30 @@ async function downloadAndSaveMessage({ sock, msg, from, type = 'image' }) {
             key: { remoteJid: from, id: contextInfo.stanzaId, participant: contextInfo.participant },
             message: { videoMessage: quoted.videoMessage }
         }
-    } else if (quoted?.stickerMessage) {
+    } else if (type === 'audio' && quoted?.audioMessage) {
+        messageToDownload = {
+            key: { remoteJid: from, id: contextInfo.stanzaId, participant: contextInfo.participant },
+            message: { audioMessage: quoted.audioMessage }
+        }
+    } else if (quoted?.stickerMessage && type !== 'audio') {
         messageToDownload = {
             key: { remoteJid: from, id: contextInfo.stanzaId, participant: contextInfo.participant },
             message: { stickerMessage: quoted.stickerMessage }
         }
-    } else if (msg.message?.imageMessage || msg.message?.videoMessage || msg.message?.stickerMessage) {
-        messageToDownload = msg
+    } else if (content?.imageMessage && type === 'image') {
+        messageToDownload = { key: msg.key, message: { imageMessage: content.imageMessage } }
+    } else if (content?.videoMessage && type === 'video') {
+        messageToDownload = { key: msg.key, message: { videoMessage: content.videoMessage } }
+    } else if (content?.audioMessage && type === 'audio') {
+        messageToDownload = { key: msg.key, message: { audioMessage: content.audioMessage } }
+    } else if (content?.stickerMessage) {
+        messageToDownload = { key: msg.key, message: { stickerMessage: content.stickerMessage } }
     }
 
     if (!messageToDownload) return null
 
-    const ext = type === 'video' ? '.mp4' : (type === 'image' ? '.jpg' : '.webp')
-    const filePath = path.join(tmpDir, `download_${Date.now()}${ext}`)
+    const ext = type === 'video' ? '.mp4' : (type === 'audio' ? '.bin' : (type === 'image' ? '.jpg' : '.webp'))
+    const filePath = path.join(tmpDir, `download_${Date.now()}_${Math.random().toString(36).slice(2, 7)}${ext}`)
 
     const stream = await downloadMediaMessage(messageToDownload, 'stream', {}, { logger: sock.logger })
     await pipeline(stream, fs.createWriteStream(filePath))
@@ -696,182 +735,367 @@ async function renderTextStickerPng(text, outPngPath) {
     await sharp(Buffer.from(svg)).png().toFile(outPngPath);
 }
 
-async function synthesizeIndonesianTts(text, outOggPath) {
-    const clean = String(text || '').trim().slice(0, 200);
-    if (!clean) return false;
-    const url = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(clean)}&tl=id&client=tw-ob`;
+const MAX_SOUND_STICKER_BYTES = 950_000
+const MAX_SOUND_STICKER_SECONDS = 28
+
+/**
+ * Encode any audio/video file into a WhatsApp-compliant Ogg Opus sound buffer
+ * (<= 950 KB, <= 28 seconds) for native Baileys 7.3.1 sound stickers.
+ */
+async function encodeStickerSoundOpus(inputPath, outOggPath, maxSeconds = MAX_SOUND_STICKER_SECONDS) {
+    const durationSec = Math.min(MAX_SOUND_STICKER_SECONDS, Math.max(1, maxSeconds))
+    const bitrates = ['48k', '32k', '24k']
+
+    for (const bitrate of bitrates) {
+        await execFilePromise('ffmpeg', [
+            '-y',
+            '-i', inputPath,
+            '-vn',
+            '-t', String(durationSec),
+            '-ac', '1',
+            '-ar', '48000',
+            '-c:a', 'libopus',
+            '-b:a', bitrate,
+            '-vbr', 'on',
+            '-application', 'audio',
+            outOggPath
+        ], { timeout: 60_000 })
+
+        if (await fs.pathExists(outOggPath)) {
+            const stat = await fs.stat(outOggPath)
+            if (stat.size > 0 && stat.size <= MAX_SOUND_STICKER_BYTES) {
+                return await fs.readFile(outOggPath)
+            }
+        }
+    }
+
+    // Fallback: trim shorter if still > 950 KB
+    await execFilePromise('ffmpeg', [
+        '-y',
+        '-i', inputPath,
+        '-vn',
+        '-t', '15',
+        '-ac', '1',
+        '-ar', '48000',
+        '-c:a', 'libopus',
+        '-b:a', '24k',
+        outOggPath
+    ], { timeout: 60_000 })
+
+    const buf = await fs.readFile(outOggPath)
+    if (!buf.length || buf.length > 999_000) {
+        throw new Error('Ukuran audio melebihi batas stiker suara (1 MB).')
+    }
+    return buf
+}
+
+async function synthesizeIndonesianTts(text, outOggPath, tempFiles = []) {
+    const clean = String(text || '').trim().slice(0, 200)
+    if (!clean) return null
+    const url = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(clean)}&tl=id&client=tw-ob`
     const res = await fetch(url, {
         headers: {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
         }
-    });
-    if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
-    const mp3Buf = Buffer.from(await res.arrayBuffer());
-    const mp3Path = path.join(tmpDir, `tts_${Date.now()}.mp3`);
-    await fs.writeFile(mp3Path, mp3Buf);
+    })
+    if (!res.ok) throw new Error(`TTS HTTP ${res.status}`)
+    const mp3Buf = Buffer.from(await res.arrayBuffer())
+    const mp3Path = path.join(tmpDir, `tts_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.mp3`)
+    tempFiles.push(mp3Path)
+    await fs.writeFile(mp3Path, mp3Buf)
+    return await encodeStickerSoundOpus(mp3Path, outOggPath, 28)
+}
 
-    await new Promise((resolve, reject) => {
-        exec(`ffmpeg -y -i "${mp3Path}" -c:a libopus -b:a 48k -vbr on "${outOggPath}"`, (err, _stdout, stderr) => {
-            if (err) return reject(new Error(stderr || err.message));
-            resolve();
-        });
-    });
-    return fs.existsSync(outOggPath);
+async function downloadMusicSnippetOpus(query, outOggPath, tempFiles = []) {
+    const tracks = await searchYouTubeTracks(query, 1)
+    if (!tracks.length) {
+        throw new Error(`Lagu "${query}" tidak ditemukan.`)
+    }
+    const track = tracks[0]
+    let rawAudioPath = null
+
+    try {
+        const scriptPath = path.resolve('./moduls/downloader_lagu.py')
+        const { stdout } = await execFilePromise(
+            pythonCmd,
+            [scriptPath, '--url', track.url],
+            { maxBuffer: 50 * 1024 * 1024, timeout: 180_000 }
+        )
+        const mp3Match = stdout.match(/::SUCCESS::(.+)/)
+        if (mp3Match) {
+            const p = mp3Match[1].trim()
+            if (await fs.pathExists(p)) {
+                rawAudioPath = p
+                tempFiles.push(rawAudioPath)
+            }
+        }
+    } catch (err) {
+        console.warn('⚠️ yt-dlp gagal untuk stiker musik:', err.message)
+    }
+
+    if (!rawAudioPath) {
+        const res = await axios.get(
+            `https://ytdl-api.caliphdev.com/download/audio?url=${encodeURIComponent(track.url)}`,
+            { timeout: 30_000 }
+        )
+        const dlUrl = res.data?.result?.download_url
+        if (!dlUrl) {
+            throw new Error(`Gagal mengunduh audio lagu "${track.title}".`)
+        }
+        const audioRes = await axios.get(dlUrl, { responseType: 'arraybuffer', timeout: 45_000 })
+        rawAudioPath = path.join(tmpDir, `mus_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.mp3`)
+        tempFiles.push(rawAudioPath)
+        await fs.writeFile(rawAudioPath, Buffer.from(audioRes.data))
+    }
+
+    const soundBuffer = await encodeStickerSoundOpus(rawAudioPath, outOggPath, 28)
+    return { soundBuffer, track }
+}
+
+async function renderMusicCoverPng(title, thumbUrl, outPngPath) {
+    const safeTitle = escapeXml(String(title || 'STIKER MUSIK').slice(0, 32))
+    let bgBuffer = null
+    if (thumbUrl) {
+        try {
+            const res = await axios.get(thumbUrl, { responseType: 'arraybuffer', timeout: 15_000 })
+            bgBuffer = await sharp(Buffer.from(res.data))
+                .resize(512, 512, { fit: 'cover' })
+                .png()
+                .toBuffer()
+        } catch {}
+    }
+
+    if (!bgBuffer) {
+        const fallbackSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">
+            <defs>
+                <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stop-color="#0F172A"/>
+                    <stop offset="100%" stop-color="#1E3A5F"/>
+                </linearGradient>
+            </defs>
+            <rect width="512" height="512" fill="url(#g)"/>
+            <circle cx="256" cy="220" r="95" fill="#1E293B" stroke="#38BDF8" stroke-width="5"/>
+            <text x="256" y="248" text-anchor="middle" fill="#38BDF8" font-family="Noto Sans Display, sans-serif" font-size="82" font-weight="700">♪</text>
+            <text x="256" y="405" text-anchor="middle" fill="#FFFFFF" font-family="Noto Sans Display, sans-serif" font-size="30" font-weight="700">${safeTitle}</text>
+        </svg>`
+        await sharp(Buffer.from(fallbackSvg)).png().toFile(outPngPath)
+        return
+    }
+
+    const overlaySvg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">
+        <defs>
+            <linearGradient id="scrim" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="55%" stop-color="#000000" stop-opacity="0"/>
+                <stop offset="100%" stop-color="#000000" stop-opacity="0.82"/>
+            </linearGradient>
+        </defs>
+        <rect width="512" height="512" fill="url(#scrim)"/>
+        <text x="256" y="476" text-anchor="middle" fill="#FFFFFF" font-family="Noto Sans Display, sans-serif" font-size="24" font-weight="700">${safeTitle}</text>
+    </svg>`
+
+    await sharp(bgBuffer)
+        .composite([{ input: Buffer.from(overlaySvg), top: 0, left: 0 }])
+        .png()
+        .toFile(outPngPath)
 }
 
 /**
- * 🔊 Create Stiker Audio (Sticker "MR.A Bot · Stiker Suara" + paired PTT voice note)
+ * 🔊 Create Native WhatsApp Sound / Music Sticker (ikon speaker mute/unmute di stiker)
+ * Supports:
+ * - Video (reply/send): animated WebP + embedded audio from video
+ * - Audio/VN (reply/send): image/text/cover + embedded audio
+ * - Music search (.stkmusik <judul> or reply image/video/sticker + .stkmusik <judul>)
+ * - Text TTS (.stkaudio <teks> or reply image/sticker + <teks>)
  */
-export async function stikerAudio({ sock, msg, from, text = '' }) {
+export async function stikerAudio({ sock, msg, from, text = '', isMusicMode = false }) {
     await sock.sendMessage(from, {
         react: { text: '⏳', key: msg.key }
-    });
+    }).catch(() => {})
+
+    const tempFiles = []
 
     try {
-        const quoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-        const contextInfo = msg.message?.extendedTextMessage?.contextInfo;
-        const cleanText = String(text || '').trim();
+        const { content, quoted } = getMessageParts(msg)
+        const cleanText = String(text || '').trim()
 
-        const hasAudio = Boolean(quoted?.audioMessage || msg.message?.audioMessage);
-        const hasVideo = Boolean(quoted?.videoMessage || msg.message?.videoMessage);
-        const hasImage = Boolean(quoted?.imageMessage || msg.message?.imageMessage);
-        const hasSticker = Boolean(quoted?.stickerMessage);
+        const hasAudio = Boolean(quoted?.audioMessage || content?.audioMessage)
+        const hasVideo = Boolean(quoted?.videoMessage || content?.videoMessage)
+        const hasImage = Boolean(quoted?.imageMessage || content?.imageMessage)
+        const hasSticker = Boolean(quoted?.stickerMessage)
 
         if (!hasAudio && !hasVideo && !hasImage && !hasSticker && !cleanText) {
             return await sock.sendMessage(from, {
-                text: `╭──🔊 *STIKER AUDIO* ──⬣
+                text: isMusicMode
+                    ? `╭──🎵 *STIKER MUSIK* ──⬣
 ┃ 📌 Cara pakai:
-┃ 1. *.stkaudio <teks>*
-┃    (otomatis buat stiker teks + suara)
-┃ 2. Reply *audio / voice note* dengan *.stkaudio [teks]*
-┃ 3. Reply *video* dengan *.stkaudio*
-┃ 4. Reply *gambar/stiker* dengan *.stkaudio <teks suara>*
+┃ 1. *.stkmusik <judul lagu>*
+┃    (otomatis ambil cover + audio lagu)
+┃ 2. Reply *gambar/video/stiker* dengan
+┃    *.stkmusik <judul lagu>*
+┃ 3. Reply *video* atau *audio* dengan *.stkmusik*
 ╰⬣`
-            }, { quoted: msg });
+                    : `╭──🔊 *STIKER SUARA* ──⬣
+┃ 📌 Cara pakai:
+┃ 1. Reply *video* dengan *.stkaudio*
+┃    (jadi stiker video bersuara asli WA)
+┃ 2. Reply *audio / voice note* dengan *.stkaudio [teks]*
+┃ 3. *.stkaudio <teks>* (teks + suara TTS)
+┃ 4. Reply *gambar/stiker* dengan *.stkaudio <teks suara>*
+┃ 5. *.stkmusik <judul lagu>* (stiker musik lagu YouTube)
+╰⬣`
+            }, { quoted: msg })
         }
 
-        const stamp = Date.now();
-        const stickerPngPath = path.join(tmpDir, `stkaudio_${stamp}.png`);
-        const stickerWebpPath = path.join(tmpDir, `stkaudio_${stamp}.webp`);
-        const audioOutPath = path.join(tmpDir, `stkaudio_${stamp}.ogg`);
+        const stamp = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+        const stickerPngPath = path.join(tmpDir, `stkaudio_${stamp}.png`)
+        const stickerWebpPath = path.join(tmpDir, `stkaudio_${stamp}.webp`)
+        const audioOutPath = path.join(tmpDir, `stkaudio_${stamp}.ogg`)
+        tempFiles.push(stickerPngPath, stickerWebpPath, audioOutPath)
 
-        let isVideoSource = false;
+        let isVideoSource = false
+        let soundBuffer = null
+        let musicTrack = null
 
-        // 1. Prepare Audio Buffer
+        // 1. Prepare Native Sound Buffer (Ogg Opus <= 950KB, <= 28s)
         if (hasAudio) {
-            const audioMsgObj = quoted?.audioMessage
-                ? {
-                    key: { remoteJid: from, id: contextInfo.stanzaId, participant: contextInfo.participant },
-                    message: { audioMessage: quoted.audioMessage }
-                }
-                : msg;
-            const rawAudioPath = path.join(tmpDir, `raw_aud_${stamp}.bin`);
-            const stream = await downloadMediaMessage(audioMsgObj, 'stream', {}, { logger: sock.logger });
-            await pipeline(stream, fs.createWriteStream(rawAudioPath));
-
-            await new Promise((resolve, reject) => {
-                exec(`ffmpeg -y -i "${rawAudioPath}" -vn -c:a libopus -b:a 64k "${audioOutPath}"`, (err, _s, stderr) => {
-                    if (err) return reject(new Error(stderr || err.message));
-                    resolve();
-                });
-            });
+            const rawAudioPath = await downloadAndSaveMessage({ sock, msg, from, type: 'audio' })
+            if (!rawAudioPath) throw new Error('Audio gagal diunduh.')
+            tempFiles.push(rawAudioPath)
+            soundBuffer = await encodeStickerSoundOpus(rawAudioPath, audioOutPath, 28)
+        } else if (isMusicMode && cleanText) {
+            const musicRes = await downloadMusicSnippetOpus(cleanText, audioOutPath, tempFiles)
+            soundBuffer = musicRes.soundBuffer
+            musicTrack = musicRes.track
         } else if (hasVideo) {
-            isVideoSource = true;
-            const vidPath = await downloadAndSaveMessage({ sock, msg, from, type: 'video' });
-            if (!vidPath) throw new Error('Video gagal diunduh');
+            isVideoSource = true
+            const vidPath = await downloadAndSaveMessage({ sock, msg, from, type: 'video' })
+            if (!vidPath) throw new Error('Video gagal diunduh.')
+            tempFiles.push(vidPath)
 
-            // Extract PTT audio from video
-            await new Promise((resolve, reject) => {
-                exec(`ffmpeg -y -i "${vidPath}" -vn -t 30 -c:a libopus -b:a 64k "${audioOutPath}"`, (err) => {
-                    if (err) {
-                        // Video might have no audio stream — ignore gracefully
-                        return resolve();
-                    }
-                    resolve();
-                });
-            });
-
-            // Convert video to animated sticker WebP
-            await new Promise((resolve, reject) => {
-                const cmd = `ffmpeg -y -i "${vidPath}" -vf "scale=512:512:force_original_aspect_ratio=decrease,fps=15,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0xFFFFFF00" -loop 0 -t 8 -an -vsync 0 "${stickerWebpPath}"`;
-                exec(cmd, (err, _s, stderr) => {
-                    if (err) return reject(new Error(stderr || err.message));
-                    resolve();
-                });
-            });
-        } else if (cleanText) {
+            // Extract embedded audio track from video
             try {
-                await synthesizeIndonesianTts(cleanText, audioOutPath);
-            } catch (ttsErr) {
-                console.warn('⚠️ TTS gagal:', ttsErr.message);
+                soundBuffer = await encodeStickerSoundOpus(vidPath, audioOutPath, 28)
+            } catch (err) {
+                console.warn('⚠️ Video tidak memiliki audio valid untuk stiker suara:', err.message)
             }
+
+            // Convert video to 512x512 animated WebP
+            await execFilePromise('ffmpeg', [
+                '-y',
+                '-i', vidPath,
+                '-vf', 'scale=512:512:force_original_aspect_ratio=decrease,fps=12,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000',
+                '-loop', '0',
+                '-t', '6',
+                '-an',
+                '-vsync', '0',
+                '-c:v', 'libwebp',
+                '-q:v', '65',
+                stickerWebpPath
+            ], { timeout: 90_000 })
+        } else if (cleanText) {
+            soundBuffer = await synthesizeIndonesianTts(cleanText, audioOutPath, tempFiles)
         }
 
-        // 2. Prepare Sticker Visual
+        // 2. Prepare Sticker Visual (if not already built from video)
         if (!isVideoSource) {
-            if (hasImage) {
-                const imgPath = await downloadAndSaveMessage({ sock, msg, from, type: 'image' });
+            if (hasVideo) {
+                // Case: replied video + .stkmusik <judul> or replied video + audio
+                isVideoSource = true
+                const vidPath = await downloadAndSaveMessage({ sock, msg, from, type: 'video' })
+                if (!vidPath) throw new Error('Video gagal diunduh.')
+                tempFiles.push(vidPath)
+
+                await execFilePromise('ffmpeg', [
+                    '-y',
+                    '-i', vidPath,
+                    '-vf', 'scale=512:512:force_original_aspect_ratio=decrease,fps=12,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000',
+                    '-loop', '0',
+                    '-t', '6',
+                    '-an',
+                    '-vsync', '0',
+                    '-c:v', 'libwebp',
+                    '-q:v', '65',
+                    stickerWebpPath
+                ], { timeout: 90_000 })
+            } else if (hasImage) {
+                const imgPath = await downloadAndSaveMessage({ sock, msg, from, type: 'image' })
+                if (!imgPath) throw new Error('Gambar gagal diunduh.')
+                tempFiles.push(imgPath)
                 await sharp(imgPath)
-                    .resize(512, 512, { fit: 'contain', background: { r: 255, g: 255, b: 255, alpha: 1 } })
+                    .resize(512, 512, { fit: 'cover' })
                     .png()
-                    .toFile(stickerPngPath);
+                    .toFile(stickerPngPath)
             } else if (hasSticker) {
-                const stPath = await downloadAndSaveMessage({ sock, msg, from, type: 'sticker' });
+                const stPath = await downloadAndSaveMessage({ sock, msg, from, type: 'sticker' })
+                if (!stPath) throw new Error('Stiker gagal diunduh.')
+                tempFiles.push(stPath)
                 await sharp(stPath)
-                    .resize(512, 512, { fit: 'contain', background: { r: 255, g: 255, b: 255, alpha: 1 } })
+                    .resize(512, 512, { fit: 'contain', background: { r: 255, g: 255, b: 255, alpha: 0 } })
                     .png()
-                    .toFile(stickerPngPath);
+                    .toFile(stickerPngPath)
+            } else if (musicTrack) {
+                await renderMusicCoverPng(musicTrack.title, musicTrack.thumbnail, stickerPngPath)
+            } else if (isMusicMode) {
+                await renderMusicCoverPng(cleanText || 'STIKER MUSIK', null, stickerPngPath)
             } else {
-                const displayText = cleanText || 'STIKER SUARA';
-                await renderTextStickerPng(displayText, stickerPngPath);
+                const displayText = cleanText || 'STIKER SUARA'
+                await renderTextStickerPng(displayText, stickerPngPath)
             }
 
-            // Encode subtle 2-frame animated WebP so WhatsApp shows animated/sound sticker indicator
-            await new Promise((resolve, reject) => {
-                const cmd = `ffmpeg -y -loop 1 -i "${stickerPngPath}" -t 0.5 -vf "fps=4,scale=512:512" -loop 0 "${stickerWebpPath}"`;
-                exec(cmd, (err, _s, stderr) => {
-                    if (err) return reject(new Error(stderr || err.message));
-                    resolve();
-                });
-            });
+            if (!isVideoSource) {
+                await execFilePromise('ffmpeg', [
+                    '-y',
+                    '-loop', '1',
+                    '-i', stickerPngPath,
+                    '-t', '0.5',
+                    '-vf', 'fps=4,scale=512:512',
+                    '-loop', '0',
+                    '-c:v', 'libwebp',
+                    '-q:v', '75',
+                    stickerWebpPath
+                ], { timeout: 60_000 })
+            }
         }
 
-        const sticker = new Sticker(fs.readFileSync(stickerWebpPath), {
+        const stickerAuthor = (isMusicMode || musicTrack) ? 'Stiker Musik' : 'Stiker Suara'
+        const sticker = new Sticker(await fs.readFile(stickerWebpPath), {
             pack: 'MR.A Bot',
-            author: 'Stiker Suara',
+            author: stickerAuthor,
             type: 'full',
             categories: ['🔊', '🎵'],
             quality: 75,
             animated: true
-        });
-        const stickerBuffer = await sticker.toBuffer();
+        })
+        const stickerBuffer = await sticker.toBuffer()
 
-        const sentSticker = await sock.sendMessage(from, { sticker: stickerBuffer }, { quoted: msg });
-
-        if (fs.existsSync(audioOutPath)) {
-            const audioBuffer = fs.readFileSync(audioOutPath);
-            await sock.sendMessage(from, {
-                audio: audioBuffer,
-                mimetype: 'audio/ogg; codecs=opus',
-                ptt: true
-            }, { quoted: sentSticker || msg });
+        if (!soundBuffer || !soundBuffer.length) {
+            throw new Error('Tidak ada audio valid untuk disematkan ke stiker.')
         }
+
+        // Send TRUE native WhatsApp sound sticker (ikon speaker mute/unmute di stiker)
+        await sock.sendMessage(from, {
+            sticker: stickerBuffer,
+            sound: soundBuffer
+        }, { quoted: msg })
 
         await sock.sendMessage(from, {
             react: { text: '✅', key: msg.key }
-        });
-
+        }).catch(() => {})
     } catch (err) {
-        console.error('❌ Error stikerAudio:', err);
+        console.error('❌ Error stikerAudio:', err)
         await sock.sendMessage(from, {
             react: { text: '❌', key: msg.key }
-        });
+        }).catch(() => {})
         await sock.sendMessage(from, {
-            text: `╭──⚠️ *ERROR STIKER AUDIO!* ──⬣\n┃ 🚫 ${err.message || 'Gagal memproses stiker audio.'}\n╰⬣`
-        }, { quoted: msg });
+            text: `╭──⚠️ *ERROR ${isMusicMode ? 'STIKER MUSIK' : 'STIKER SUARA'}!* ──⬣\n┃ 🚫 ${err.message || 'Gagal memproses stiker bersuara.'}\n╰⬣`
+        }, { quoted: msg })
     } finally {
-        await new Promise(r => setTimeout(r, 800));
-        await cleanupTmpFolder();
+        await safeUnlinkFiles(tempFiles)
     }
 }
+
+export async function stikerMusik(params) {
+    return stikerAudio({ ...params, isMusicMode: true })
+}
+
 
