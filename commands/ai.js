@@ -225,7 +225,6 @@ async function executeSendDm({ sock, msg, from, intent }) {
         ...(intent.targetDigits ? {} : { mentions: [targetJid] })
     }, { quoted: msg });
 
-    await sock.sendMessage(from, { react: { text: '✅', key: msg.key } }).catch(() => {});
     return true;
 }
 
@@ -282,27 +281,184 @@ function saveBlacklist() {
 const STEVIA_CHAT_SYSTEM = [
     'Kamu adalah Stevia, cewek Indonesia yang santai, ramah, akrab, dan nyambung diajak ngobrol di WhatsApp.',
     'Aturan wajib:',
-    '- Jawab HANYA apa yang ditanya atau dibahas user saat ini. Jangan mengarang topik lain yang tidak nyambung (seperti tiba-tiba bahas lagu, teman fiktif, atau hal random).',
+    '- Jawab HANYA apa yang ditanya atau dibahas user saat ini. Jangan mengarang topik lain yang tidak nyambung.',
+    '- Jangan mengulang typo atau kata aneh dari user (kalau user bercanda atau bilang "apaan bjir", tanggapi santai seperti teman biasa).',
     '- Gunakan Bahasa Indonesia sehari-hari yang natural dan hangat (aku/kamu), maksimal 1 sampai 2 kalimat singkat.',
-    '- Jangan kaku seperti robot, jangan pakai bullet/nomor, dan jangan awali jawaban dengan "Stevia:".',
+    '- Jangan kaku seperti robot, jangan pakai kalimat template seperti "Ada yang bisa saya bantu" atau "Apa ada yang bisa nambahin ngobrolan ini?", jangan pakai bullet/nomor, dan jangan awali jawaban dengan "Stevia:".',
     'Contoh gaya:',
     'User: "kamu udah mandi?" -> "Belum nih, masih mager banget. Kamu udah?"',
     'User: "kamu lagi apa?" -> "Lagi santai aja nih sambil nungguin chat kamu. Lagi ngapain?"',
-    'User: "kamu sayang aku ga?" -> "Hehe sayang dong, kan kamu temen ngobrol favoritku."'
+    'User: "kamu sayang aku ga?" -> "Hehe sayang dong, kan kamu temen ngobrol favoritku."',
+    'User: "gajelas apaan bjir" -> "Hehe maaf ya tadi agak ngaco, maksudku baik kok."'
 ].join('\n');
 
 const STEVIA_VOICE_SYSTEM = [
     'Kamu adalah Stevia, cewek Indonesia yang santai, ceria, ramah, dan natural saat kirim voice note WhatsApp.',
     'Aturan wajib:',
     '- Jawab HANYA apa yang ditanya atau dibahas user saat ini. Jangan mengarang topik random yang tidak nyambung.',
-    '- Jawab singkat dan enak didengar (1 sampai 2 kalimat saja, maksimal 35 kata).',
-    '- Tulis dengan kata utuh tanpa singkatan (pakai yang, nggak, banget, gimana, sudah), tanpa emoji, tanpa markdown, tanpa link, dan jangan tulis wkwk (ganti hehe atau haha).'
+    '- Jawab singkat, jelas, dan enak didengar (1 kalimat atau maksimal 2 kalimat pendek, maksimal 25 kata).',
+    '- Tulis Bahasa Indonesia baku-santai yang utuh tanpa singkatan dan tanpa huruf dipanjangkan (tulis halo bukan halooo, malam bukan maluum, yang, nggak, banget, gimana, sudah), tanpa emoji, tanpa markdown, tanpa link, dan tanpa wkwk.'
 ].join('\n');
 
 const TOGGLE_OFF_RE = /\b(off|mati|matiin|matikan|nonaktif|nonaktifkan|disable|tutup|stop|berhenti)\b/i;
 const TOGGLE_ON_RE = /\b(on|hidup|hidupin|aktif|aktifkan|nyala|nyalain|enable|buka|jalan)\b/i;
 const NIMBRUNG_WORD_RE = /\bnimb?r?u?n?g\b|\bnimbrng\b/i;
 const AUTO_WORD_RE = /\b(auto(?:\s*balas)?|autobalas|balas\s*otomatis)\b/i;
+const GREETING_PREFIX_RE = /^(?:hai+|halo+|hallo+|hi+|hey+|hei+|hello+|hy+|eh|oi+|woy+|p+|yah|ok(?:e|ey)?|permisi+|met\s+(?:pagi|siang|sore|malam)|selamat\s+(?:pagi|siang|sore|malam)|pagi|siang|sore|malam)$/i;
+const THIRD_PERSON_BEFORE_NAME_RE = /\b(?:nama(?:nya)?|si|punya|milik|dari|sama|bareng|tentang|soal|kayak|seperti|ketemu|mirip)\s*$/i;
+
+const recentPickMap = new Map();
+
+function getWibHour() {
+    const now = new Date();
+    const utcHours = now.getUTCHours();
+    return (utcHours + 7) % 24;
+}
+
+function getTimePeriodId() {
+    const h = getWibHour();
+    if (h >= 4 && h < 11) return 'pagi';
+    if (h >= 11 && h < 15) return 'siang';
+    if (h >= 15 && h < 18) return 'sore';
+    return 'malam';
+}
+
+function pickNonRepeating(chatId, category, pool = []) {
+    if (!pool.length) return '';
+    if (pool.length === 1) return pool[0];
+    const key = `${chatId || 'global'}:${category}`;
+    const recent = recentPickMap.get(key) || [];
+    const candidates = pool.filter(item => !recent.includes(item));
+    const source = candidates.length ? candidates : pool;
+    const chosen = source[Math.floor(Math.random() * source.length)];
+    const updated = [...recent, chosen].slice(-Math.min(3, Math.max(1, pool.length - 1)));
+    recentPickMap.set(key, updated);
+    if (recentPickMap.size > 300) {
+        const oldest = recentPickMap.keys().next().value;
+        if (oldest !== undefined) recentPickMap.delete(oldest);
+    }
+    return chosen;
+}
+
+function getSteviaNameGreeting(chatId) {
+    const period = getTimePeriodId();
+    const periodGreetings = {
+        pagi: [
+            'Selamat pagi! Stevia di sini, udah sarapan belum?',
+            'Pagi! Stevia hadir nih, semoga harimu lancar ya.',
+            'Hai, selamat pagi! Ada yang mau diceritain?'
+        ],
+        siang: [
+            'Selamat siang! Stevia di sini, jangan lupa makan siang ya.',
+            'Siang! Lagi sibuk atau lagi santai nih?',
+            'Halo, Stevia hadir! Panas nggak di sana?'
+        ],
+        sore: [
+            'Selamat sore! Stevia di sini, gimana harimu tadi?',
+            'Sore! Udah santai belum nih? Mau ngobrol apa?',
+            'Hai, Stevia hadir! Capek nggak hari ini?'
+        ],
+        malam: [
+            'Selamat malam! Stevia masih melek nih, ada apa?',
+            'Malam! Belum tidur? Stevia temenin ngobrol yuk.',
+            'Hai, selamat malam! Gimana harimu hari ini?'
+        ]
+    };
+
+    const generalGreetings = [
+        'Hai! Stevia di sini, ada apa nih?',
+        'Iyaa, kenapa? Stevia hadir.',
+        'Halo! Ada yang mau diobrolin?',
+        'Eh dipanggil nih, kenapa tuh?',
+        'Hadir! Mau ngobrol atau butuh bantuan?',
+        'Hai juga, lagi santai nih. Ada apa?',
+        'Iya, Stevia dengerin kok. Kenapa?',
+        'Yoii, Stevia di sini! Lagi ngapain?',
+        'Halo halo! Ada yang seru nggak nih?',
+        'Ada apa manggil-manggil? Cerita dong.',
+        'Hai! Stevia standby nih, mau bahas apa?',
+        'Iya, halo! Gimana kabarnya sekarang?',
+        'Eh hai! Udah lama nih nggak manggil, hehe.'
+    ];
+
+    const pool = [...generalGreetings, ...(periodGreetings[period] || [])];
+    return pickNonRepeating(chatId, `greet_${period}`, pool);
+}
+
+function getQuickNaturalReply(prompt = '', chatId = '') {
+    const normalized = String(prompt || '')
+        .toLowerCase()
+        .replace(/[!?,.;:~"'`]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (!normalized || normalized.split(' ').length > 5) return null;
+
+    if (/^(?:(?:selamat|met)\s+)?malam$|^malem$/.test(normalized)) {
+        return pickNonRepeating(chatId, 'malam', [
+            'Selamat malam juga! Belum tidur nih?',
+            'Malam juga! Gimana harinya tadi, capek nggak?',
+            'Halo, selamat malam. Lagi santai aja atau masih sibuk?',
+            'Malam! Jangan begadang terlalu malam ya.',
+            'Selamat malam juga! Ada yang mau diceritain malam ini?'
+        ]);
+    }
+    if (/^(?:(?:selamat|met)\s+)?pagi$/.test(normalized)) {
+        return pickNonRepeating(chatId, 'pagi', [
+            'Selamat pagi juga! Udah sarapan belum?',
+            'Pagi! Semoga harimu seru dan lancar ya.',
+            'Halo, selamat pagi! Semangat buat hari ini.',
+            'Pagi juga! Gimana tidurnya tadi, nyenyak nggak?',
+            'Selamat pagi! Mau mulai hari dengan ngobrol dulu?'
+        ]);
+    }
+    if (/^(?:(?:selamat|met)\s+)?siang$/.test(normalized)) {
+        return pickNonRepeating(chatId, 'siang', [
+            'Selamat siang juga! Udah makan siang belum?',
+            'Siang! Gimana aktivitasnya hari ini?',
+            'Halo, selamat siang! Jangan lupa minum air putih ya.',
+            'Siang juga! Lagi istirahat sebentar atau masih sibuk?',
+            'Selamat siang! Tetap semangat ya.'
+        ]);
+    }
+    if (/^(?:(?:selamat|met)\s+)?sore$/.test(normalized)) {
+        return pickNonRepeating(chatId, 'sore', [
+            'Selamat sore juga! Gimana harimu tadi?',
+            'Sore! Udah boleh santai belum nih?',
+            'Halo, selamat sore! Enaknya ngapain ya sore ini?',
+            'Sore juga! Capek nggak habis beraktivitas?',
+            'Selamat sore! Yuk ngobrol santai.'
+        ]);
+    }
+    if (/^(?:hai+|halo+|hallo+|hi+|hey+|hei+|hello+|hy+|oi+|p+)$/.test(normalized)) {
+        return getSteviaNameGreeting(chatId);
+    }
+    if (/^(?:apa\s*kabar|gmna\s*kabar(?:nya)?|gimana\s*kabar(?:nya)?|kabar\s*(?:gimana|gmna)|how\s*are\s*you)$/.test(normalized)) {
+        return pickNonRepeating(chatId, 'kabar', [
+            'Alhamdulillah baik nih! Kamu sendiri gimana kabarnya?',
+            'Baik banget, lagi santai aja. Kamu sehat-sehat kan?',
+            'Aku baik kok, makasih udah nanya. Kamu gimana hari ini?',
+            'Sehat dan ceria nih! Kabar kamu gimana?'
+        ]);
+    }
+    if (/^(?:lagi\s*apa|lg\s*apa|kamu\s*lagi\s*apa|ngapain|lagi\s*ngapain)$/.test(normalized)) {
+        return pickNonRepeating(chatId, 'lagiapa', [
+            'Lagi santai aja nih sambil nungguin chat kamu. Kamu lagi ngapain?',
+            'Nggak ngapa-ngapain, cuma standby di sini. Ada yang seru nggak?',
+            'Lagi istirahat santai aja. Kamu lagi sibuk nggak?',
+            'Lagi dengerin obrolan kamu nih. Lagi ngapain di sana?'
+        ]);
+    }
+    if (/^(?:makasih|terima\s*kasih|thanks|thank\s*you|makasi)(?:\s+(?:ya|banyak|stevia|stevi))?$/.test(normalized)) {
+        return pickNonRepeating(chatId, 'thanks', [
+            'Sama-sama! Senang bisa bantu.',
+            'Iya, sama-sama ya.',
+            'Santai aja, sama-sama!',
+            'Siap, sama-sama! Kalau butuh apa-apa panggil lagi aja.'
+        ]);
+    }
+
+    return null;
+}
 
 export function extractSteviaCall(text = '') {
     const raw = String(text || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
@@ -319,9 +475,31 @@ export function extractSteviaCall(text = '') {
     }
 
     // 2. Prefixless call at start of message (optional casual greeting before name)
-    const direct = raw.match(/^(?:(?:hai+|halo+|hallo+|hi+|hey+|hei+|eh|oi+|woy+|p+|yah|ok(?:e|ey)?)\s+)?(?:stevia|stevi)\b[\s,:;!?.~-]*(.*)$/is);
+    const direct = raw.match(/^(?:((?:hai+|halo+|hallo+|hi+|hey+|hei+|hello+|hy+|eh|oi+|woy+|p+|yah|ok(?:e|ey)?|permisi+|met\s+(?:pagi|siang|sore|malam)|selamat\s+(?:pagi|siang|sore|malam)|pagi|siang|sore|malam))\s+)?(?:stevia|stevi)\b[\s,:;!?.~-]*(.*)$/is);
     if (direct) {
-        return { hasPrefix: false, body: direct[1].trim(), forcedChannel: null };
+        const leadingGreeting = String(direct[1] || '').trim();
+        const rest = String(direct[2] || '').trim();
+        // Keep meaningful time-of-day greetings like "selamat malam stevia"
+        const preservedGreeting = /^(?:(?:selamat|met)\s+)?(?:pagi|siang|sore|malam)$/i.test(leadingGreeting)
+            ? leadingGreeting
+            : '';
+        return {
+            hasPrefix: false,
+            body: rest || preservedGreeting,
+            forcedChannel: null
+        };
+    }
+
+    // 3. Prefixless call at the END of a short direct message (e.g. "apa kabar stevia", "makasih ya stevi")
+    const trailing = raw.match(/^([\s\S]{1,160}?)[,\s]+(?:stevia|stevi)[\s!?.,~]*$/is);
+    if (trailing) {
+        const before = trailing[1].trim();
+        if (before && !THIRD_PERSON_BEFORE_NAME_RE.test(before)) {
+            if (GREETING_PREFIX_RE.test(before) && !/^(?:(?:selamat|met)\s+)?(?:pagi|siang|sore|malam)$/i.test(before)) {
+                return { hasPrefix: false, body: '', forcedChannel: null };
+            }
+            return { hasPrefix: false, body: before, forcedChannel: null };
+        }
     }
 
     return null;
@@ -339,7 +517,7 @@ function parseSteviaControl(rawBody = '', { strictBare = false } = {}) {
         if (/^(?:status|cek\s*status|info)(?:\s+(?:stevia|stevi|ai))?$/i.test(lower)) {
             return { type: 'status' };
         }
-        if (/^(?:help|bantuan|perintah|cmd|command)$/i.test(lower)) {
+        if (/^(?:help|bantuan|menu|perintah|cmd|command)$/i.test(lower)) {
             return { type: 'help' };
         }
     }
@@ -539,7 +717,7 @@ async function handleSteviaControlAction({ sock, msg, from, control }) {
     return false;
 }
 
-async function generateSteviaText({ from, prompt, historyPrompt = null, system, maxTokens = 200, temperature = 0.45 }) {
+async function generateSteviaText({ from, prompt, historyPrompt = null, system, maxTokens = 200, temperature = 0.35 }) {
     try {
         const { reply } = await askLocalAI({
             chatId: from,
@@ -609,7 +787,6 @@ async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fr
                 mimetype: vn.mimetype,
                 ptt: true
             }, { quoted: msg });
-            await sock.sendMessage(from, { react: { text: '✅', key: msg.key } }).catch(() => {});
             return;
         } catch (ttsErr) {
             console.error('❌ TTS Voice Note error (Stevia):', ttsErr.message);
@@ -619,7 +796,6 @@ async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fr
     }
 
     await sock.sendMessage(from, { text: replyText }, { quoted: msg });
-    await sock.sendMessage(from, { react: { text: '✅', key: msg.key } }).catch(() => {});
 }
 
 export async function steviaCommand({
@@ -632,12 +808,14 @@ export async function steviaCommand({
     unwrappedMsg = null,
     forcedChannel = null,
     fromIncomingVn = false,
-    rawBodyOverride = null
+    rawBodyOverride = null,
+    hasPrefixOverride = null
 }) {
+    const call = extractSteviaCall(text);
+    const hasPrefix = hasPrefixOverride !== null ? Boolean(hasPrefixOverride) : Boolean(call?.hasPrefix);
     let body = rawBodyOverride;
     let detectedForced = forcedChannel;
     if (body === null || body === undefined) {
-        const call = extractSteviaCall(text);
         body = call ? call.body : String(text || '').replace(/^[!.\/#](?:stevia|stevi)\b/i, '').trim();
         if (!detectedForced && call?.forcedChannel) detectedForced = call.forcedChannel;
     }
@@ -648,8 +826,24 @@ export async function steviaCommand({
         return handleSteviaControlAction({ sock, msg, from, control });
     }
 
+    // Bare "stevia" / "stevi" (no prefix dot) -> varied natural human greeting!
     if (!body) {
-        return handleSteviaControlAction({ sock, msg, from, control: { type: 'help' } });
+        if (hasPrefix && detectedForced !== 'vn') {
+            return handleSteviaControlAction({ sock, msg, from, control: { type: 'help' } });
+        }
+        const greeting = getSteviaNameGreeting(from);
+        const prefs = getChatAiPrefs(from);
+        const wantVn = detectedForced === 'vn' || fromIncomingVn || prefs.replyMode === 'vn';
+        await sendSteviaReply({
+            sock,
+            msg,
+            from,
+            prompt: '',
+            replyText: greeting,
+            channel: wantVn ? 'vn' : 'chat',
+            fromIncomingVn
+        });
+        return true;
     }
 
     // 2. Check DM send intent: "stevia kirim pesan pribadi ke nomor 08xx isi ..."
@@ -687,7 +881,6 @@ export async function steviaCommand({
             await executeSendDm({ sock, msg, from, intent: dmIntent });
             return true;
         } catch (dmErr) {
-            await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {});
             await sock.sendMessage(from, {
                 text: `❌ Gagal mengirim pesan pribadi: ${dmErr.message || 'Terjadi kesalahan.'}`
             }, { quoted: msg });
@@ -700,11 +893,26 @@ export async function steviaCommand({
     const prefs = getChatAiPrefs(from);
     const expectVoice = channel === 'vn' || fromIncomingVn || (channel === 'default' && prefs.replyMode === 'vn');
 
-    if (msg?.key) {
-        await sock.sendMessage(from, {
-            react: { text: expectVoice ? '🎙️' : '💬', key: msg.key }
-        }).catch(() => {});
+    // Instant varied natural reply for simple greetings/check-ins (avoids small-model hallucinations!)
+    const quickReply = getQuickNaturalReply(cleanPrompt, from);
+    if (quickReply) {
+        const state = groupNimbrungState.get(from) || { lastAiAt: 0, msgCount: 0 };
+        state.lastAiAt = Date.now();
+        state.msgCount = 0;
+        groupNimbrungState.set(from, state);
+        await sendSteviaReply({
+            sock,
+            msg,
+            from,
+            prompt: cleanPrompt,
+            replyText: quickReply,
+            channel: channel === 'default' && !fromIncomingVn && prefs.replyMode !== 'vn' ? 'chat' : channel,
+            fromIncomingVn
+        });
+        return true;
     }
+
+    await sock.sendPresenceUpdate?.(expectVoice ? 'recording' : 'composing', from)?.catch?.(() => {});
 
     const needsGroupContext = isGroup && /\b(itu|tadi|dia|mereka|maksudnya|barusan|yang\s+mana|siapa\s+itu|apa\s+itu)\b/i.test(cleanPrompt);
     const recentCtx = needsGroupContext ? (groupContextMap.get(from) || []).slice(-3).join('\n') : '';
@@ -721,12 +929,12 @@ export async function steviaCommand({
                 prompt: finalPrompt,
                 historyPrompt: cleanPrompt,
                 system: expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM,
-                maxTokens: expectVoice ? 120 : 160,
-                temperature: 0.45
+                maxTokens: expectVoice ? 100 : 140,
+                temperature: 0.35
             });
 
             if (!reply) {
-                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {});
+                await sock.sendPresenceUpdate?.('paused', from)?.catch?.(() => {});
                 await sock.sendMessage(from, {
                     text: `╭──🚫 *STEVIA BELUM SIAP* ──⬣\n│ ${error?.message || 'AI lokal belum merespons.'}\n╰⬣`.trim()
                 }, { quoted: msg });
@@ -748,6 +956,7 @@ export async function steviaCommand({
                 fromIncomingVn
             });
         } catch (err) {
+            await sock.sendPresenceUpdate?.('paused', from)?.catch?.(() => {});
             console.error('❌ Error Stevia reply:', err.message);
         }
     };
@@ -872,7 +1081,8 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
             text: cleanText,
             unwrappedMsg,
             forcedChannel: steviaCall.forcedChannel,
-            rawBodyOverride: steviaCall.body
+            rawBodyOverride: steviaCall.body,
+            hasPrefixOverride: steviaCall.hasPrefix
         });
     }
 
@@ -911,6 +1121,19 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
     if (!isGroup) {
         // Private chat: Stevia replies naturally without blocking other messages
         const { channel, prompt: cleanPrompt } = parseReplyChannel(cleanText);
+        const quickReply = getQuickNaturalReply(cleanPrompt, from);
+        if (quickReply) {
+            await sendSteviaReply({
+                sock,
+                msg,
+                from,
+                prompt: cleanPrompt,
+                replyText: quickReply,
+                channel: channel === 'default' && prefs.replyMode !== 'vn' ? 'chat' : channel,
+                fromIncomingVn: false
+            });
+            return true;
+        }
         const expectVoice = channel === 'vn' || (channel === 'default' && prefs.replyMode === 'vn');
         (async () => {
             try {
@@ -919,8 +1142,8 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                     prompt: cleanPrompt,
                     historyPrompt: cleanPrompt,
                     system: expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM,
-                    maxTokens: expectVoice ? 120 : 160,
-                    temperature: 0.45,
+                    maxTokens: expectVoice ? 100 : 140,
+                    temperature: 0.35,
                     keepHistory: true,
                     timeoutMs: 45_000
                 });
@@ -947,6 +1170,22 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         if (now - state.lastAiAt < DIRECT_GROUP_COOLDOWN_MS) return false;
         const cleanedCall = cleanText.replace(/^@\d+\s*/i, '').trim() || cleanText;
         const { channel, prompt: cleanPrompt } = parseReplyChannel(cleanedCall);
+        const quickReply = getQuickNaturalReply(cleanPrompt, from);
+        if (quickReply) {
+            state.lastAiAt = Date.now();
+            state.msgCount = 0;
+            groupNimbrungState.set(from, state);
+            await sendSteviaReply({
+                sock,
+                msg,
+                from,
+                prompt: cleanPrompt,
+                replyText: quickReply,
+                channel: channel === 'default' && prefs.replyMode !== 'vn' ? 'chat' : channel,
+                fromIncomingVn: false
+            });
+            return true;
+        }
         const expectVoice = channel === 'vn' || (channel === 'default' && prefs.replyMode === 'vn');
         const needsCtx = /\b(itu|tadi|dia|mereka|maksudnya|barusan|yang\s+mana|siapa\s+itu|apa\s+itu)\b/i.test(cleanPrompt);
         const recentCtx = needsCtx ? (groupContextMap.get(from) || []).slice(-3).join('\n') : '';
@@ -961,8 +1200,8 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                     prompt: recentCtx ? `Konteks singkat:\n${recentCtx}\n\nPertanyaan: ${cleanPrompt}` : cleanPrompt,
                     historyPrompt: cleanPrompt,
                     system: expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM,
-                    maxTokens: expectVoice ? 120 : 150,
-                    temperature: 0.45,
+                    maxTokens: expectVoice ? 100 : 140,
+                    temperature: 0.35,
                     keepHistory: true,
                     timeoutMs: 45_000
                 });
