@@ -355,9 +355,9 @@ class F5IndoEngine:
         out_path: str,
         ref_audio: str = "",
         ref_text: str = "",
-        speed: float = 1.0,
+        speed: float = 1.05,
         nfe_step: int = 14,
-        cfg_strength: float = 2.0,
+        cfg_strength: float = 2.2,
     ):
         import torch
         text = " ".join(str(text or "").split()).strip()
@@ -389,9 +389,9 @@ class F5IndoEngine:
                         nfe_step=nfe_step,
                         cfg_strength=cfg_strength,
                         sway_sampling_coef=-1.0,
-                        target_rms=0.12,
-                        cross_fade_duration=0.15,
-                        remove_silence=False,
+                        target_rms=0.15,
+                        cross_fade_duration=0.10,
+                        remove_silence=True,
                     )
             else:
                 from f5_tts.infer.utils_infer import infer_process
@@ -402,8 +402,8 @@ class F5IndoEngine:
                         nfe_step=nfe_step,
                         cfg_strength=cfg_strength,
                         sway_sampling_coef=-1.0,
-                        target_rms=0.12,
-                        cross_fade_duration=0.15,
+                        target_rms=0.15,
+                        cross_fade_duration=0.10,
                         speed=speed,
                         device=self.device,
                         show_info=log_err,
@@ -452,8 +452,8 @@ def main():
     parser.add_argument("--ref-text", default=os.environ.get("F5TTS_REF_TEXT", ""))
     parser.add_argument("--threads", type=int, default=int(os.environ.get("F5TTS_THREADS", "2")))
     parser.add_argument("--nfe-step", type=int, default=int(os.environ.get("F5TTS_NFE_STEP", "14")))
-    parser.add_argument("--cfg-strength", type=float, default=float(os.environ.get("F5TTS_CFG_STRENGTH", "2.0")))
-    parser.add_argument("--speed", type=float, default=float(os.environ.get("F5TTS_SPEED", "1.0")))
+    parser.add_argument("--cfg-strength", type=float, default=float(os.environ.get("F5TTS_CFG_STRENGTH", "2.2")))
+    parser.add_argument("--speed", type=float, default=float(os.environ.get("F5TTS_SPEED", "1.05")))
     parser.add_argument("--device", default=os.environ.get("F5TTS_DEVICE", ""))
     parser.add_argument("--server", action="store_true")
     parser.add_argument("--text", default="")

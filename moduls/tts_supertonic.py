@@ -99,7 +99,7 @@ def build_tts(model_dir_str: str, num_threads: int = 2):
     return sherpa_onnx.OfflineTts(tts_cfg)
 
 
-def synthesize_one(tts, text: str, out_path: str, sid: int = 4, speed: float = 1.0, lang: str = "id", num_steps: int = 12):
+def synthesize_one(tts, text: str, out_path: str, sid: int = 4, speed: float = 1.05, lang: str = "id", num_steps: int = 12):
     import sherpa_onnx
 
     sid = max(0, min(9, int(sid)))
@@ -151,7 +151,7 @@ def main():
     parser.add_argument("--text", default="")
     parser.add_argument("--out", default="")
     parser.add_argument("--sid", type=int, default=int(os.environ.get("SUPERTONIC_SID", "4")))
-    parser.add_argument("--speed", type=float, default=float(os.environ.get("SUPERTONIC_SPEED", "1.0")))
+    parser.add_argument("--speed", type=float, default=float(os.environ.get("SUPERTONIC_SPEED", "1.05")))
     parser.add_argument("--lang", default=os.environ.get("SUPERTONIC_LANG", "id"))
     parser.add_argument("--num-steps", type=int, default=int(os.environ.get("SUPERTONIC_STEPS", "12")))
     args = parser.parse_args()

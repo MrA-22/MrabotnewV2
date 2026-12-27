@@ -19,7 +19,7 @@ import {
     isLocalAIOnline,
     getOllamaConfig
 } from '../lib/localAI.js';
-import { synthesizeVoiceNoteOpus, getTtsStatusLabel, getSpeakerPresetLabel, formatSpeakerPresetList, getOrCreateGroupJoinIntroVn, isGroupJoinIntroVnCached, getGroupJoinIntroText } from '../lib/tts.js';
+import { synthesizeVoiceNoteOpus, getTtsStatusLabel, getSpeakerPresetLabel, formatSpeakerPresetList, getOrCreateGreetingVn, isGreetingVnCached, getGreetingVnText, getOrCreateGroupJoinIntroVn, isGroupJoinIntroVnCached, getGroupJoinIntroText } from '../lib/tts.js';
 import { transcribeVoiceNote, getSttStatus } from '../lib/stt.js';
 import {
     getUserMemory,
@@ -190,7 +190,7 @@ function getChatAiPrefs(from) {
         replyMode: mode,                        // 'auto' (2 VN : 1 Chat) | 'chat' | 'vn'
         mood,                                   // 'santai' | 'kalem' | 'ceria' | 'serius' | 'humoris'
         speakerId,                              // null = pakai default SUPERTONIC_SID (4)
-        speechSpeed                             // null = pakai default SUPERTONIC_SPEED (1.0)
+        speechSpeed                             // null = pakai default (1.05x)
     };
 }
 
@@ -502,6 +502,53 @@ async function sendCachedIntroReply({ sock, msg, from, cleanPrompt, channel, fro
 
     await sock.sendPresenceUpdate?.('composing', from)?.catch?.(() => {});
     await new Promise(r => setTimeout(r, 750));
+    await sock.sendPresenceUpdate?.('paused', from)?.catch?.(() => {});
+    await sock.sendMessage(from, { text: fallbackText }, { quoted: msg });
+    return true;
+}
+
+function isSimpleGreetingPrompt(prompt = '') {
+    const normalized = String(prompt || '')
+        .toLowerCase()
+        .replace(/[!?,.;:~"'`]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (!normalized) return true;
+    return /^(?:hai+|halo+|hallo+|hi+|hey+|hei+|hello+|hy+|oi+|p+)(?:\s+(?:stevia|stevi))?$/.test(normalized);
+}
+
+async function sendCachedGreetingReply({ sock, msg, from, cleanPrompt = 'hai stevia', channel = 'default', fromIncomingVn = false }) {
+    const prefs = getChatAiPrefs(from);
+    const sendAsVn = channel === 'vn' || fromIncomingVn || (channel !== 'chat' && prefs.replyMode !== 'chat');
+    const fallbackText = getGreetingVnText();
+
+    recordLocalAIExchange(from, cleanPrompt || 'stevia', fallbackText);
+    const state = groupNimbrungState.get(from) || { lastAiAt: 0, msgCount: 0 };
+    state.lastAiAt = Date.now();
+    state.msgCount = 0;
+    groupNimbrungState.set(from, state);
+
+    if (sendAsVn) {
+        const stopRecording = !isGreetingVnCached()
+            ? startBriefRecordingPresence(sock, from)
+            : null;
+        try {
+            const vn = await getOrCreateGreetingVn();
+            stopRecording?.();
+            await sock.sendMessage(from, {
+                audio: vn.buffer,
+                mimetype: vn.mimetype,
+                ptt: true
+            }, { quoted: msg });
+            return true;
+        } catch (err) {
+            stopRecording?.();
+            console.warn('⚠️ Gagal kirim cache VN sapaan:', err.message);
+        }
+    }
+
+    await sock.sendPresenceUpdate?.('composing', from)?.catch?.(() => {});
+    await new Promise(r => setTimeout(r, 450));
     await sock.sendPresenceUpdate?.('paused', from)?.catch?.(() => {});
     await sock.sendMessage(from, { text: fallbackText }, { quoted: msg });
     return true;
@@ -1254,7 +1301,7 @@ async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fr
                 sid: prefs.speakerId,
                 speed: prefs.speechSpeed,
                 maxChars: isLongForm ? Math.max(ttsMaxChars, 1800) : (isIntro ? 950 : 700),
-                pauseMs: isLongForm ? 320 : (isIntro ? 180 : 0),
+                pauseMs: isLongForm ? 120 : 0,
                 isLongForm
             });
             stopRecording();
@@ -1312,25 +1359,20 @@ export async function steviaCommand({
         return handleSteviaControlAction({ sock, msg, from, control, senderName });
     }
 
-    // Bare "stevia" / "stevi" (no prefix dot) -> varied natural human greeting!
+    // Bare "stevia" / "stevi" (no prefix dot) -> instant permanently cached greeting VN/text!
     if (!body) {
         if (hasPrefix && detectedForced !== 'vn') {
             return handleSteviaControlAction({ sock, msg, from, control: { type: 'help' } });
         }
-        const greeting = getSteviaNameGreeting(from);
-        recordLocalAIExchange(from, text || 'stevia', greeting);
         const wantVn = detectedForced === 'vn' || fromIncomingVn;
-        await sendSteviaReply({
+        return sendCachedGreetingReply({
             sock,
             msg,
             from,
-            prompt: '',
-            replyText: greeting,
+            cleanPrompt: text || 'stevia',
             channel: wantVn ? 'vn' : 'default',
-            fromIncomingVn,
-            simulateHumanTyping: true
+            fromIncomingVn
         });
-        return true;
     }
 
     // 2. Check DM send intent: "stevia kirim pesan pribadi ke nomor 08xx isi ..."
@@ -1428,7 +1470,12 @@ export async function steviaCommand({
     const longReq = detectLongFormRequest(cleanPrompt, from);
     const expectVoice = channel === 'vn' || fromIncomingVn || (channel === 'default' && (prefs.replyMode === 'vn' || Boolean(longReq && prefs.replyMode !== 'chat')));
 
-    // Instant varied natural reply for simple greetings/check-ins (avoids small-model hallucinations!)
+    // Instant permanently cached greeting for "hai stevia" / "halo stevi" / simple hellos
+    if (!longReq && isSimpleGreetingPrompt(cleanPrompt)) {
+        return sendCachedGreetingReply({ sock, msg, from, cleanPrompt, channel, fromIncomingVn });
+    }
+
+    // Instant varied natural reply for simple check-ins (avoids small-model hallucinations!)
     const quickReply = !longReq ? getQuickNaturalReply(cleanPrompt, from) : null;
     if (quickReply) {
         recordLocalAIExchange(from, cleanPrompt, quickReply);
@@ -1708,6 +1755,9 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         const { channel, prompt: cleanPrompt } = parseReplyChannel(cleanText);
         learnFromUserMessage(senderJid, cleanPrompt);
         const longReq = detectLongFormRequest(cleanPrompt, from);
+        if (!longReq && isSimpleGreetingPrompt(cleanPrompt)) {
+            return sendCachedGreetingReply({ sock, msg, from, cleanPrompt, channel, fromIncomingVn: false });
+        }
         const quickReply = !longReq ? getQuickNaturalReply(cleanPrompt, from) : null;
         if (quickReply) {
             recordLocalAIExchange(from, cleanPrompt, quickReply);
@@ -1787,6 +1837,9 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         const { channel, prompt: cleanPrompt } = parseReplyChannel(cleanedCall);
         learnFromUserMessage(senderJid, cleanPrompt);
         const longReq = detectLongFormRequest(cleanPrompt, from);
+        if (!longReq && isSimpleGreetingPrompt(cleanPrompt)) {
+            return sendCachedGreetingReply({ sock, msg, from, cleanPrompt, channel, fromIncomingVn: false });
+        }
         const quickReply = !longReq ? getQuickNaturalReply(cleanPrompt, from) : null;
         if (quickReply) {
             recordLocalAIExchange(from, cleanPrompt, quickReply);
