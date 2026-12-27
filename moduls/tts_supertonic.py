@@ -114,10 +114,12 @@ def synthesize_one(tts, text: str, out_path: str, sid: int = 4, speed: float = 1
             gen_cfg.num_steps = num_steps
         if hasattr(gen_cfg, "extra") and lang:
             try:
-                gen_cfg.extra["lang"] = lang
+                extra = dict(gen_cfg.extra) if gen_cfg.extra else {}
+                extra["lang"] = lang
+                gen_cfg.extra = extra
             except Exception:
-                gen_cfg.extra = {"lang": lang}
-        audio = tts.generate(text, gen_config=gen_cfg)
+                gen_cfg.extra["lang"] = lang
+        audio = tts.generate(text, config=gen_cfg)
     else:
         audio = tts.generate(text, sid=sid, speed=speed)
 
