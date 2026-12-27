@@ -7,12 +7,206 @@ import path from 'path';
 import yts from 'yt-search';
 import { execFile } from 'child_process';
 import { getSenderRawId, resolveToMainId } from '../moduls/user.js';
+import { areJidsSameUser } from '@whiskeysockets/baileys';
+import { isOwner } from './user.js';
 import {
     askLocalAI,
     resetLocalAIChat,
     searchImagesKeyless,
-    fetchWeatherKeyless
+    fetchWeatherKeyless,
+    isLocalAIBusy,
+    isLocalAIOnline,
+    getOllamaConfig
 } from '../lib/localAI.js';
+
+const AI_CONFIG_FILE = path.join('./database/aichat_config.json');
+const NIMBRUNG_COOLDOWN_MS = 120_000; // 2 menit antar nimbrung otomatis di grup
+const NIMBRUNG_MIN_MESSAGES = 6;      // minimal 6 pesan non-command sebelum nimbrung lagi
+const DIRECT_GROUP_COOLDOWN_MS = 4_000;
+const DM_SEND_COOLDOWN_MS = 30_000;
+
+const groupContextMap = new Map();
+const groupNimbrungState = new Map();
+const dmSendCooldownMap = new Map();
+
+function loadAiChatConfig() {
+    try {
+        if (!fs.existsSync(AI_CONFIG_FILE)) return {};
+        const parsed = JSON.parse(fs.readFileSync(AI_CONFIG_FILE, 'utf8'));
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
+function saveAiChatConfig(cfg) {
+    try {
+        if (!fs.existsSync('./database')) fs.mkdirSync('./database', { recursive: true });
+        fs.writeFileSync(AI_CONFIG_FILE, JSON.stringify(cfg, null, 2));
+    } catch {}
+}
+
+function getChatAiPrefs(from) {
+    const cfg = loadAiChatConfig();
+    const entry = cfg[from] || {};
+    return {
+        autoReply: entry.autoReply !== false,   // default ON (PC & reply/mention di grup)
+        nimbrung: entry.nimbrung !== false      // default ON (nimbrung di grup)
+    };
+}
+
+function updateChatAiPrefs(from, patch) {
+    const cfg = loadAiChatConfig();
+    cfg[from] = { ...(cfg[from] || {}), ...patch };
+    saveAiChatConfig(cfg);
+    return getChatAiPrefs(from);
+}
+
+function normalizePhoneDigits(raw = '') {
+    let digits = String(raw || '').replace(/[^0-9]/g, '');
+    if (!digits) return '';
+    if (digits.startsWith('0')) digits = `62${digits.slice(1)}`;
+    else if (digits.startsWith('8')) digits = `62${digits}`;
+    if (digits.length < 8 || digits.length > 15) return '';
+    return digits;
+}
+
+function formatPrettyPhone(digits = '') {
+    if (digits.startsWith('62') && digits.length >= 10) {
+        const rest = digits.slice(2);
+        return `+62 ${rest.slice(0, 3)}-${rest.slice(3, 7)}${rest.slice(7) ? '-' + rest.slice(7) : ''}`;
+    }
+    return `+${digits}`;
+}
+
+export function parseSendDmCommand(prompt = '', mentionedJids = []) {
+    const clean = String(prompt || '').trim();
+    if (!clean) return null;
+
+    // 1. Explicit pattern with phone number:
+    // "kirim pesan pribadi ke nomor 081344195326 isi pesan hai gantn=eng"
+    // "kirim wa ke 6281344195326: hai ganteng"
+    // "chat ke nomor 081344195326 pesannya halo"
+    const phoneIntentRegex = /(?:tolong\s+)?(?:kirim(?:kan)?(?:\s+pesan(?:\s+pribadi)?)?|chat|wa|pc|dm|bilang(?:in)?)\s+(?:pesan\s+(?:pribadi\s+)?)?(?:ke\s+)?(?:nomor|no\.?|wa)?\s*(\+?[0-9][0-9\s\-]{7,18}[0-9])(?:\s*(?:,|;|:|-|\bdengan\b|\bisi(?:nya)?(?:\s+pesan)?\b|\bpesan(?:nya)?\b|\bteks(?:nya)?\b|\btext\b|\bbilang\b|\bkalau\b)\s*)*([\s\S]+)$/i;
+
+    const m = clean.match(phoneIntentRegex);
+    if (m) {
+        const digits = normalizePhoneDigits(m[1]);
+        const message = String(m[2] || '')
+            .replace(/^(?:isi(?:\s+pesan)?|pesan(?:nya)?|teks(?:nya)?|text)\s*[:=\-]?\s*/i, '')
+            .replace(/^["']|["']$/g, '')
+            .trim();
+        if (digits && message) {
+            return { targetDigits: digits, targetJid: `${digits}@s.whatsapp.net`, message };
+        }
+    }
+
+    // 2. Alternative order: "kirim pesan hai ganteng ke nomor 081344195326"
+    const altOrderRegex = /(?:tolong\s+)?(?:kirim(?:kan)?(?:\s+pesan(?:\s+pribadi)?)?)\s+(?:isi(?:nya)?\s+)?["']?([\s\S]+?)["']?\s+ke\s+(?:nomor|no\.?|wa)\s*(\+?[0-9][0-9\s\-]{7,18}[0-9])\s*$/i;
+    const mAlt = clean.match(altOrderRegex);
+    if (mAlt) {
+        const digits = normalizePhoneDigits(mAlt[2]);
+        const message = String(mAlt[1] || '').trim();
+        if (digits && message) {
+            return { targetDigits: digits, targetJid: `${digits}@s.whatsapp.net`, message };
+        }
+    }
+
+    // 3. Mentioned @user: "kirim pesan pribadi ke @user isi pesan halo"
+    if (Array.isArray(mentionedJids) && mentionedJids.length > 0) {
+        const mentionIntentRegex = /(?:tolong\s+)?(?:kirim(?:kan)?(?:\s+pesan(?:\s+pribadi)?)?|chat|pc|dm)\s+(?:ke\s+)?@\S+\s*(?:(?:isi(?:\s+pesan)?|pesan(?:nya)?|teks|[:\-])\s*)?([\s\S]+)$/i;
+        const mTag = clean.match(mentionIntentRegex);
+        if (mTag) {
+            const message = String(mTag[1] || '').trim();
+            if (message) {
+                return { targetDigits: '', targetJid: mentionedJids[0], message };
+            }
+        }
+    }
+
+    return null;
+}
+
+async function resolveTargetWhatsAppJid(sock, rawTargetJid, digits) {
+    // Resolve @lid mention to real @s.whatsapp.net when possible
+    if (rawTargetJid && rawTargetJid.endsWith('@lid')) {
+        if (sock?.signalRepository?.lidMapping?.getPNForLID) {
+            try {
+                const pn = await sock.signalRepository.lidMapping.getPNForLID(rawTargetJid);
+                if (pn && !pn.endsWith('@lid')) return pn;
+            } catch {}
+        }
+        return rawTargetJid;
+    }
+
+    const fallbackJid = digits ? `${digits}@s.whatsapp.net` : rawTargetJid;
+    if (digits && typeof sock?.onWhatsApp === 'function') {
+        try {
+            const check = await sock.onWhatsApp(digits);
+            const first = Array.isArray(check) ? check[0] : null;
+            if (first) {
+                if (first.exists === false) {
+                    const err = new Error(`Nomor *${formatPrettyPhone(digits)}* tidak terdaftar di WhatsApp.`);
+                    err.code = 'NOT_ON_WHATSAPP';
+                    throw err;
+                }
+                if (first.jid) return first.jid;
+            }
+        } catch (err) {
+            if (err.code === 'NOT_ON_WHATSAPP') throw err;
+        }
+    }
+    return fallbackJid;
+}
+
+async function executeSendDm({ sock, msg, from, intent }) {
+    const senderJid = msg?.key?.participant || msg?.key?.remoteJid || '';
+    const senderAlt = msg?.key?.participantAlt || '';
+    const ownerSender = isOwner(senderJid, senderAlt);
+
+    if (!ownerSender) {
+        const senderKey = String(senderJid).split('@')[0].split(':')[0];
+        const last = dmSendCooldownMap.get(senderKey) || 0;
+        const remain = Math.ceil((DM_SEND_COOLDOWN_MS - (Date.now() - last)) / 1000);
+        if (remain > 0) {
+            await sock.sendMessage(from, {
+                text: `⏳ Tunggu *${remain} detik* sebelum mengirim pesan pribadi lagi lewat *.om*.`
+            }, { quoted: msg });
+            return true;
+        }
+        dmSendCooldownMap.set(senderKey, Date.now());
+    }
+
+    const textToSend = String(intent.message || '').trim().slice(0, 1000);
+    if (!textToSend) return false;
+
+    const targetJid = await resolveTargetWhatsAppJid(sock, intent.targetJid, intent.targetDigits);
+    const botJid = sock?.user?.id;
+    const botLid = sock?.user?.lid;
+    if ((botJid && areJidsSameUser(targetJid, botJid)) || (botLid && areJidsSameUser(targetJid, botLid))) {
+        await sock.sendMessage(from, {
+            text: '❌ Tidak bisa mengirim pesan ke nomor bot sendiri.'
+        }, { quoted: msg });
+        return true;
+    }
+
+    await sock.sendMessage(targetJid, { text: textToSend });
+
+    const label = intent.targetDigits
+        ? formatPrettyPhone(intent.targetDigits)
+        : `@${String(targetJid).split('@')[0].split(':')[0]}`;
+
+    await sock.sendMessage(from, {
+        text: `╭──📩 *PESAN TERKIRIM* ──⬣
+│ 🎯 Tujuan : ${label}
+│ 💬 Isi    : ${textToSend}
+╰⬣`,
+        ...(intent.targetDigits ? {} : { mentions: [targetJid] })
+    }, { quoted: msg });
+
+    await sock.sendMessage(from, { react: { text: '✅', key: msg.key } }).catch(() => {});
+    return true;
+}
 
 const dataPath = path.join('./database/gambar.json');
 const blacklistPath = path.join('./database/Blacklist.json');
@@ -64,7 +258,7 @@ function saveBlacklist() {
 }
 
 // ─── 🔮 AI Lokal Standalone (Ollama, tanpa API key): .om ─────────────────────────
-export async function omCommand({ sock, msg, from, text }) {
+export async function omCommand({ sock, msg, from, text, unwrappedMsg = null }) {
     const userMessage = String(text || '').replace(/^[!.\/]om\b/i, '').trim();
 
     if (/^(reset|clear|hapus)$/i.test(userMessage)) {
@@ -74,9 +268,47 @@ export async function omCommand({ sock, msg, from, text }) {
         }, { quoted: msg });
     }
 
+    if (/^(auto|ai)\s+(on|off)$/i.test(userMessage)) {
+        const enable = /on$/i.test(userMessage);
+        updateChatAiPrefs(from, { autoReply: enable });
+        return sock.sendMessage(from, {
+            text: `✅ Balas otomatis AI di chat ini sekarang *${enable ? 'AKTIF' : 'NONAKTIF'}*.`
+        }, { quoted: msg });
+    }
+
+    if (/^nimbrung\s+(on|off)$/i.test(userMessage)) {
+        const enable = /on$/i.test(userMessage);
+        updateChatAiPrefs(from, { nimbrung: enable });
+        return sock.sendMessage(from, {
+            text: `✅ AI nimbrung otomatis di grup ini sekarang *${enable ? 'AKTIF' : 'NONAKTIF'}*.`
+        }, { quoted: msg });
+    }
+
+    if (/^status$/i.test(userMessage)) {
+        const online = await isLocalAIOnline(1500);
+        const prefs = getChatAiPrefs(from);
+        const cfg = getOllamaConfig();
+        return sock.sendMessage(from, {
+            text: `╭──🧠 *STATUS AI LOKAL* ──⬣
+│ ⚙️ Status    : ${online ? '🟢 Online' : '🔴 Offline'}
+│ 🤖 Model     : ${cfg.model}
+│ 💬 Auto Balas: ${prefs.autoReply ? 'ON' : 'OFF'}
+│ 👥 Nimbrung  : ${prefs.nimbrung ? 'ON' : 'OFF'}
+╰⬣`
+        }, { quoted: msg });
+    }
+
     if (!userMessage) {
         return sock.sendMessage(from, {
-            text: '❗ Contoh penggunaan:\n*.om siapa presiden RI?*\n*.om reset* — hapus memori obrolan'
+            text:
+`╭──🧠 *PERINTAH AI (.om)* ──⬣
+│ • *.om <pertanyaan>* — Tanya AI lokal
+│ • *.om kirim pesan pribadi ke nomor 08xx isi pesan ...*
+│ • *.om auto on/off* — Aktif/matikan balas chat
+│ • *.om nimbrung on/off* — Aktif/matikan nimbrung grup
+│ • *.om status* — Cek status Ollama & mode AI
+│ • *.om reset* — Hapus memori chat
+╰⬣`
         }, { quoted: msg });
     }
 
@@ -84,6 +316,49 @@ export async function omCommand({ sock, msg, from, text }) {
         await sock.sendMessage(from, {
             react: { text: '⏳', key: msg.key }
         }).catch(() => {});
+    }
+
+    // 0. Cek perintah kirim pesan pribadi ke nomor WA (regex cepat -> fallback ekstraksi Ollama)
+    const mentionedJids =
+        unwrappedMsg?.extendedTextMessage?.contextInfo?.mentionedJid ||
+        msg?.message?.extendedTextMessage?.contextInfo?.mentionedJid ||
+        [];
+
+    let dmIntent = parseSendDmCommand(userMessage, mentionedJids);
+
+    if (!dmIntent && /\b(kirim|chat|wa|pc|dm|bilang)\b/i.test(userMessage) && /\+?[0-9][0-9\s\-]{7,18}[0-9]/.test(userMessage)) {
+        try {
+            const { reply: jsonRaw } = await askLocalAI({
+                prompt: `Ekstrak nomor WA dan isi pesan dari kalimat berikut. Balas HANYA JSON valid format {"phone":"...","message":"..."} tanpa penjelasan lain:\n"${userMessage}"`,
+                system: 'Return strictly valid JSON with keys "phone" and "message".',
+                maxTokens: 120,
+                temperature: 0,
+                keepHistory: false,
+                timeoutMs: 15_000
+            });
+            const jsonMatch = jsonRaw.match(/\{[\s\S]*\}/);
+            if (jsonMatch) {
+                const parsed = JSON.parse(jsonMatch[0]);
+                const digits = normalizePhoneDigits(parsed.phone || '');
+                const body = String(parsed.message || '').trim();
+                if (digits && body) {
+                    dmIntent = { targetDigits: digits, targetJid: `${digits}@s.whatsapp.net`, message: body };
+                }
+            }
+        } catch {}
+    }
+
+    if (dmIntent) {
+        try {
+            await executeSendDm({ sock, msg, from, intent: dmIntent });
+            return;
+        } catch (dmErr) {
+            await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {});
+            await sock.sendMessage(from, {
+                text: `❌ Gagal mengirim pesan pribadi: ${dmErr.message || 'Terjadi kesalahan.'}`
+            }, { quoted: msg });
+            return;
+        }
     }
 
     // 1. Utamakan AI Lokal Standalone (Ollama di VPS, tanpa API key)
@@ -148,6 +423,163 @@ export async function omCommand({ sock, msg, from, text }) {
         await sock.sendMessage(from, {
             text: `╭──🚫 *AI LOKAL BELUM SIAP* ──⬣\n│ ${localErr.message}\n╰⬣`.trim()
         }, { quoted: msg });
+    }
+}
+
+// ─── 💬 Auto-Reply Chat Pribadi & Nimbrung / Balas di Grup ─────────────────────────
+function recordGroupContextLine(chatId, senderName, text) {
+    if (!chatId || !text) return;
+    if (!groupContextMap.has(chatId) && groupContextMap.size >= 200) {
+        const oldest = groupContextMap.keys().next().value;
+        if (oldest !== undefined) groupContextMap.delete(oldest);
+    }
+    const list = groupContextMap.get(chatId) || [];
+    list.push(`${senderName || 'User'}: ${String(text).replace(/\s+/g, ' ').slice(0, 160)}`);
+    if (list.length > 8) list.shift();
+    groupContextMap.set(chatId, list);
+}
+
+function getQuotedContextInfo(unwrappedMsg, msg) {
+    if (!unwrappedMsg && !msg?.message) return null;
+    for (const src of [unwrappedMsg, msg?.message]) {
+        if (!src || typeof src !== 'object') continue;
+        for (const val of Object.values(src)) {
+            if (val && typeof val === 'object' && val.contextInfo) {
+                return val.contextInfo;
+            }
+        }
+    }
+    return null;
+}
+
+function hasActiveTriviaGame(from, contextInfo) {
+    const stanzaId = contextInfo?.stanzaId;
+    if (stanzaId) {
+        if (global.tebakLaguMap?.[from]?.messageId === stanzaId) return true;
+        if (global.tebakGambarMap?.[from]?.messageId === stanzaId) return true;
+    }
+    return false;
+}
+
+export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, text, unwrappedMsg }) {
+    const cleanText = String(text || '').trim();
+    if (!cleanText || cleanText.length < 2) return false;
+    if (/^https?:\/\/\S+$/i.test(cleanText)) return false;
+
+    const prefs = getChatAiPrefs(from);
+    if (!prefs.autoReply) return false;
+
+    const contextInfo = getQuotedContextInfo(unwrappedMsg, msg);
+    if (hasActiveTriviaGame(from, contextInfo)) return false;
+
+    if (isGroup) {
+        recordGroupContextLine(from, senderName, cleanText);
+    }
+
+    const botJid = sock?.user?.id;
+    const botLid = sock?.user?.lid;
+    const quotedParticipant = contextInfo?.participant || '';
+    const mentionedJids = Array.isArray(contextInfo?.mentionedJid) ? contextInfo.mentionedJid : [];
+
+    const isReplyToBot = Boolean(
+        quotedParticipant &&
+        ((botJid && areJidsSameUser(quotedParticipant, botJid)) ||
+         (botLid && areJidsSameUser(quotedParticipant, botLid)))
+    );
+
+    const isMentionBot = mentionedJids.some(jid =>
+        (botJid && areJidsSameUser(jid, botJid)) || (botLid && areJidsSameUser(jid, botLid))
+    );
+
+    const isCalledByName = isGroup && (
+        /^(?:mr\.?a|bot|om)\b[\s,!?]/i.test(cleanText) ||
+        /\b(?:mr\.?\s?a\s*bot)\b/i.test(cleanText)
+    );
+
+    const isDirect = !isGroup || isReplyToBot || isMentionBot || isCalledByName;
+    const now = Date.now();
+    const state = groupNimbrungState.get(from) || { lastAiAt: 0, msgCount: 0 };
+
+    if (!isGroup) {
+        // Private chat: reply naturally to every normal message
+        try {
+            const { reply } = await askLocalAI({
+                chatId: from,
+                prompt: `${senderName}: ${cleanText}`,
+                system: 'Kamu adalah MR.A Bot yang ramah di chat pribadi WhatsApp. Balas pesan user dengan santai, hangat, dan ringkas dalam Bahasa Indonesia (maksimal 2-3 kalimat, jangan kaku seperti robot).',
+                maxTokens: 220,
+                temperature: 0.75,
+                keepHistory: true,
+                timeoutMs: 60_000
+            });
+            await sock.sendMessage(from, { text: reply }, { quoted: msg });
+            return true;
+        } catch (err) {
+            if (err.code !== 'LOCAL_AI_OFFLINE' && err.code !== 'LOCAL_AI_NO_MODEL' && err.code !== 'LOCAL_AI_BUSY') {
+                console.warn('⚠️ Auto-AI PC error:', err.message);
+            }
+            return false;
+        }
+    }
+
+    // Group chat: direct mention/reply OR periodic proactive nimbrung
+    if (isDirect) {
+        if (now - state.lastAiAt < DIRECT_GROUP_COOLDOWN_MS) return false;
+        const recentCtx = (groupContextMap.get(from) || []).slice(-6).join('\n');
+        const cleanedCall = cleanText.replace(/^(?:@\d+|mr\.?a|bot)\s*/i, '').trim() || cleanText;
+
+        try {
+            const { reply } = await askLocalAI({
+                chatId: from,
+                prompt: `Percakapan grup terbaru:\n${recentCtx}\n\n${senderName} bilang ke kamu: ${cleanedCall}`,
+                system: 'Kamu adalah MR.A Bot, member yang asyik dan santai di grup WhatsApp. Balas langsung obrolan/pertanyaan mereka dengan singkat, nyambung, ramah, dan natural dalam Bahasa Indonesia (1-3 kalimat saja).',
+                maxTokens: 180,
+                temperature: 0.75,
+                keepHistory: true,
+                timeoutMs: 60_000
+            });
+            state.lastAiAt = Date.now();
+            state.msgCount = 0;
+            groupNimbrungState.set(from, state);
+            await sock.sendMessage(from, { text: reply }, { quoted: msg });
+            return true;
+        } catch (err) {
+            if (err.code !== 'LOCAL_AI_OFFLINE' && err.code !== 'LOCAL_AI_NO_MODEL' && err.code !== 'LOCAL_AI_BUSY') {
+                console.warn('⚠️ Auto-AI Grup direct error:', err.message);
+            }
+            return false;
+        }
+    }
+
+    // Proactive nimbrung in group
+    state.msgCount += 1;
+    groupNimbrungState.set(from, state);
+
+    if (!prefs.nimbrung) return false;
+    if (cleanText.length < 6) return false;
+    if (state.msgCount < NIMBRUNG_MIN_MESSAGES) return false;
+    if (now - state.lastAiAt < NIMBRUNG_COOLDOWN_MS) return false;
+    if (isLocalAIBusy()) return false;
+
+    const recentCtx = (groupContextMap.get(from) || []).slice(-6).join('\n');
+    try {
+        const { reply } = await askLocalAI({
+            chatId: from,
+            prompt: `Obrolan grup barusan:\n${recentCtx}\n\nIkut nimbrung sebentar sesuai topik yang lagi dibahas.`,
+            system: 'Kamu adalah MR.A Bot yang ikut nimbrung santai di grup WhatsApp. Beri 1 komentar singkat (1-2 kalimat) yang nyambung, seru, atau membantu sesuai obrolan terbaru dalam Bahasa Indonesia sehari-hari. Jangan kepanjangan.',
+            maxTokens: 110,
+            temperature: 0.8,
+            keepHistory: false,
+            timeoutMs: 45_000,
+            skipIfBusy: true
+        });
+        state.lastAiAt = Date.now();
+        state.msgCount = 0;
+        groupNimbrungState.set(from, state);
+        await sock.sendMessage(from, { text: reply }, { quoted: msg });
+        return true;
+    } catch {
+        return false;
     }
 }
 

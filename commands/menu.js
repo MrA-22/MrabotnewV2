@@ -258,8 +258,9 @@ export function tutorialMenu() {
 ╰──────────────⬣
 
 🧠 *AI & TOOLS*
-┣ 🤖 .om pertanyaan
-┃ ➜ Chat dengan AI lokal (Ollama) / .om reset
+┣ 🤖 .om <pertanyaan / perintah>
+┃ ➜ Tanya AI, *.om kirim pesan pribadi ke nomor ... isi ...*,
+┃   *.om auto on/off*, *.om nimbrung on/off*, *.om reset*
 ┃
 ┣ 🎨 .gam kata kunci
 ┃ ➜ Cari gambar gratis tanpa API key

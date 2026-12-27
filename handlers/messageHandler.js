@@ -4,7 +4,7 @@ import { extractMessageContent, areJidsSameUser } from '@whiskeysockets/baileys'
 import { menuCommand, allMenu, menuStiker, tutorialMenu } from '../commands/menu.js';
 import { ownerCommand } from '../commands/owner.js';
 import { adminMenuCommand } from '../commands/admin.js';
-import { omCommand, gambarCommand, cuacaCommand, vidCommand } from '../commands/ai.js';
+import { omCommand, gambarCommand, cuacaCommand, vidCommand, handleAutoAIChat } from '../commands/ai.js';
 import { downloaderCommand, play, handlePlaySelection, Apk } from '../commands/downloader.js';
 import { lirik } from '../commands/lirik_ai.js';
 import { userCommands, claimVidCommand, tflimitCommand, addLimitCommand, setLimitCommand, remLimitCommand, grantAutoXp } from "../commands/user.js";
@@ -120,6 +120,7 @@ export default async function messageHandler(m, sock,) {
     const sapaan = pesanMasuk.toLowerCase().trim();
     let balasan = '';
     let reaction = '';
+    let handledByRule = false;
 
     const regexSapaan = /^(p+|oi+|hai+|halo+|hallo+|hy+|uy+|hey+|hello+|permisi+|yo+|tes+|woy+|euy+)$/;
 
@@ -128,6 +129,7 @@ export default async function messageHandler(m, sock,) {
     const isMabarFlexible = /maba+r+/i.test(sapaan);
 
     if (regexSapaan.test(sapaan) || isMabar || isMabarFlexible) {
+        handledByRule = true;
 
         // ======================
         // 🔥 Balasan khusus mabar
@@ -329,7 +331,7 @@ export default async function messageHandler(m, sock,) {
 
     // COMMAND AI
     if (cmd === "om") {
-        await omCommand({ sock, msg, from, text });
+        await omCommand({ sock, msg, from, text, unwrappedMsg });
     }
 
     if (cmd === "gam") {
@@ -390,6 +392,7 @@ export default async function messageHandler(m, sock,) {
 
     const safeText = typeof text === 'string' ? text.toLowerCase() : "";
     if (["aku mau", "yaudah ayo"].includes(safeText)) {
+        handledByRule = true;
         await bucinCommands(sock, msg, from, sender, "", text);
     }
 
@@ -462,6 +465,19 @@ export default async function messageHandler(m, sock,) {
                 text: "✅",
                 key: msg.key
             }
+        });
+    }
+
+    // AI AUTO-BALAS CHAT PRIBADI & NIMBRUNG / BALAS DI GRUP
+    if (!isCommand && !handledByRule) {
+        await handleAutoAIChat({
+            sock,
+            msg,
+            from,
+            isGroup,
+            senderName,
+            text,
+            unwrappedMsg
         });
     }
 
