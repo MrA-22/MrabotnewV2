@@ -291,7 +291,7 @@ export async function stickerFromImage({ sock, msg, from }) {
             .toBuffer()
 
         const sticker = new Sticker(webpBuffer, {
-            pack: 'MR.A BOT',
+            pack: 'Stevia',
             author: 'Sticker Image',
             type: 'full',
             quality: 80
@@ -359,7 +359,7 @@ export async function stickerFromText({ sock, msg, from, text }) {
         const finalPng = await sharp(Buffer.from(svg)).png().toBuffer()
 
         const sticker = new Sticker(finalPng, {
-            pack: 'MR.A BOT',
+            pack: 'Stevia',
             author: 'Sticker Text',
             type: 'full',
             quality: 85
@@ -448,7 +448,7 @@ export async function memeSticker({ sock, msg, from, text }) {
             .toBuffer()
 
         const sticker = new Sticker(memeBuffer, {
-            pack: 'MR.A BOT',
+            pack: 'Stevia',
             author: 'Meme Sticker',
             type: 'full',
             quality: 80
@@ -518,7 +518,7 @@ export async function stickerAnimasi({ sock, msg, from }) {
                 .toBuffer()
 
         const sticker = new Sticker(rawWebp, {
-            pack: 'MR.A BOT',
+            pack: 'Stevia',
             author: 'Sticker Anim',
             type: 'full',
             categories: ['🤖', '🎬'],
@@ -558,7 +558,7 @@ export async function stickerReply({ sock, msg, from, text }) {
         if (!quoted?.stickerMessage) {
             await sock.sendMessage(from, { react: { text: '⚠️', key: msg.key } }).catch(() => {})
             return await sock.sendMessage(from, {
-                text: `╭──⚠️ *🚀 REPLY STIKER!* ──⬣\n┃ 📌 Reply ke sticker dan tulis:\n┃    *.rstkr pack|author*\n┃    Contoh:\n┃    *.rstkr MR.A|BOT*\n╰⬣`
+                text: `╭──⚠️ *🚀 REPLY STIKER!* ──⬣\n┃ 📌 Reply ke sticker dan tulis:\n┃    *.rstkr pack|author*\n┃    Contoh:\n┃    *.rstkr Stevia|Sticker*\n╰⬣`
             }, { quoted: msg })
         }
 
@@ -576,7 +576,7 @@ export async function stickerReply({ sock, msg, from, text }) {
             { logger: sock.logger }
         )
 
-        let pack = 'MR.A BOT'
+        let pack = 'Stevia'
         let author = 'Sticker'
 
         if (text && String(text).trim()) {
@@ -1073,7 +1073,7 @@ export async function stikerAudio({ sock, msg, from, text = '', isMusicMode = fa
 
         const stickerAuthor = (isMusicMode || musicTrack) ? 'Stiker Musik' : 'Stiker Suara'
         const sticker = new Sticker(await fs.readFile(stickerWebpPath), {
-            pack: 'MR.A Bot',
+            pack: 'Stevia',
             author: stickerAuthor,
             type: 'full',
             categories: ['🔊', '🎵'],
@@ -1169,7 +1169,7 @@ async function sendCombinedSoundSticker({ sock, msg, from, visualPath, visualTyp
     try {
         const rawWebp = await buildStickerWebpFromVisual(visualPath, visualType, webpPath)
         const sticker = new Sticker(rawWebp, {
-            pack: 'MR.A Bot',
+            pack: 'Stevia',
             author,
             type: 'full',
             categories: ['🔊', '🎵'],

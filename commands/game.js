@@ -1158,13 +1158,13 @@ export const funCommands = async (sock, msg, from, sender, cmd, args, getName) =
 export const whoamiCommand = async (sock, msg, from) => {
     const quoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
     const isQuotedBot = quoted && (
-        quoted?.conversation?.startsWith('╭──🤖 MR.A SYSTEM ONLINE') ||
-        quoted?.extendedTextMessage?.text?.startsWith('╭──🤖 MR.A SYSTEM ONLINE')
+        quoted?.conversation?.startsWith('╭──🤖 STEVIA SYSTEM ONLINE') ||
+        quoted?.extendedTextMessage?.text?.startsWith('╭──🤖 STEVIA SYSTEM ONLINE')
     );
 
     if (!quoted) {
         return sock.sendMessage(from, {
-            text: `╭──🤖 MR.A SYSTEM ONLINE ──⬣
+            text: `╭──🤖 STEVIA SYSTEM ONLINE ──⬣
 │❌ Untuk memulai *!whoami*, balas pesan dari bot.
 ╰⬣`
         }, { quoted: msg });
@@ -1172,7 +1172,7 @@ export const whoamiCommand = async (sock, msg, from) => {
 
     if (!isQuotedBot) {
         return sock.sendMessage(from, {
-            text: `╭──🤖 MR.A SYSTEM ONLINE ──⬣
+            text: `╭──🤖 STEVIA SYSTEM ONLINE ──⬣
 │📌 Pastikan kamu *reply* pesan yang dikirim oleh bot.
 ╰⬣`
         }, { quoted: msg });
@@ -1188,7 +1188,7 @@ export const whoamiCommand = async (sock, msg, from) => {
     const question = questions[Math.floor(Math.random() * questions.length)];
 
     return sock.sendMessage(from, {
-        text: `╭──🤖 MR.A SYSTEM ONLINE ──⬣
+        text: `╭──🤖 STEVIA SYSTEM ONLINE ──⬣
 │🤔 *Siapa aku?*
 │📍 ${question}
 │✏️ Jawab dengan mereply pesan ini.

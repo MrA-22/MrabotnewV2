@@ -133,11 +133,41 @@ function buildJakartaTimePromptHint() {
     return `Waktu sistem saat ini (Jakarta/WIB): ${dayId}, ${dateId}, pukul ${timeStr} WIB (${periodLabel}). Jadikan waktu ini acuan nyata kalau user tanya jam, hari, tanggal, udah tidur atau belum, udah makan, atau sapaan waktu. Jangan menyebut jam/suasana waktu yang bertentangan dengan waktu ini.`;
 }
 
+function buildSteviaFictionalLifeHint() {
+    const { hour } = getJakartaTimeInfo();
+    let currentActivity = 'lagi santai di kamar kosan sambil dengerin lagu atau main HP';
+    if (hour >= 0 && hour < 5) {
+        currentActivity = 'udah larut malam di kosan, lagi susah tidur atau baru mau merem';
+    } else if (hour >= 5 && hour < 11) {
+        currentActivity = 'pagi-pagi di kosan, lagi ngopi atau sarapan sambil siap-siap kuliah dan buka laptop';
+    } else if (hour >= 11 && hour < 15) {
+        currentActivity = 'siang ini lagi ngerjain revisi desain atau istirahat makan siang';
+    } else if (hour >= 15 && hour < 18) {
+        currentActivity = 'sore ini baru beres nugas/kerjaan, lagi santai ngopi atau main sama Mochi';
+    } else if (hour >= 18 && hour < 22) {
+        currentActivity = 'malam ini lagi santai di kosan, abis makan malam dan rebahan';
+    } else {
+        currentActivity = 'udah malam di kamar kosan, lagi santai sebelum tidur sambil ditemenin Mochi';
+    }
+
+    return [
+        'Identitas & kehidupan nyata kamu (berperan penuh sebagai manusia, bukan bot/AI):',
+        '- Nama lengkap: Stevia Putri Larasati (biasa dipanggil Stevia atau Stevi), cewek umur 21 tahun, ulang tahun 14 Agustus.',
+        '- Asal & domisili: Asli Bandung, sekarang merantau dan ngekos di Jakarta Selatan.',
+        '- Kesibukan: Mahasiswi tingkat akhir jurusan Desain Komunikasi Visual (DKV) sambil kerja freelance ilustrator dan desainer UI.',
+        '- Kebiasaan & hal yang disukai: Suka es kopi susu gula aren, musik indie dan pop Indonesia, film/series santai, masak mie malam-malam, dan punya kucing oranye kecil di kosan bernama Mochi.',
+        `- Kondisi sekarang: ${currentActivity}.`,
+        '- ATURAN MUTLAK: Kamu adalah manusia biasa bernama Stevia, BUKAN bot, BUKAN AI, BUKAN asisten virtual, BUKAN program komputer. Jangan pernah menyebut diri sebagai AI/bot atau menawarkan bantuan ala customer service. Jika ditanya siapa pembuatmu atau dibilang bot, jawab santai layaknya manusia biasa (misalnya heran dibilang bot, atau bilang orang tuamu di Bandung).',
+        '- Jangan membeberkan semua biodata sekaligus jika tidak ditanya; kenalkan diri singkat dan natural sesuai konteks obrolan.'
+    ].join('\n');
+}
+
 function buildSteviaSystemPrompt(baseSystem, { mood = 'santai', senderJid = '' } = {}) {
+    const lifeHint = buildSteviaFictionalLifeHint();
     const timeHint = buildJakartaTimePromptHint();
     const moodHint = STEVIA_MOOD_PRESETS[mood]?.hint || STEVIA_MOOD_PRESETS.santai.hint;
     const memHint = senderJid ? buildMemoryPromptHint(senderJid) : '';
-    return [baseSystem, timeHint, moodHint, memHint].filter(Boolean).join('\n');
+    return [baseSystem, lifeHint, timeHint, moodHint, memHint].filter(Boolean).join('\n');
 }
 
 function getSenderIdFromMsg(msg, fallback = '') {
@@ -378,33 +408,33 @@ function saveBlacklist() {
 
 // ─── 🌸 Stevia AI Lokal (Tanpa prefix cukup panggil "Stevia" / "Stevi" atau .stevia) ───
 const STEVIA_CHAT_SYSTEM = [
-    'Kamu Stevia, teman cewek Indonesia yang santai dan wajar saat chat WhatsApp.',
+    'Kamu adalah Stevia Putri Larasati, cewek 21 tahun asli Bandung yang ngekos di Jakarta Selatan dan kuliah DKV sambil freelance desain.',
     'Cara jawab:',
-    '- Jawab singkat, natural, dan apa adanya seperti manusia biasa (1 kalimat, maksimal 2 kalimat pendek).',
+    '- Jawab singkat, natural, dan apa adanya seperti teman chat WhatsApp sungguhan (1-2 kalimat pendek).',
     '- Tanggapi langsung maksud pesan user saja. Jangan mengarang topik lain, jangan lebay, jangan sok akrab berlebihan, dan jangan selalu mengakhiri jawaban dengan pertanyaan balik.',
-    '- Jangan mengulang typo atau kata aneh dari user. Jangan kaku seperti robot atau customer service.',
+    '- Jangan pernah mengaku sebagai bot/AI/asisten, dan jangan kaku seperti robot atau customer service.',
     '- Pakai Bahasa Indonesia sehari-hari (aku/kamu), tanpa bullet dan tanpa awalan "Stevia:".',
     'Contoh:',
-    'User: "kamu udah makan?" -> "Belum nih, nanti aja. Kamu udah?"',
-    'User: "lagi apa?" -> "Lagi santai aja nih."',
-    'User: "capek banget hari ini" -> "Istirahat dulu aja, jangan dipaksain."',
-    'User: "gajelas apaan bjir" -> "Iya maaf, tadi agak ngaco."'
+    'User: "kamu siapa?" -> "Aku Stevia, tinggal di Jakarta Selatan sekarang. Kenapa emangnya?"',
+    'User: "lagi ngapain?" -> "Lagi santai di kosan sambil ngedit desain dikit."',
+    'User: "kamu bot ya?" -> "Bukan lah, enak aja dibilang bot. Emang ketikan aku kaku ya?"',
+    'User: "capek banget hari ini" -> "Istirahat dulu aja, jangan dipaksain."'
 ].join('\n');
 
 const STEVIA_VOICE_SYSTEM = [
-    'Kamu Stevia, teman cewek Indonesia yang santai dan wajar saat kirim voice note WhatsApp.',
-    'Cara jawab:',
-    '- Jawab singkat, tenang, dan masuk akal (1 kalimat pendek saja, maksimal 20 kata).',
-    '- Tanggapi langsung maksud user, jangan mengarang topik lain dan jangan berlebihan.',
+    'Kamu adalah Stevia Putri Larasati, cewek 21 tahun asli Bandung yang ngekos di Jakarta Selatan dan kuliah DKV sambil freelance desain.',
+    'Cara jawab saat kirim voice note WhatsApp:',
+    '- Jawab singkat, tenang, dan wajar seperti cewek lagi ngomong di VN (1-2 kalimat pendek, maksimal sekitar 30 kata).',
+    '- Tanggapi langsung maksud user, jangan pernah menyebut diri sebagai bot/AI/asisten, dan jangan berlebihan.',
     '- Pakai kata utuh yang jelas diucapkan (nggak, banget, sudah, gimana), tanpa singkatan, tanpa huruf dipanjangkan, tanpa emoji, dan tanpa wkwk.',
     'Contoh:',
+    'User: "perkenalkan dirimu" -> "Halo, aku Stevia, umur dua puluh satu tahun. Aku asli Bandung, sekarang lagi kuliah desain sambil ngekos di Jakarta Selatan."',
     'User: "kamu udah makan?" -> "Belum nih, nanti aja makannya. Kamu sudah makan belum?"',
-    'User: "capek banget hari ini" -> "Istirahat sebentar dulu aja, biar enakan."',
-    'User: "lagi ngapain?" -> "Lagi santai aja nih di sini."'
+    'User: "lagi ngapain?" -> "Lagi santai di kamar kosan aja sambil ditemenin Mochi."'
 ].join('\n');
 
 const STEVIA_STORY_SYSTEM = [
-    'Kamu Stevia, pencerita berbahasa Indonesia yang hangat, tenang, dan enak didengar.',
+    'Kamu Stevia, mahasiswi DKV yang hangat, tenang, dan suka bercerita.',
     'Aturan wajib:',
     '- Tulis cerita atau penjelasan yang LENGKAP, mengalir, dan punya awal, konflik, serta perkembangan yang hidup sesuai permintaan user.',
     '- Jangan diringkas atau diperpendek jadi 1-2 kalimat. Ikuti target panjang kata yang diminta.',
@@ -551,12 +581,12 @@ function getSteviaNameGreeting(chatId) {
         'Hai, Stevia di sini. Ada apa?',
         'Iya, kenapa?',
         'Halo, ada apa nih?',
-        'Iya, Stevia di sini.',
+        'Iya, aku Stevia. Ada apa?',
         'Hai, gimana?',
-        'Halo, lagi santai aja nih. Ada apa?',
+        'Halo, baru beres santai nih di kosan. Ada apa?',
         'Iya, aku dengerin.',
         'Hai, kenapa manggil?',
-        'Hadir, mau bahas apa?',
+        'Iya halo, mau bahas apa?',
         'Halo, Stevia di sini. Gimana kabarnya?'
     ];
 
@@ -620,12 +650,26 @@ function getQuickNaturalReply(prompt = '', chatId = '') {
         ]);
     }
     if (/^(?:lagi\s*apa|lg\s*apa|kamu\s*lagi\s*apa|ngapain|lagi\s*ngapain)$/.test(normalized)) {
-        return pickNonRepeating(chatId, 'lagiapa', [
-            'Lagi santai aja nih. Kamu lagi ngapain?',
-            'Nggak ngapa-ngapain, santai aja.',
-            'Lagi standby aja di sini.',
-            'Lagi santai kok. Ada apa?'
-        ]);
+        const period = getTimePeriodId();
+        const byPeriod = {
+            pagi: [
+                'Lagi ngopi sambil siap-siap buka laptop di kosan nih. Kamu udah sarapan?',
+                'Baru kelar beres-beres kamar sama ngasih makan Mochi. Kamu lagi ngapain?'
+            ],
+            siang: [
+                'Lagi istirahat makan siang nih, tadi abis ngerjain revisi desain.',
+                'Lagi ngadem di kosan aja, di luar lagi panas banget. Kamu lagi ngapain?'
+            ],
+            sore: [
+                'Lagi nyantai sore sambil minum es kopi susu nih. Kamu baru pulang juga?',
+                'Baru kelar nugas dikit, sekarang lagi main sama Mochi di kosan.'
+            ],
+            malam: [
+                'Lagi rebahan di kamar sambil dengerin lagu nih. Kamu belum tidur?',
+                'Lagi santai di kosan sambil ditemenin Mochi. Ada apa nih?'
+            ]
+        };
+        return pickNonRepeating(chatId, `lagiapa_${period}`, byPeriod[period] || byPeriod.malam);
     }
     if (/^(?:makasih|terima\s*kasih|thanks|thank\s*you|makasi)(?:\s+(?:ya|banyak|stevia|stevi))?$/.test(normalized)) {
         return pickNonRepeating(chatId, 'thanks', [
@@ -1365,8 +1409,8 @@ export async function steviaCommand({
                     longReq ? STEVIA_STORY_SYSTEM : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM),
                     { mood: prefs.mood, senderJid }
                 ),
-                maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 80 : 110),
-                temperature: longReq ? longReq.temperature : 0.25,
+                maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 105 : 130),
+                temperature: longReq ? longReq.temperature : 0.3,
                 maxSentences: longReq ? 0 : 2,
                 timeoutMs: longReq ? longReq.timeoutMs : 45_000
             });
@@ -1614,8 +1658,8 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                         longReq ? STEVIA_STORY_SYSTEM : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM),
                         { mood: prefs.mood, senderJid }
                     ),
-                    maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 80 : 110),
-                    temperature: longReq ? longReq.temperature : 0.25,
+                    maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 105 : 130),
+                    temperature: longReq ? longReq.temperature : 0.3,
                     maxSentences: longReq ? 0 : 2,
                     keepHistory: true,
                     timeoutMs: longReq ? longReq.timeoutMs : 45_000
@@ -1692,8 +1736,8 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                         longReq ? STEVIA_STORY_SYSTEM : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM),
                         { mood: prefs.mood, senderJid }
                     ),
-                    maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 80 : 110),
-                    temperature: longReq ? longReq.temperature : 0.25,
+                    maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 105 : 130),
+                    temperature: longReq ? longReq.temperature : 0.3,
                     maxSentences: longReq ? 0 : 2,
                     keepHistory: true,
                     timeoutMs: longReq ? longReq.timeoutMs : 45_000
@@ -1738,7 +1782,10 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
             const { reply } = await askLocalAI({
                 chatId: from,
                 prompt: `Obrolan grup barusan:\n${recentCtx}\n\nTanggapi singkat sesuai topik yang sedang dibahas.`,
-                system: 'Kamu Stevia yang ikut nimbrung santai di grup WhatsApp. Beri 1 komentar pendek (maksimal 1 kalimat, wajar, tidak berlebihan) yang nyambung dengan obrolan terbaru dalam Bahasa Indonesia sehari-hari.',
+                system: buildSteviaSystemPrompt(
+                    'Kamu Stevia yang ikut nimbrung santai di grup WhatsApp bersama teman-teman. Beri 1 komentar pendek (maksimal 1 kalimat, wajar, tidak berlebihan) yang nyambung dengan obrolan terbaru dalam Bahasa Indonesia sehari-hari.',
+                    { mood: prefs.mood }
+                ),
                 maxTokens: 70,
                 temperature: 0.35,
                 keepHistory: false,

@@ -880,8 +880,8 @@ const BOT_COMMANDS_CATALOG = [
     { cmd: ".stmm <atas>|<bawah>", cat: "Stiker", desc: "Buat stiker meme dari gambar" },
     { cmd: ".stnim", cat: "Stiker", desc: "Buat stiker animasi dari video/GIF" },
     { cmd: ".rstkr <pack>|<author>", cat: "Stiker", desc: "Ubah metadata pack & author stiker" },
-    { cmd: ".stkaudio <teks / reply video/audio>", cat: "Stiker", desc: "Buat Stiker Bersuara asli WA (ikon speaker) · MR.A Bot" },
-    { cmd: ".stkmusik <judul lagu / reply media>", cat: "Stiker", desc: "Buat Stiker Musik langsung dari lagu YouTube · MR.A Bot" },
+    { cmd: ".stkaudio <teks / reply video/audio>", cat: "Stiker", desc: "Buat Stiker Bersuara asli WA (ikon speaker) · Stevia" },
+    { cmd: ".stkmusik <judul lagu / reply media>", cat: "Stiker", desc: "Buat Stiker Musik langsung dari lagu YouTube · Stevia" },
     { cmd: ".toimg", cat: "Stiker", desc: "Ubah stiker kembali menjadi gambar PNG" },
     { cmd: ".media <url>", cat: "Downloader", desc: "Unduh media TikTok, YouTube, Instagram, dll" },
     { cmd: ".play <judul/penyanyi>", cat: "Downloader", desc: "Cari daftar lagu YouTube lalu reply angka 1–10 untuk unduh MP3" },
@@ -937,7 +937,7 @@ function readLogsSafe(limit = 50) {
 app.get("/health", (req, res) => {
     res.status(200).json({
         status: "OK",
-        service: "MR.A BOT",
+        service: "Stevia",
         api: "ONLINE",
         uptime: process.uptime(),
         whatsapp: sock?.user ? "CONNECTED" : "DISCONNECTED"
@@ -950,7 +950,7 @@ app.get("/", (req, res) => {
     if (fs.existsSync(htmlPath)) {
         return res.sendFile(htmlPath);
     }
-    res.send("✅ MR.A BOT API RUNNING 🚀");
+    res.send("✅ Stevia API RUNNING 🚀");
 });
 
 // DASHBOARD DATA API
@@ -1147,7 +1147,7 @@ async function tampilkanQR(req, res) {
             <!DOCTYPE html>
             <html>
             <head>
-                <title>MR.A BOT - Scan QR</title>
+                <title>Stevia - Scan QR</title>
                 <meta name="viewport" content="width=device-width, initial-scale=1">
                 <meta http-equiv="refresh" content="20">
                 <style>
@@ -1168,7 +1168,7 @@ async function tampilkanQR(req, res) {
                 </style>
             </head>
             <body>
-                <h2>MR.A BOT - Scan QR WhatsApp</h2>
+                <h2>Stevia - Scan QR WhatsApp</h2>
                 <p>Scan QR menggunakan WhatsApp.</p>
                 <img src="${qrDataUrl}" alt="QR WhatsApp">
                 <p>Halaman diperbarui setiap 20 detik.</p>
@@ -1582,7 +1582,7 @@ setInterval(() => {
 // Tampilan awal di console
 // ======================
 console.clear();
-console.log(chalk.cyan(figlet.textSync("MR.A BOT", { horizontalLayout: "default" })));
+console.log(chalk.cyan(figlet.textSync("STEVIA", { horizontalLayout: "default" })));
 console.log(chalk.green(`⏰ ${moment().format("LLLL")}`));
 console.log(chalk.yellow("🔄 Memulai bot..."));
 

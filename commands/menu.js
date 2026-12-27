@@ -18,7 +18,7 @@ export async function menuCommand({ sock, msg, from, senderName, mentionJid }) {
         });
 
         const menuText = `
-═══〔 🤖 *MR.A BOT MENU* 〕═══⬣
+═══〔 🌸 *STEVIA MENU* 〕═══⬣
 ┃ Halo, *\`${senderName}\`* ! Aku siap bantu 💖
 ┃
 ┃ 📆 *Tanggal* : ${tanggal}
@@ -93,7 +93,7 @@ export async function menuCommand({ sock, msg, from, senderName, mentionJid }) {
                                                 },
                                                 interactiveMessage: WAProto.Message.InteractiveMessage.fromObject({
                                                         header: WAProto.Message.InteractiveMessage.Header.fromObject({
-                                                                title: "🤖 MENU UTAMA MR.A BOT",
+                                                                title: "🌸 MENU UTAMA STEVIA",
                                                                 subtitle: "Bot WhatsApp – AI ✦ Game ✦ Tools",
                                                                 ...headerMedia
                                                         }),
@@ -144,7 +144,7 @@ export async function menuCommand({ sock, msg, from, senderName, mentionJid }) {
 
         if (allowImage && thumbnail) {
                 fallbackMessage.contextInfo.externalAdReply = {
-                        title: "🤖 MENU UTAMA MR.A",
+                        title: "🌸 MENU UTAMA STEVIA",
                         body: "Bot WhatsApp – AI ✦ Game ✦ Tools",
                         thumbnail,
                         mediaType: 1,
@@ -161,7 +161,7 @@ export async function menuCommand({ sock, msg, from, senderName, mentionJid }) {
 // MENU LENGKAP (Command: !allmenu)
 export function allMenu({ senderName }) {
         return `
-╭═══〔 🤖 *MR.A BOT SYSTEM* 〕═══⬣
+╭═══〔 🌸 *STEVIA SYSTEM* 〕═══⬣
 ┣ 🤖 Bot WhatsApp ✦ AI ✦ Game ✦ Tools
 ┣ Halo, *\`${senderName}\`* 👋
 ╰════════════════════⬣
@@ -243,7 +243,7 @@ Enjoy the experience ☁️
 export function tutorialMenu() {
 
         return `
-╭═══〔 📚 *TUTORIAL BOT MR.A* 〕═══⬣
+╭═══〔 📚 *TUTORIAL STEVIA* 〕═══⬣
 ┃ Panduan menggunakan fitur bot
 ╰════════════════════⬣
 
