@@ -13,7 +13,8 @@ const logStream = fs.createWriteStream("bot.log", { flags: "a" })
 import antiStatusMention, { rememberStatusPermission } from './lib/AntiStatus.js'
 import { generateGroupEventCard } from './lib/profileCard.js'
 import { rememberContactsBatch, rememberMessagePushName, resolveMemberDisplayName } from './lib/contactCache.js'
-import { isLocalAIOnline, getOllamaConfig } from './lib/localAI.js'
+import { isLocalAIOnline, getOllamaConfig, prewarmLocalAI } from './lib/localAI.js'
+import { prewarmTtsEngines } from './lib/tts.js'
 import { startSteviaReminderScheduler } from './lib/steviaReminder.js'
 const origLog = console.log
 import express from "express";
@@ -1585,7 +1586,23 @@ console.log(chalk.cyan(figlet.textSync("MR.A BOT", { horizontalLayout: "default"
 console.log(chalk.green(`⏰ ${moment().format("LLLL")}`));
 console.log(chalk.yellow("🔄 Memulai bot..."));
 
+let steviaPrewarmScheduled = false;
+function scheduleSteviaPrewarm() {
+    if (steviaPrewarmScheduled) return;
+    steviaPrewarmScheduled = true;
+    const timer = setTimeout(async () => {
+        try {
+            await prewarmLocalAI();
+        } catch {}
+        try {
+            await prewarmTtsEngines();
+        } catch {}
+    }, 3000);
+    if (typeof timer.unref === 'function') timer.unref();
+}
+
 // ======================
 // Jalankan bot
 // ======================
 startBot();
+scheduleSteviaPrewarm();

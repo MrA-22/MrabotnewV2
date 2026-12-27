@@ -246,6 +246,7 @@ class F5IndoEngine:
         threads = max(1, int(threads))
         try:
             torch.set_num_threads(threads)
+            torch.set_num_interop_threads(1)
         except Exception:
             pass
         os.environ.setdefault("OMP_NUM_THREADS", str(threads))
@@ -355,9 +356,10 @@ class F5IndoEngine:
         ref_audio: str = "",
         ref_text: str = "",
         speed: float = 1.0,
-        nfe_step: int = 20,
+        nfe_step: int = 14,
         cfg_strength: float = 2.0,
     ):
+        import torch
         text = " ".join(str(text or "").split()).strip()
         if not text:
             raise ValueError("Teks kosong.")
@@ -376,54 +378,55 @@ class F5IndoEngine:
         nfe_step = max(8, min(32, int(nfe_step)))
         cfg_strength = max(0.5, min(4.0, float(cfg_strength)))
 
-        if self.api_model is not None:
-            with contextlib.redirect_stdout(sys.stderr):
-                wav, sr, _ = self.api_model.infer(
-                    ref_file=ref_path,
-                    ref_text=resolved_ref_text,
-                    gen_text=text,
-                    speed=speed,
-                    nfe_step=nfe_step,
-                    cfg_strength=cfg_strength,
-                    sway_sampling_coef=-1.0,
-                    target_rms=0.12,
-                    cross_fade_duration=0.15,
-                    remove_silence=False,
-                )
-        else:
-            from f5_tts.infer.utils_infer import infer_process
+        with torch.inference_mode():
+            if self.api_model is not None:
+                with contextlib.redirect_stdout(sys.stderr):
+                    wav, sr, _ = self.api_model.infer(
+                        ref_file=ref_path,
+                        ref_text=resolved_ref_text,
+                        gen_text=text,
+                        speed=speed,
+                        nfe_step=nfe_step,
+                        cfg_strength=cfg_strength,
+                        sway_sampling_coef=-1.0,
+                        target_rms=0.12,
+                        cross_fade_duration=0.15,
+                        remove_silence=False,
+                    )
+            else:
+                from f5_tts.infer.utils_infer import infer_process
 
-            proc_audio, proc_text = self._get_preprocessed_ref(ref_path, resolved_ref_text)
-            with contextlib.redirect_stdout(sys.stderr):
-                infer_kwargs = dict(
-                    nfe_step=nfe_step,
-                    cfg_strength=cfg_strength,
-                    sway_sampling_coef=-1.0,
-                    target_rms=0.12,
-                    cross_fade_duration=0.15,
-                    speed=speed,
-                    device=self.device,
-                    show_info=log_err,
-                )
-                try:
-                    wav, sr, _ = infer_process(
-                        proc_audio,
-                        proc_text,
-                        text,
-                        self.ema_model,
-                        self.vocoder,
-                        mel_spec_type="vocos",
-                        **infer_kwargs,
+                proc_audio, proc_text = self._get_preprocessed_ref(ref_path, resolved_ref_text)
+                with contextlib.redirect_stdout(sys.stderr):
+                    infer_kwargs = dict(
+                        nfe_step=nfe_step,
+                        cfg_strength=cfg_strength,
+                        sway_sampling_coef=-1.0,
+                        target_rms=0.12,
+                        cross_fade_duration=0.15,
+                        speed=speed,
+                        device=self.device,
+                        show_info=log_err,
                     )
-                except TypeError:
-                    wav, sr, _ = infer_process(
-                        proc_audio,
-                        proc_text,
-                        text,
-                        self.ema_model,
-                        self.vocoder,
-                        **infer_kwargs,
-                    )
+                    try:
+                        wav, sr, _ = infer_process(
+                            proc_audio,
+                            proc_text,
+                            text,
+                            self.ema_model,
+                            self.vocoder,
+                            mel_spec_type="vocos",
+                            **infer_kwargs,
+                        )
+                    except TypeError:
+                        wav, sr, _ = infer_process(
+                            proc_audio,
+                            proc_text,
+                            text,
+                            self.ema_model,
+                            self.vocoder,
+                            **infer_kwargs,
+                        )
 
         if wav is None or len(wav) == 0:
             raise RuntimeError("F5-TTS menghasilkan audio kosong.")
@@ -448,7 +451,7 @@ def main():
     parser.add_argument("--ref-audio", default=os.environ.get("F5TTS_REF_AUDIO", ""))
     parser.add_argument("--ref-text", default=os.environ.get("F5TTS_REF_TEXT", ""))
     parser.add_argument("--threads", type=int, default=int(os.environ.get("F5TTS_THREADS", "2")))
-    parser.add_argument("--nfe-step", type=int, default=int(os.environ.get("F5TTS_NFE_STEP", "20")))
+    parser.add_argument("--nfe-step", type=int, default=int(os.environ.get("F5TTS_NFE_STEP", "14")))
     parser.add_argument("--cfg-strength", type=float, default=float(os.environ.get("F5TTS_CFG_STRENGTH", "2.0")))
     parser.add_argument("--speed", type=float, default=float(os.environ.get("F5TTS_SPEED", "1.0")))
     parser.add_argument("--device", default=os.environ.get("F5TTS_DEVICE", ""))
@@ -466,6 +469,15 @@ def main():
     )
 
     if args.server:
+        if engine.api_model is None:
+            try:
+                ref_path = find_ref_audio(engine.model_dir, args.ref_audio or os.environ.get("F5TTS_REF_AUDIO", ""))
+                if ref_path:
+                    ref_txt = find_ref_text(engine.model_dir, ref_path, args.ref_text)
+                    engine._get_preprocessed_ref(ref_path, ref_txt)
+                    log_err(f"Cache audio referensi siap ({Path(ref_path).name})")
+            except Exception as exc:
+                log_err(f"Catatan pre-cache referensi: {exc}")
         sys.stdout.write(json.dumps({"ready": True, "backend": engine.backend}) + "\n")
         sys.stdout.flush()
         for line in sys.stdin:
