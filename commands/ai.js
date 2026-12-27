@@ -855,19 +855,19 @@ function parseSteviaControl(rawBody = '', { strictBare = false } = {}) {
         if (AUTO_WORD_RE.test(lower) || (!strictBare && /\bai\b/i.test(lower))) {
             return { type: 'auto', enable: hasOn && !hasOff ? true : !hasOff };
         }
-        if (!strictBare && /\b(?:vn|voice\s*note|suara)\b/i.test(lower)) {
+        if (/\b(?:vn|voice\s*note|suara)\b/i.test(lower) && (!strictBare || /^mode\s+/i.test(lower))) {
             return { type: 'mode', mode: hasOff ? 'chat' : 'vn' };
         }
     }
 
-    if (wordCount <= (strictBare ? 3 : 5)) {
-        if (/^(?:mode\s+)?(?:vn|voice\s*note|suara)$/i.test(lower) || /^(?:balas|jawab)\s+(?:pake|pakai|via|di)?\s*vn$/i.test(lower)) {
+    if (wordCount <= (strictBare ? 4 : 6)) {
+        if (/^(?:mode\s+(?:(?:balas|jawab)\s+)?)?(?:vn|voice\s*note|suara)$/i.test(lower) || /^(?:balas|jawab)\s+(?:pake|pakai|via|di)?\s*vn$/i.test(lower)) {
             return { type: 'mode', mode: 'vn' };
         }
-        if (/^(?:mode\s+)?(?:chat|teks|text)$/i.test(lower) || /^(?:balas|jawab)\s+(?:pake|pakai|via|di)?\s*(?:chat|teks|text)$/i.test(lower)) {
+        if (/^(?:mode\s+(?:(?:balas|jawab)\s+)?)?(?:chat|teks|text)$/i.test(lower) || /^(?:balas|jawab)\s+(?:pake|pakai|via|di)?\s*(?:chat|teks|text)$/i.test(lower)) {
             return { type: 'mode', mode: 'chat' };
         }
-        if (/^(?:mode\s+)?(?:auto|bebas|campur|normal)$/i.test(lower)) {
+        if (/^(?:mode\s+(?:(?:balas|jawab)\s+)?)?(?:auto|bebas|campur|normal)$/i.test(lower) || /^(?:balas|jawab)\s+(?:auto|bebas|campur|normal)$/i.test(lower)) {
             return { type: 'mode', mode: 'auto' };
         }
         const moodMatch = lower.match(/^(?:gaya|mood|karakter)\s+(santai|kalem|ceria|serius|humoris)$/i);
