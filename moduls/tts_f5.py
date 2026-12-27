@@ -387,9 +387,9 @@ class F5IndoEngine:
                         gen_text=text,
                         speed=speed,
                         nfe_step=nfe_step,
-                        cfg_strength=max(2.2, cfg_strength),
+                        cfg_strength=cfg_strength,
                         sway_sampling_coef=-1.0,
-                        target_rms=0.15,
+                        target_rms=0.12,
                         cross_fade_duration=0.15,
                         remove_silence=False,
                     )
@@ -400,9 +400,9 @@ class F5IndoEngine:
                 with contextlib.redirect_stdout(sys.stderr):
                     infer_kwargs = dict(
                         nfe_step=nfe_step,
-                        cfg_strength=max(2.2, cfg_strength),
+                        cfg_strength=cfg_strength,
                         sway_sampling_coef=-1.0,
-                        target_rms=0.15,
+                        target_rms=0.12,
                         cross_fade_duration=0.15,
                         speed=speed,
                         device=self.device,
