@@ -6,6 +6,7 @@ import util from "util";
 import yts from "yt-search";
 import { getSenderRawId, resolveToMainId } from "../moduls/user.js";
 import { downloadAudioSmart } from "../lib/audioDownloader.js";
+import { downloadMediaSmart } from "../lib/mediaDownloader.js";
 
 const execPromise = util.promisify(exec);
 const pythonCmd = process.platform === "win32" ? "py" : "python3";
@@ -130,52 +131,12 @@ export async function downloaderCommand({ sock, msg, from, text }) {
     });
 
     try {
-        const pythonPath = path.resolve("./moduls/downloader.py");
+        const result = await downloadMediaSmart(url);
+        console.log("📥 Media source:", result.source);
 
-        const { stdout, stderr } = await execPromise(
-            `${pythonCmd} "${pythonPath}" "${url}"`,
-            {
-                maxBuffer: 50 * 1024 * 1024
-            }
-        );
-
-        if (stderr) {
-            console.error("PYTHON STDERR:", stderr);
-        }
-
-        // ==============================
-        // PARSE MULTI FILE (SLIDESHOW)
-        // ==============================
-
-        let files = [];
-
-        stdout.split(/\r?\n/).forEach(line => {
-            if (line.startsWith("::FILES::")) {
-                try {
-                    files = JSON.parse(
-                        line.replace("::FILES::", "")
-                    );
-                } catch (error) {
-                    console.error("Gagal membaca FILES:", error.message);
-                }
-            }
-        });
-
-        // ==============================
-        // PARSE SINGLE FILE FALLBACK
-        // ==============================
-
-        let singleFile = null;
-
-        const fileLine = stdout
-            .split(/\r?\n/)
-            .find(line => line.startsWith("::FILE::"));
-
-        if (fileLine) {
-            singleFile = fileLine
-                .replace("::FILE::", "")
-                .trim();
-        }
+        const files = Array.isArray(result.files) ? result.files : [];
+        const singleFile = result.singleFile || null;
+        const info = result.info || null;
 
         // ==============================
         // CAPTION
@@ -183,30 +144,13 @@ export async function downloaderCommand({ sock, msg, from, text }) {
 
         let caption = `╭━━━〔 📥 DOWNLOADER 〕━━━⬣`;
 
-        const infoLine = stdout
-            .split(/\r?\n/)
-            .find(line => line.startsWith("::INFO::"));
-
-        if (infoLine) {
-            try {
-                const info = JSON.parse(
-                    infoLine.replace("::INFO::", "")
-                );
-
-                caption += `
+        if (info) {
+            caption += `
 
 ┃ 🎞️ Judul   : ${sanitizeFileName(info.title || "-")}
 ┃ 📤 Channel : ${sanitizeFileName(info.uploader || "-")}
 ┃ 👁️ Views   : ${info.view_count || 0}
 ╰━━━━━━━━━━━━━━━━⬣`;
-
-            } catch (error) {
-                console.error("Gagal membaca INFO:", error.message);
-
-                caption += `
-
-╰━━━━━━━━━━━━━━━━⬣`;
-            }
         } else {
             caption += `
 

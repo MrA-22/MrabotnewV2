@@ -6,8 +6,12 @@ import requests
 import time
 
 from urllib.parse import urlparse, parse_qs, quote
-from yt_dlp import YoutubeDL
-from playwright.sync_api import sync_playwright
+try:
+    from yt_dlp import YoutubeDL
+    HAS_YTDLP = True
+except ImportError:
+    YoutubeDL = None
+    HAS_YTDLP = False
 
 # ============================================================
 # CONFIGURATION
@@ -30,6 +34,17 @@ YOUTUBE_COOKIE_PATH = os.path.join(
 TIKTOK_COOKIE_PATH = os.path.join(
     BASE_DIR,
     "tiktok_cookies.txt"
+)
+
+# COOKIE INSTAGRAM
+IG_COOKIE_PATH = next(
+    (
+        p for p in (
+            os.path.join(BASE_DIR, "ig_cookies"),
+            os.path.join(BASE_DIR, "ig_cookies.txt")
+        ) if os.path.isfile(p)
+    ),
+    None
 )
 
 # ============================================================
@@ -231,6 +246,12 @@ def convert_to_whatsapp_mp4(path):
 
 def tiktok_slideshow(url):
 
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        log("[SLIDESHOW] playwright tidak terpasang, melewati slideshow browser")
+        return False
+
     images = []
 
     with sync_playwright() as p:
@@ -316,60 +337,57 @@ def tiktok_slideshow(url):
 
 def instagram_fallback(url):
 
+    # 1) Direct proxy (kkinstagram) without cookies
     try:
+        import re
+        m = re.search(r"instagram\.com/(?:[^/]+/)?(reel|reels|p|tv)/([a-zA-Z0-9_-]+)", url)
+        if m:
+            media_type = "reel" if m.group(1).lower() == "reels" else m.group(1).lower()
+            shortcode = m.group(2)
+            proxy_url = f"https://www.kkinstagram.com/{media_type}/{shortcode}/"
+            response = session.get(
+                proxy_url,
+                headers={"User-Agent": "TelegramBot (like TwitterBot)"},
+                timeout=30,
+                allow_redirects=True
+            )
+            ctype = response.headers.get("content-type", "").lower()
+            if "video/" in ctype and len(response.content) > 10000:
+                filename = os.path.join(OUTPUT_DIR, f"instagram_{int(time.time() * 1000)}.mp4")
+                with open(filename, "wb") as f:
+                    f.write(response.content)
+                emit("FILE", os.path.abspath(filename))
+                emit("INFO", {"title": "Instagram Video", "uploader": "Instagram"})
+                return True
+            if "image/" in ctype and len(response.content) > 2000:
+                ext = ".png" if "png" in ctype else ".jpg"
+                filename = os.path.join(OUTPUT_DIR, f"instagram_{int(time.time() * 1000)}{ext}")
+                with open(filename, "wb") as f:
+                    f.write(response.content)
+                emit("FILE", os.path.abspath(filename))
+                emit("INFO", {"title": "Instagram Post", "uploader": "Instagram"})
+                return True
+    except Exception as e:
+        log(f"[IG PROXY ERROR] {e}")
 
-        headers = {
-            "User-Agent": "Mozilla/5.0"
-        }
-
-        api = (
-            url.split("?")[0] +
-            "?__a=1&__d=dis"
-        )
-
-        response = session.get(
-            api,
-            headers=headers,
-            timeout=15
-        )
-
+    # 2) Legacy web endpoint fallback
+    try:
+        headers = {"User-Agent": "Mozilla/5.0"}
+        api = url.split("?")[0] + "?__a=1&__d=dis"
+        response = session.get(api, headers=headers, timeout=15)
         response.raise_for_status()
-
         data = response.json()
-
-        video_url = (
-            data["items"][0]
-            ["video_versions"][0]["url"]
-        )
-
-        filename = os.path.join(
-            OUTPUT_DIR,
-            "instagram.mp4"
-        )
-
-        video = session.get(
-            video_url,
-            timeout=REQUEST_TIMEOUT
-        )
-
+        video_url = data["items"][0]["video_versions"][0]["url"]
+        filename = os.path.join(OUTPUT_DIR, f"instagram_{int(time.time() * 1000)}.mp4")
+        video = session.get(video_url, timeout=REQUEST_TIMEOUT)
         video.raise_for_status()
-
         with open(filename, "wb") as f:
             f.write(video.content)
-
         emit("FILE", os.path.abspath(filename))
-
-        emit("INFO", {
-            "title": "Instagram Video",
-            "uploader": "Instagram"
-        })
-
+        emit("INFO", {"title": "Instagram Video", "uploader": "Instagram"})
         return True
-
     except Exception as e:
-
         log(f"[IG FALLBACK ERROR] {e}")
-
         return False
 
 
@@ -379,12 +397,17 @@ def instagram_fallback(url):
 
 def download_video(url):
 
+    if not HAS_YTDLP:
+        log("[YTDLP] Modul yt_dlp tidak terpasang, lanjut ke fallback API")
+        return False
+
     is_youtube = (
         "youtube.com" in url or
         "youtu.be" in url
     )
 
     is_tiktok = "tiktok.com" in url
+    is_instagram = "instagram.com" in url
 
     opts = {
 
@@ -469,6 +492,14 @@ def download_video(url):
             opts["cookiefile"] = TIKTOK_COOKIE_PATH
 
             log("[TIKTOK] Cookie ditemukan")
+
+    elif is_instagram:
+
+        if IG_COOKIE_PATH:
+
+            opts["cookiefile"] = IG_COOKIE_PATH
+
+            log("[INSTAGRAM] Cookie ditemukan")
 
     # ========================================================
     # RETRY
@@ -612,50 +643,68 @@ def download_video(url):
 
 def tiktok_api_fallback(url):
 
+    # 1) TikWM API (supports both video and slideshow)
     try:
-
-        api = (
-            "https://api.tiklydown.eu.org/api/download?url="
-            + quote(url, safe="")
+        response = session.post(
+            "https://www.tikwm.com/api/",
+            data={"url": url},
+            timeout=20
         )
-
-        response = session.get(
-            api,
-            timeout=15
-        )
-
         response.raise_for_status()
+        payload = response.json()
+        data = payload.get("data") or {}
+        if payload.get("code") == 0 and data:
+            images = data.get("images") or []
+            if images:
+                files = []
+                for idx, img_url in enumerate(images[:10]):
+                    filename = os.path.join(OUTPUT_DIR, f"tiktok_{int(time.time() * 1000)}_{idx}.jpg")
+                    img_res = session.get(img_url, timeout=REQUEST_TIMEOUT)
+                    img_res.raise_for_status()
+                    with open(filename, "wb") as f:
+                        f.write(img_res.content)
+                    files.append(os.path.abspath(filename))
+                if files:
+                    emit("FILES", files)
+                    emit("INFO", {
+                        "title": data.get("title") or "TikTok Slideshow",
+                        "uploader": (data.get("author") or {}).get("nickname") or "TikTok"
+                    })
+                    return True
 
+            play_url = data.get("play") or data.get("wmplay")
+            if play_url:
+                filename = os.path.join(OUTPUT_DIR, f"tiktok_{int(time.time() * 1000)}.mp4")
+                video = session.get(play_url, timeout=REQUEST_TIMEOUT)
+                video.raise_for_status()
+                with open(filename, "wb") as f:
+                    f.write(video.content)
+                emit("FILE", os.path.abspath(filename))
+                emit("INFO", {
+                    "title": data.get("title") or "TikTok Video",
+                    "uploader": (data.get("author") or {}).get("nickname") or "TikTok",
+                    "view_count": data.get("play_count") or 0
+                })
+                return True
+    except Exception as e:
+        log(f"[TIKWM API ERROR] {e}")
+
+    # 2) Legacy Tiklydown API fallback
+    try:
+        api = "https://api.tiklydown.eu.org/api/download?url=" + quote(url, safe="")
+        response = session.get(api, timeout=15)
+        response.raise_for_status()
         data = response.json()
-
         if data.get("video"):
-
-            filename = os.path.join(
-                OUTPUT_DIR,
-                "tiktok_api.mp4"
-            )
-
-            video = session.get(
-                data["video"],
-                timeout=REQUEST_TIMEOUT
-            )
-
+            filename = os.path.join(OUTPUT_DIR, f"tiktok_api_{int(time.time() * 1000)}.mp4")
+            video = session.get(data["video"], timeout=REQUEST_TIMEOUT)
             video.raise_for_status()
-
             with open(filename, "wb") as f:
                 f.write(video.content)
-
             emit("FILE", os.path.abspath(filename))
-
-            emit("INFO", {
-                "title": "TikTok Video",
-                "uploader": "API"
-            })
-
+            emit("INFO", {"title": "TikTok Video", "uploader": "API"})
             return True
-
     except Exception as e:
-
         log(f"[TIKTOK API ERROR] {e}")
 
     return False
