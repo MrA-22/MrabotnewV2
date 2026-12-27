@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node index.js",
     "build": "node --check index.js",
-    "lint": "node --check index.js && node --check handlers/messageHandler.js && node --check lib/profileCard.js && node --check lib/AntiStatus.js && node --check lib/audioDownloader.js && node --check lib/mediaDownloader.js && node --check commands/user.js && node --check commands/tools.js && node --check commands/menu.js && node --check commands/fiturgrup.js && node --check commands/downloader.js && node --check commands/q.js",
+    "lint": "node --check index.js && node --check handlers/messageHandler.js && node --check lib/profileCard.js && node --check lib/AntiStatus.js && node --check lib/audioDownloader.js && node --check lib/mediaDownloader.js && node --check lib/contactCache.js && node --check commands/user.js && node --check commands/tools.js && node --check commands/menu.js && node --check commands/fiturgrup.js && node --check commands/downloader.js && node --check commands/q.js",
     "start": "node index.js"
   },
   "keywords": [],

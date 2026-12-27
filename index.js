@@ -12,6 +12,8 @@ import { getGroupConfig, saveGroupConfig } from './moduls/config.js';
 const logStream = fs.createWriteStream("bot.log", { flags: "a" })
 import antiStatusMention from './lib/AntiStatus.js'
 import { generateGroupEventCard } from './lib/profileCard.js'
+import { rememberContactsBatch, rememberMessagePushName, resolveMemberDisplayName } from './lib/contactCache.js'
+import { rememberViewOnceMessage } from './commands/q.js'
 const origLog = console.log
 import express from "express";
 import qrcode from "qrcode"; 
@@ -1352,9 +1354,10 @@ async function startBot() {
 
             for (const p of participants) {
 
+                const participantObj = typeof p === "object" ? p : null
                 const participant = typeof p === "string" ? p : (p?.id || p?.phoneNumber || p?.lid || "")
                 if (!participant) continue
-                const phoneNumber = typeof p === "object" ? (p?.phoneNumber || "") : ""
+                const phoneNumber = participantObj?.phoneNumber || ""
                 const userTag = `@${participant.split("@")[0].split(":")[0]}`
 
                 if (action !== "add" && action !== "remove") continue
@@ -1372,14 +1375,15 @@ async function startBot() {
                     continue
                 }
 
-                // Ambil foto profil member (bukan gambar bot/grup)
-                let fetchJid = phoneNumber || participant
-                if (fetchJid.endsWith("@lid") && sock.signalRepository?.lidMapping?.getPNForLID) {
-                    try {
-                        const pnJid = await sock.signalRepository.lidMapping.getPNForLID(fetchJid)
-                        if (pnJid) fetchJid = pnJid
-                    } catch {}
-                }
+                // Resolve nama asli member (sama dengan tag biru di chat, bukan @lid mentah!)
+                const { displayName, fetchJid } = await resolveMemberDisplayName({
+                    sock,
+                    participant,
+                    phoneNumber,
+                    participantObj,
+                    groupMeta,
+                    action
+                })
 
                 let ppBuffer = null
                 try {
@@ -1389,8 +1393,6 @@ async function startBot() {
                         ppBuffer = Buffer.from(res.data)
                     }
                 } catch {}
-
-                const displayName = (typeof p === "object" && p?.notify) || userTag
 
                 let cardBuffer = null
                 try {
@@ -1431,11 +1433,21 @@ async function startBot() {
     let processing = false
     const queue = []
 
+    sock.ev.on('contacts.upsert', (contacts) => {
+        try { rememberContactsBatch(contacts) } catch {}
+    })
+
+    sock.ev.on('contacts.update', (contacts) => {
+        try { rememberContactsBatch(contacts) } catch {}
+    })
+
     sock.ev.on('messages.upsert', async ({ messages }) => {
         if (!Array.isArray(messages) || !messages.length) return
 
         for (const msg of messages) {
             if (!msg || !msg.message) continue
+            try { rememberMessagePushName(msg) } catch {}
+            try { rememberViewOnceMessage(msg) } catch {}
 
             // Jangan blok groupStatusMentionMessage meskipun dikirim bersama batch lain
             const hasGroupStatus = Boolean(
