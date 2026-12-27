@@ -52,10 +52,16 @@ function getChatAiPrefs(from) {
     const cfg = loadAiChatConfig();
     const entry = cfg[from] || {};
     const mode = ['chat', 'vn', 'auto'].includes(entry.replyMode) ? entry.replyMode : 'auto';
+    const rawSid = Number(entry.speakerId);
+    const speakerId = Number.isFinite(rawSid) ? Math.max(0, Math.min(9, Math.round(rawSid))) : null;
+    const rawSpeed = Number(entry.speechSpeed);
+    const speechSpeed = Number.isFinite(rawSpeed) ? Math.max(0.5, Math.min(2.0, rawSpeed)) : null;
     return {
         autoReply: entry.autoReply !== false,   // default ON (PC & reply/mention di grup)
         nimbrung: entry.nimbrung !== false,     // default ON (nimbrung di grup)
-        replyMode: mode                         // 'auto' (bebas chat/vn) | 'chat' | 'vn'
+        replyMode: mode,                        // 'auto' (bebas chat/vn) | 'chat' | 'vn'
+        speakerId,                              // null = pakai default SUPERTONIC_SID (4)
+        speechSpeed                             // null = pakai default SUPERTONIC_SPEED (1.0)
     };
 }
 
@@ -365,6 +371,17 @@ function parseSteviaControl(rawBody = '', { strictBare = false } = {}) {
         if (/^(?:mode\s+)?(?:auto|bebas|campur|normal)$/i.test(lower)) {
             return { type: 'mode', mode: 'auto' };
         }
+        const spkMatch = lower.match(/^(?:speaker|sid|suara)\s*([0-9])$/i);
+        if (spkMatch) {
+            return { type: 'speaker', speakerId: Number(spkMatch[1]) };
+        }
+        const spdMatch = lower.match(/^(?:speed|kecepatan)\s*([0-9]+(?:[.,][0-9]+)?)$/i);
+        if (spdMatch) {
+            const val = Number(spdMatch[1].replace(',', '.'));
+            if (Number.isFinite(val)) {
+                return { type: 'speed', speed: Math.max(0.5, Math.min(2.0, val)) };
+            }
+        }
     }
 
     return null;
@@ -456,9 +473,25 @@ async function handleSteviaControlAction({ sock, msg, from, control }) {
 
     if (control.type === 'mode') {
         updateChatAiPrefs(from, { replyMode: control.mode });
-        const label = control.mode === 'vn' ? 'Selalu Voice Note (suara cewek)' : (control.mode === 'chat' ? 'Selalu Chat Teks' : 'Bebas (Chat & VN)');
+        const label = control.mode === 'vn' ? 'Selalu Voice Note' : (control.mode === 'chat' ? 'Selalu Chat Teks' : 'Bebas (Chat & VN)');
         await sock.sendMessage(from, {
             text: `✅ Mode balasan Stevia sekarang: *${label}*.`
+        }, { quoted: msg });
+        return true;
+    }
+
+    if (control.type === 'speaker') {
+        updateChatAiPrefs(from, { speakerId: control.speakerId });
+        await sock.sendMessage(from, {
+            text: `✅ Speaker ID suara Stevia (Supertonic 3) diubah ke *${control.speakerId}*.`
+        }, { quoted: msg });
+        return true;
+    }
+
+    if (control.type === 'speed') {
+        updateChatAiPrefs(from, { speechSpeed: control.speed });
+        await sock.sendMessage(from, {
+            text: `✅ Kecepatan suara Stevia diubah ke *${control.speed.toFixed(1)}x*.`
         }, { quoted: msg });
         return true;
     }
@@ -476,7 +509,7 @@ async function handleSteviaControlAction({ sock, msg, from, control }) {
 │ 💬 Auto Balas: ${prefs.autoReply ? 'ON' : 'OFF'}
 │ 👥 Nimbrung  : ${prefs.nimbrung ? 'ON' : 'OFF'}
 │ 🎙️ Mode Balas: ${modeLabel}
-│ 🔊 Suara VN  : ${getTtsStatusLabel()}
+│ 🔊 Suara VN  : ${getTtsStatusLabel(prefs.speakerId)}
 │ 👂 Dengar VN : ${stt.available ? `🟢 ${stt.engine}` : '⚪ Belum aktif'}
 ╰⬣`
         }, { quoted: msg });
@@ -489,14 +522,14 @@ async function handleSteviaControlAction({ sock, msg, from, control }) {
 `╭──🌸 *STEVIA AI* ──⬣
 │ Tanpa titik pun bisa! Tinggal panggil:
 │ • *stevia <obrolan>* / *stevi <obrolan>*
-│ • *stevia vn <pesan>* — Balas pakai VN cewek
+│ • *stevia vn <pesan>* — Balas pakai VN
 │ • *stevia chat <pesan>* — Balas pakai teks
 │ • *stevia kirim pesan pribadi ke 08xx isi ...*
 │
 │ Pengaturan (pakai *.stevia* atau *stevia*):
-│ • *stevia auto on/off*
-│ • *stevia nimbrung on/off*
+│ • *stevia auto on/off* · *nimbrung on/off*
 │ • *stevia mode vn / chat / auto*
+│ • *stevia speaker 0-9* · *stevia speed 1.0*
 │ • *stevia status* · *stevia reset*
 ╰⬣`
         }, { quoted: msg });
@@ -567,7 +600,10 @@ async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fr
     if (sendVn) {
         await sock.sendPresenceUpdate?.('recording', from)?.catch?.(() => {});
         try {
-            const vn = await synthesizeVoiceNoteOpus(replyText);
+            const vn = await synthesizeVoiceNoteOpus(replyText, {
+                sid: prefs.speakerId,
+                speed: prefs.speechSpeed
+            });
             await sock.sendMessage(from, {
                 audio: vn.buffer,
                 mimetype: vn.mimetype,
