@@ -3,7 +3,7 @@ import axios from "axios";
 import { generateWAMessageFromContent, prepareWAMessageMedia, WAProto, jidNormalizedUser } from "@whiskeysockets/baileys";
 import { makeUniqueThumbnail } from "../moduls/unik.js";
 import { getGroupConfig } from "../moduls/config.js";
-import { getOrCreateMenuGreetingVn, isMenuGreetingVnCached } from "../lib/tts.js";
+import { getOrCreateMenuGreetingVn } from "../lib/tts.js";
 
 let cachedBotPp = { buffer: null, fetchedAt: 0 };
 const BOT_PP_TTL_MS = 10 * 60 * 1000;
@@ -40,10 +40,6 @@ async function getMenuThumbnail(sock) {
 }
 
 async function sendMenuGreetingVn({ sock, msg, from }) {
-        const needGenerate = !isMenuGreetingVnCached();
-        if (needGenerate) {
-                await sock.sendPresenceUpdate?.('recording', from)?.catch?.(() => {});
-        }
         try {
                 const vn = await getOrCreateMenuGreetingVn();
                 await sock.sendMessage(from, {
@@ -53,10 +49,6 @@ async function sendMenuGreetingVn({ sock, msg, from }) {
                 }, { quoted: msg });
         } catch (err) {
                 console.warn("⚠️ Gagal kirim VN .menu:", err.message);
-        } finally {
-                if (needGenerate) {
-                        await sock.sendPresenceUpdate?.('paused', from)?.catch?.(() => {});
-                }
         }
 }
 

@@ -5,3 +5,6 @@ bot.log
 .env
 node_modules
 models
+database/tts_cache
+bot/menu_greeting.ogg
+bot/menu_greeting.json

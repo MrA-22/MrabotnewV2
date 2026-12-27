@@ -1181,10 +1181,6 @@ async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fr
     });
 
     if (sendVn) {
-        await sock.sendPresenceUpdate?.('recording', from)?.catch?.(() => {});
-        const keepRecording = setInterval(() => {
-            sock.sendPresenceUpdate?.('recording', from)?.catch?.(() => {});
-        }, 9_000);
         try {
             const vn = await synthesizeVoiceNoteOpus(replyText, {
                 sid: prefs.speakerId,
@@ -1201,9 +1197,6 @@ async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fr
             return;
         } catch (ttsErr) {
             console.error('❌ TTS Voice Note error (Stevia):', ttsErr.message);
-        } finally {
-            if (keepRecording) clearInterval(keepRecording);
-            await sock.sendPresenceUpdate?.('paused', from)?.catch?.(() => {});
         }
     }
 
@@ -1375,7 +1368,9 @@ export async function steviaCommand({
         return true;
     }
 
-    await sock.sendPresenceUpdate?.(expectVoice ? 'recording' : 'composing', from)?.catch?.(() => {});
+    if (!expectVoice) {
+        await sock.sendPresenceUpdate?.('composing', from)?.catch?.(() => {});
+    }
 
     const quotedInfo = getQuotedContextInfo(unwrappedMsg, msg);
     const quotedText = getQuotedText(quotedInfo);
@@ -1395,9 +1390,9 @@ export async function steviaCommand({
     // Jalankan AI & TTS tanpa memblokir antrean perintah bot lainnya
     // (lib/localAI.js tetap mengantrekan panggilan Ollama satu per satu)
     const runReply = async () => {
-        const keepPresence = longReq
+        const keepPresence = (longReq && !expectVoice)
             ? setInterval(() => {
-                sock.sendPresenceUpdate?.(expectVoice ? 'recording' : 'composing', from)?.catch?.(() => {});
+                sock.sendPresenceUpdate?.('composing', from)?.catch?.(() => {});
             }, 9_000)
             : null;
         try {
