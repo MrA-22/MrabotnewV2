@@ -1507,10 +1507,49 @@ async function startBot() {
     })
 
     // ======================
-    // Messages
+    // Messages (Multi-command concurrent dispatcher)
     // ======================
-    let processing = false
+    const MAX_CONCURRENT_HANDLERS = 20
+    let activeHandlers = 0
     const queue = []
+
+    const processSingleMessage = async (m) => {
+        try {
+            // jalankan anti status dulu
+            await antiStatusMention({
+                sock,
+                msg: m,
+                groupConfig: getGroupConfig()
+            })
+
+            // ❌ CEK BOT ACTIVE SEBELUM HANDLER
+            const rawMsgContent = extractMessageContent(m.message) || m.message;
+            const rawBody = rawMsgContent?.conversation || rawMsgContent?.extendedTextMessage?.text || rawMsgContent?.imageMessage?.caption || rawMsgContent?.videoMessage?.caption || "";
+            const isCommand = ['!', '.', '/', '#'].includes(rawBody[0]);
+            if (!global.BOT_ACTIVE && isCommand) {
+                await sock.sendMessage(m.key.remoteJid, {
+                    text: '⚠️ Bot sedang OFF. Tidak bisa menerima command.'
+                });
+                return;
+            }
+
+            // baru handler utama (berjalan paralel per pesan agar multi-command tidak saling tunggu)
+            await messageHandler(m, sock)
+        } catch (e) {
+            console.log("Handler error:", e)
+        }
+    }
+
+    const drainQueue = () => {
+        while (activeHandlers < MAX_CONCURRENT_HANDLERS && queue.length > 0) {
+            const m = queue.shift()
+            activeHandlers++
+            processSingleMessage(m).finally(() => {
+                activeHandlers--
+                drainQueue()
+            })
+        }
+    }
 
     sock.ev.on('contacts.upsert', (contacts) => {
         try { rememberContactsBatch(contacts) } catch {}
@@ -1542,40 +1581,7 @@ async function startBot() {
             queue.push(msg)
         }
 
-        if (processing) return
-        processing = true
-
-        try {
-            while (queue.length) {
-                const m = queue.shift()
-                try {
-                    // jalankan anti status dulu
-                    await antiStatusMention({
-                        sock,
-                        msg: m,
-                        groupConfig: getGroupConfig()
-                    })
-
-                    // ❌ CEK BOT ACTIVE SEBELUM HANDLER
-                    const rawMsgContent = extractMessageContent(m.message) || m.message;
-                    const rawBody = rawMsgContent?.conversation || rawMsgContent?.extendedTextMessage?.text || rawMsgContent?.imageMessage?.caption || rawMsgContent?.videoMessage?.caption || "";
-                    const isCommand = ['!', '.', '/', '#'].includes(rawBody[0]);
-                    if (!global.BOT_ACTIVE && isCommand) {
-                        await sock.sendMessage(m.key.remoteJid, {
-                            text: '⚠️ Bot sedang OFF. Tidak bisa menerima command.'
-                        });
-                        continue;
-                    }
-
-                    // baru handler utama
-                    await messageHandler(m, sock)
-                } catch (e) {
-                    console.log("Handler error:", e)
-                }
-            }
-        } finally {
-            processing = false
-        }
+        drainQueue()
     })
 }
 
