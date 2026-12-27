@@ -11,6 +11,7 @@ import messageHandler from "./handlers/messageHandler.js";
 import { getGroupConfig, saveGroupConfig } from './moduls/config.js';
 const logStream = fs.createWriteStream("bot.log", { flags: "a" })
 import antiStatusMention from './lib/AntiStatus.js'
+import { generateGroupEventCard } from './lib/profileCard.js'
 const origLog = console.log
 import express from "express";
 import qrcode from "qrcode"; 
@@ -1353,68 +1354,69 @@ async function startBot() {
 
                 const participant = typeof p === "string" ? p : (p?.id || p?.phoneNumber || p?.lid || "")
                 if (!participant) continue
+                const phoneNumber = typeof p === "object" ? (p?.phoneNumber || "") : ""
                 const userTag = `@${participant.split("@")[0].split(":")[0]}`
 
-                if (action === "add") {
+                if (action !== "add" && action !== "remove") continue
 
-                    const template = groupConfig[id]?.introcard || defaultIntroCard
-                    const caption = renderIntroCard(template, { userTag, groupName }).replace(/\\n/g, '\n')
+                const template = action === "add"
+                    ? (groupConfig[id]?.introcard || defaultIntroCard)
+                    : (groupConfig[id]?.outcard || defaultOutCard)
+                const caption = renderIntroCard(template, { userTag, groupName }).replace(/\\n/g, '\n')
 
-                    let groupPic
+                if (groupConfig[id]?.allowImage === false) {
+                    await safeSendMessage(sock, id, {
+                        text: caption,
+                        mentions: [participant]
+                    })
+                    continue
+                }
+
+                // Ambil foto profil member (bukan gambar bot/grup)
+                let fetchJid = phoneNumber || participant
+                if (fetchJid.endsWith("@lid") && sock.signalRepository?.lidMapping?.getPNForLID) {
                     try {
-                        groupPic = await sock.profilePictureUrl(id, "image")
-                    } catch {
-                        groupPic = "./bot/menu.jpg"
+                        const pnJid = await sock.signalRepository.lidMapping.getPNForLID(fetchJid)
+                        if (pnJid) fetchJid = pnJid
+                    } catch {}
+                }
+
+                let ppBuffer = null
+                try {
+                    const ppUrl = await sock.profilePictureUrl(fetchJid, "image")
+                    if (ppUrl) {
+                        const res = await axios.get(ppUrl, { responseType: "arraybuffer", timeout: 10000 })
+                        ppBuffer = Buffer.from(res.data)
                     }
+                } catch {}
 
-                    // cek apakah gambar diizinkan
-                    if (groupConfig[id]?.allowImage === false) {
+                const displayName = (typeof p === "object" && p?.notify) || userTag
 
-                        await safeSendMessage(sock, id, {
-                            text: caption,
-                            mentions: [participant]
-                        })
+                let cardBuffer = null
+                try {
+                    cardBuffer = await generateGroupEventCard({
+                        action,
+                        userName: displayName,
+                        groupName,
+                        memberCount: groupMeta.participants?.length || 0,
+                        ppBuffer
+                    })
+                } catch (cardErr) {
+                    console.error("❌ Gagal render group event card:", cardErr.message)
+                }
 
-                    } else {
-
-                        await safeSendMessage(sock, id, {
-                            image: { url: groupPic },
-                            caption,
-                            mentions: [participant],
-                            systemImage: true
-                        })
-
-                    }
-
-                } else if (action === "remove") {
-
-                    const template = groupConfig[id]?.outcard || defaultOutCard
-                    const caption = renderIntroCard(template, { userTag, groupName }).replace(/\\n/g, '\n')
-
-                    if (groupConfig[id]?.allowImage === false) {
-
-                        await safeSendMessage(sock, id, {
-                            text: caption,
-                            mentions: [participant]
-                        })
-
-                    } else {
-
-                        let groupPic
-                        try {
-                            groupPic = await sock.profilePictureUrl(id, "image")
-                        } catch {
-                            groupPic = "./bot/menu.jpg"
-                        }
-
-                        await safeSendMessage(sock, id, {
-                            image: { url: groupPic },
-                            caption,
-                            mentions: [participant]
-                        })
-
-                    }
-
+                if (cardBuffer) {
+                    await safeSendMessage(sock, id, {
+                        image: cardBuffer,
+                        caption,
+                        mentions: [participant],
+                        systemImage: true
+                    })
+                } else {
+                    await safeSendMessage(sock, id, {
+                        text: caption,
+                        mentions: [participant]
+                    })
                 }
             }
 

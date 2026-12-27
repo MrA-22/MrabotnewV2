@@ -442,6 +442,9 @@ export async function menuStiker({ sock, msg, from }) {
                 '',
                 '   🎵 *.stkmusik <judul lagu>*',
                 '   ➠ Stiker musik dari lagu YouTube / reply media',
+                '',
+                '   🎧 *.rstaudio <judul lagu / suara>*',
+                '   ➠ Reply stiker/gambar + suara, atau upload audio sendiri',
         ];
 
         const menuText = formatBoxedText('MENU STIKER', lines);

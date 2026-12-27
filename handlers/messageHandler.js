@@ -8,7 +8,7 @@ import { omCommand, gambarCommand, cuacaCommand, vidCommand } from '../commands/
 import { sendMediaBack } from '../commands/q.js';
 import { downloaderCommand, play, handlePlaySelection, Apk } from '../commands/downloader.js';
 import { lirik } from '../commands/lirik_ai.js';
-import { userCommands, claimVidCommand, tflimitCommand, addLimitCommand, setLimitCommand, remLimitCommand } from "../commands/user.js";
+import { userCommands, claimVidCommand, tflimitCommand, addLimitCommand, setLimitCommand, remLimitCommand, grantAutoXp } from "../commands/user.js";
 import { bucinCommands } from "../commands/bucin.js";
 import {
     funCommands,
@@ -25,7 +25,7 @@ import {
     getRandomWaifu,
     getRandomAnime
 } from '../commands/game.js';
-import { stickerFromImage, stickerFromText, memeSticker, stickerAnimasi, stickerReply, toImg, stikerAudio, stikerMusik } from '../commands/tools.js'
+import { stickerFromImage, stickerFromText, memeSticker, stickerAnimasi, stickerReply, toImg, stikerAudio, stikerMusik, replyStickerAudio, handlePendingRstAudio } from '../commands/tools.js'
 import { vidsCommand } from "../commands/vids.js";
 import { handleGroupFeatures, groupTagHandler } from '../commands/fiturgrup.js';
 const groupCache = new Map();
@@ -220,10 +220,12 @@ export default async function messageHandler(m, sock,) {
     const sender = senderJid.split('@')[0].split(':')[0];
     const reply = (text) => sock.sendMessage(from, { text }, { quoted: msg });
 
-    // HANDLE REPLY ANGKA UNTUK LIST .play
+    // HANDLE REPLY ANGKA UNTUK LIST .play & SESI .rstaudio
     if (!isCommand) {
         const pickedPlay = await handlePlaySelection(sock, msg, from, sender, text, unwrappedMsg);
         if (pickedPlay) return;
+        const completedRstAudio = await handlePendingRstAudio({ sock, msg, from, sender, unwrappedMsg });
+        if (completedRstAudio) return;
     }
 
     // MENU UTAMA
@@ -281,7 +283,7 @@ export default async function messageHandler(m, sock,) {
         });
     }
 
-    await handleGroupFeatures({
+    const groupResult = await handleGroupFeatures({
         sock,
         msg,
         cmd,
@@ -292,6 +294,10 @@ export default async function messageHandler(m, sock,) {
         isBotAdmin,
         reply
     });
+    if (groupResult === 'ANTIBOT_KICKED') return;
+
+    // Auto EXP untuk user terdaftar (cooldown 30 detik)
+    grantAutoXp(msg, isCommand ? 5 : 3);
 
     // TAG SEMUA
     if (['tagall', 'hidetag'].includes(cmd)) {
@@ -315,6 +321,8 @@ export default async function messageHandler(m, sock,) {
         await stikerAudio({ sock, msg, from, text: args.join(" ") })
     } else if (["stikermusik", "stkmusik", "stmusik"].includes(cmd)) {
         await stikerMusik({ sock, msg, from, text: args.join(" ") })
+    } else if (["rstaudio", "rsta"].includes(cmd)) {
+        await replyStickerAudio({ sock, msg, from, sender, text: args.join(" ") })
     }
     if (cmd === "toimg") {
         await toImg({ sock, msg, from })

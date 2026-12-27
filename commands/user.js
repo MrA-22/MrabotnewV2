@@ -45,17 +45,42 @@ const OWNER = [
     "98321163149341"   // id dari bot
 ];
 
+const xpCooldownMap = new Map();
+const XP_COOLDOWN_MS = 30_000;
+
 function cleanNumber(id) {
-    return id
-        ?.replace(/@s\.whatsapp\.net$/, '')
-        ?.replace(/@lid$/, '')
-        ?.replace(/[^0-9]/g, '');
+    return String(id || '')
+        .replace(/@s\.whatsapp\.net$/, '')
+        .replace(/@lid$/, '')
+        .replace(/:\d+$/, '')
+        .replace(/[^0-9]/g, '');
 }
 
-function isOwner(rawId) {
+export function isOwner(rawId, extraAltId = '') {
     const clean = cleanNumber(rawId);
-    console.log("OWNER CHECK:", clean);
-    return OWNER.includes(clean);
+    const cleanAlt = cleanNumber(extraAltId);
+    return OWNER.includes(clean) || (Boolean(cleanAlt) && OWNER.includes(cleanAlt));
+}
+
+export function grantAutoXp(msg, amount = 3) {
+    try {
+        if (!msg?.key || msg.key.fromMe) return;
+        const rawId = msg.key.participant || msg.key.remoteJid;
+        if (!rawId || rawId === 'status@broadcast') return;
+        const cleanId = rawId.replace(/@s\.whatsapp\.net$/, '').replace(/@lid$/, '').replace(/:\d+$/, '');
+        const now = Date.now();
+        const last = xpCooldownMap.get(cleanId) || 0;
+        if (now - last < XP_COOLDOWN_MS) return;
+
+        const userDB = getAllUserData();
+        const user = userDB[cleanId];
+        if (!user || !user.umur) return;
+
+        xpCooldownMap.set(cleanId, now);
+        user.xp = Math.max(0, Number(user.xp) || 0) + Math.max(1, Number(amount) || 3);
+        userDB[cleanId] = user;
+        setAllUserData(userDB);
+    } catch {}
 }
 
 function normalizeJid(id) {
@@ -184,16 +209,20 @@ export const userCommands = async (sock, msg, from, _, cmd, args) => {
         // Variabel ppBuffer di luar try/catch
         let ppBuffer;
 
-        try {
-            let fetchJid = targetId;
-            if (fetchJid.endsWith("@lid") && sock.signalRepository?.lidMapping?.getPNForLID) {
-                try {
-                    const pnJid = await sock.signalRepository.lidMapping.getPNForLID(fetchJid);
-                    if (pnJid) fetchJid = pnJid;
-                } catch {}
-            }
-            console.log("Fetching profile for:", fetchJid);
+        let fetchJid = targetId;
+        if (fetchJid.endsWith("@lid") && sock.signalRepository?.lidMapping?.getPNForLID) {
+            try {
+                const pnJid = await sock.signalRepository.lidMapping.getPNForLID(fetchJid);
+                if (pnJid) fetchJid = pnJid;
+            } catch {}
+        }
 
+        const isOwnerTarget = isOwner(targetId, fetchJid) || (
+            targetId === senderRawId && isOwner(senderRawId, msg.key?.participantAlt || '')
+        );
+
+        try {
+            console.log("Fetching profile for:", fetchJid);
             const ppUrl = await sock.profilePictureUrl(fetchJid, "image");
             console.log("Profile URL:", ppUrl);
 
@@ -204,26 +233,29 @@ export const userCommands = async (sock, msg, from, _, cmd, args) => {
 
         } catch (err) {
             console.log("Gagal ambil foto profil:", err.message);
-            ppBuffer = fs.readFileSync("./bot/menu.jpg"); // fallback
+            ppBuffer = null;
         }
 
         let cardImage = ppBuffer;
         try {
-            cardImage = await generateProfileCard({ data, ppBuffer });
+            cardImage = await generateProfileCard({ data, ppBuffer, isOwner: isOwnerTarget });
         } catch (cardErr) {
             console.error("Gagal render profile card:", cardErr.message);
         }
 
+        const xpVal = Number(data.xp || 0);
+        const levelVal = Math.floor(xpVal / 50) + 1;
+
         const profileText = `
-╭──🪪 *PROFIL PENGGUNA* ──⬣
+╭──🪪 *${isOwnerTarget ? 'PROFIL OWNER' : 'PROFIL PENGGUNA'}* ──⬣
 │ 👤 Nama        : *${data.name || data.pushName}*
-│ 🎂 Umur        : *${data.umur || "-"}*
+${isOwnerTarget ? '│ 👑 Title       : *Owner*\n' : ''}│ 🎂 Umur        : *${data.umur || "-"}*
 │ 💰 Saldo       : *Rp ${(data.saldo || 0).toLocaleString('id-ID')}*
-│ ⭐ XP          : *${data.xp || 0}*
-│ 📩 Limit Video : *${data.Vidlimit >= 999999 ? '∞ Unlimited' : (data.Vidlimit || 0)}*
+│ ⭐ XP          : *${isOwnerTarget ? 'MAX' : `${xpVal} (Lv. ${levelVal})`}*
+│ 📩 Limit Video : *${isOwnerTarget || data.Vidlimit >= 999999 ? '∞ Unlimited' : (data.Vidlimit || 0)}*
 │ 💘 Pasangan    : *${data.pasangan || "Belum ada"}*
 │ 📅 Jadian      : *${data.tanggalJadian || "Belum ada"}*
-╰⬣`;
+╰⬣${isOwnerTarget ? '' : '\n\n💡 _Cara naik XP: aktif chat (+3 XP), pakai command (+5 XP), !mancing & !lmclaim (+15 XP)._'}`;
 
         return sock.sendMessage(from, {
             image: cardImage,
@@ -259,14 +291,16 @@ export async function claimVidCommand({ sock, msg, from }) {
     }
 
     user.Vidlimit = (user.Vidlimit || 0) + 10;
+    user.xp = (Number(user.xp) || 0) + 15;
     user.lastVidClaim = today;
     userDB[userKey] = user;
     setAllUserData(userDB);
 
     return sock.sendMessage(from, {
         text: `╭─✅ *KLAIM BERHASIL* ─⬣
-│ 🎁 Kamu dapat 10 limit video.
+│ 🎁 Bonus: *+10 Limit* & *+15 XP*
 │ 📦 Sisa limitmu: *${user.Vidlimit}*
+│ ⭐ Total XP: *${user.xp}*
 ╰⬣`
     }, { quoted: msg });
 }

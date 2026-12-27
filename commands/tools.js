@@ -998,4 +998,307 @@ export async function stikerMusik(params) {
     return stikerAudio({ ...params, isMusicMode: true })
 }
 
+const RST_AUDIO_TTL = 5 * 60 * 1000
+const pendingRstAudioSessions = new Map()
+
+function cleanupRstAudioSessions() {
+    const now = Date.now()
+    for (const [key, session] of pendingRstAudioSessions.entries()) {
+        if (now - session.createdAt > RST_AUDIO_TTL) {
+            safeUnlinkFiles([session.visualPath, session.audioPath]).catch(() => {})
+            pendingRstAudioSessions.delete(key)
+        }
+    }
+}
+
+async function buildStickerWebpFromVisual(visualPath, visualType, outWebpPath) {
+    if (visualType === 'video') {
+        return await encodeAnimatedWebpSticker(visualPath, outWebpPath)
+    }
+
+    if (visualType === 'sticker') {
+        const meta = await sharp(visualPath, { animated: true }).metadata().catch(() => ({}))
+        const isAnimated = Boolean(meta?.pages && meta.pages > 1)
+        if (isAnimated) {
+            return await fs.readFile(visualPath)
+        }
+    }
+
+    const tempPng = `${outWebpPath}.png`
+    try {
+        await sharp(visualPath)
+            .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+            .png()
+            .toFile(tempPng)
+
+        await execFilePromise('ffmpeg', [
+            '-y',
+            '-loop', '1',
+            '-i', tempPng,
+            '-t', '0.5',
+            '-vf', 'fps=4,scale=512:512',
+            '-loop', '0',
+            '-c:v', 'libwebp',
+            '-q:v', '75',
+            outWebpPath
+        ], { timeout: 60_000 })
+
+        return await fs.readFile(outWebpPath)
+    } finally {
+        await safeUnlinkFiles([tempPng])
+    }
+}
+
+async function sendCombinedSoundSticker({ sock, msg, from, visualPath, visualType, soundBuffer, author = 'Stiker Suara' }) {
+    const stamp = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+    const webpPath = path.join(tmpDir, `rstaudio_${stamp}.webp`)
+    try {
+        const rawWebp = await buildStickerWebpFromVisual(visualPath, visualType, webpPath)
+        const sticker = new Sticker(rawWebp, {
+            pack: 'MR.A Bot',
+            author,
+            type: 'full',
+            categories: ['🔊', '🎵'],
+            quality: 75,
+            animated: true
+        })
+        const stickerBuffer = await sticker.toBuffer()
+
+        await sock.sendMessage(from, {
+            sticker: stickerBuffer,
+            sound: soundBuffer
+        }, { quoted: msg })
+    } finally {
+        await safeUnlinkFiles([webpPath])
+    }
+}
+
+/**
+ * 🔊 Reply stiker/gambar/video lalu tambahkan suara/lagu:
+ * - Reply stiker/gambar/video + `.rstaudio <judul lagu / teks suara>`
+ * - Reply stiker/gambar/video + `.rstaudio` -> kirim/reply audio sendiri
+ * - Reply audio/VN + `.rstaudio` -> kirim/reply stiker/gambar/video
+ */
+export async function replyStickerAudio({ sock, msg, from, sender = '', text = '' }) {
+    cleanupRstAudioSessions()
+    const cleanText = String(text || '').trim()
+    const sessionKey = `${from}:${sender || from}`
+
+    if (/^(batal|cancel|reset)$/i.test(cleanText)) {
+        const old = pendingRstAudioSessions.get(sessionKey)
+        if (old) {
+            await safeUnlinkFiles([old.visualPath, old.audioPath])
+            pendingRstAudioSessions.delete(sessionKey)
+        }
+        return await sock.sendMessage(from, {
+            text: '✅ Sesi *.rstaudio* dibatalkan.'
+        }, { quoted: msg })
+    }
+
+    const { content, quoted } = getMessageParts(msg)
+    const hasSticker = Boolean(quoted?.stickerMessage || content?.stickerMessage)
+    const hasImage = Boolean(quoted?.imageMessage || content?.imageMessage)
+    const hasVideo = Boolean(quoted?.videoMessage || content?.videoMessage)
+    const hasAudio = Boolean(quoted?.audioMessage || content?.audioMessage)
+    const hasVisual = hasSticker || hasImage || hasVideo
+
+    const visualType = hasSticker ? 'sticker' : (hasImage ? 'image' : (hasVideo ? 'video' : null))
+    const pending = pendingRstAudioSessions.get(sessionKey)
+
+    // No media & no text & no pending session -> show clear guide
+    if (!hasVisual && !hasAudio && !cleanText) {
+        return await sock.sendMessage(from, {
+            text: `╭──🔊 *REPLY STIKER AUDIO* ──⬣
+┃ 📌 Cara pakai:
+┃ 1. Reply *stiker / gambar / video* dengan:
+┃    *.rstaudio <judul lagu>*
+┃    *(atau *.rstaudio tts <teks>* untuk suara AI)*
+┃ 2. Reply *stiker / gambar / video* dengan *.rstaudio*,
+┃    lalu kirim *audio / voice note* kamu sendiri.
+┃ 3. Reply *audio / voice note* dengan *.rstaudio*,
+┃    lalu kirim/reply *stiker / gambar / video*.
+┃ 4. *.rstaudio batal* untuk membatalkan sesi.
+╰⬣`
+        }, { quoted: msg })
+    }
+
+    await sock.sendMessage(from, {
+        react: { text: '⏳', key: msg.key }
+    }).catch(() => {})
+
+    const tempFiles = []
+    try {
+        const stamp = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+        const audioOutPath = path.join(tmpDir, `rstaudio_${stamp}.ogg`)
+        tempFiles.push(audioOutPath)
+
+        // CASE 1: Complete pending VISUAL session using uploaded audio or song/TTS text
+        if (pending?.mode === 'await_audio' && (hasAudio || cleanText)) {
+            let soundBuffer = null
+            let author = 'Stiker Suara'
+
+            if (hasAudio) {
+                const rawAudio = await downloadAndSaveMessage({ sock, msg, from, type: 'audio' })
+                if (!rawAudio) throw new Error('Audio gagal diunduh.')
+                tempFiles.push(rawAudio)
+                soundBuffer = await encodeStickerSoundOpus(rawAudio, audioOutPath, 28)
+            } else if (/^tts\s+/i.test(cleanText)) {
+                soundBuffer = await synthesizeIndonesianTts(cleanText.replace(/^tts\s+/i, ''), audioOutPath, tempFiles)
+            } else {
+                try {
+                    const music = await downloadMusicSnippetOpus(cleanText, audioOutPath, tempFiles)
+                    soundBuffer = music.soundBuffer
+                    author = 'Stiker Musik'
+                } catch {
+                    soundBuffer = await synthesizeIndonesianTts(cleanText, audioOutPath, tempFiles)
+                }
+            }
+
+            if (!soundBuffer?.length) throw new Error('Audio gagal diproses.')
+
+            await sendCombinedSoundSticker({
+                sock, msg, from,
+                visualPath: pending.visualPath,
+                visualType: pending.visualType,
+                soundBuffer,
+                author
+            })
+
+            await safeUnlinkFiles([pending.visualPath])
+            pendingRstAudioSessions.delete(sessionKey)
+            return await sock.sendMessage(from, { react: { text: '✅', key: msg.key } }).catch(() => {})
+        }
+
+        // CASE 2: Complete pending AUDIO session using replied/sent sticker/image/video
+        if (pending?.mode === 'await_visual' && hasVisual) {
+            const visualPath = await downloadAndSaveMessage({ sock, msg, from, type: visualType })
+            if (!visualPath) throw new Error('Media visual gagal diunduh.')
+            tempFiles.push(visualPath)
+
+            const soundBuffer = await fs.readFile(pending.audioPath)
+            await sendCombinedSoundSticker({
+                sock, msg, from,
+                visualPath,
+                visualType,
+                soundBuffer,
+                author: 'Stiker Suara'
+            })
+
+            await safeUnlinkFiles([pending.audioPath])
+            pendingRstAudioSessions.delete(sessionKey)
+            return await sock.sendMessage(from, { react: { text: '✅', key: msg.key } }).catch(() => {})
+        }
+
+        // CASE 3: Replied/sent visual + song name or TTS text right away!
+        if (hasVisual && cleanText) {
+            const visualPath = await downloadAndSaveMessage({ sock, msg, from, type: visualType })
+            if (!visualPath) throw new Error('Stiker/gambar gagal diunduh.')
+            tempFiles.push(visualPath)
+
+            let soundBuffer = null
+            let author = 'Stiker Suara'
+
+            if (/^tts\s+/i.test(cleanText)) {
+                soundBuffer = await synthesizeIndonesianTts(cleanText.replace(/^tts\s+/i, ''), audioOutPath, tempFiles)
+            } else {
+                try {
+                    const music = await downloadMusicSnippetOpus(cleanText, audioOutPath, tempFiles)
+                    soundBuffer = music.soundBuffer
+                    author = 'Stiker Musik'
+                } catch (musicErr) {
+                    console.warn('⚠️ Lagu tidak ketemu untuk .rstaudio, fallback ke TTS:', musicErr.message)
+                    soundBuffer = await synthesizeIndonesianTts(cleanText, audioOutPath, tempFiles)
+                }
+            }
+
+            if (!soundBuffer?.length) throw new Error('Audio gagal diproses.')
+
+            await sendCombinedSoundSticker({
+                sock, msg, from,
+                visualPath,
+                visualType,
+                soundBuffer,
+                author
+            })
+
+            return await sock.sendMessage(from, { react: { text: '✅', key: msg.key } }).catch(() => {})
+        }
+
+        // CASE 4: Replied/sent visual with NO text -> wait for user's uploaded audio
+        if (hasVisual && !cleanText) {
+            const visualPath = await downloadAndSaveMessage({ sock, msg, from, type: visualType })
+            if (!visualPath) throw new Error('Stiker/gambar gagal diunduh.')
+
+            if (pending) await safeUnlinkFiles([pending.visualPath, pending.audioPath])
+            pendingRstAudioSessions.set(sessionKey, {
+                mode: 'await_audio',
+                visualPath,
+                visualType,
+                createdAt: Date.now()
+            })
+
+            await sock.sendMessage(from, { react: { text: '🎧', key: msg.key } }).catch(() => {})
+            return await sock.sendMessage(from, {
+                text: `✅ *${visualType === 'sticker' ? 'Stiker' : (visualType === 'image' ? 'Gambar' : 'Video')}* tersimpan!\n\nSekarang kirim atau reply *audio / voice note* kamu sendiri (langsung kirim saja atau reply dengan *.rstaudio*).\nKetik *.rstaudio batal* untuk membatalkan.`
+            }, { quoted: msg })
+        }
+
+        // CASE 5: Replied/sent audio with NO visual -> wait for user's sticker/image/video
+        if (hasAudio && !hasVisual) {
+            const rawAudio = await downloadAndSaveMessage({ sock, msg, from, type: 'audio' })
+            if (!rawAudio) throw new Error('Audio gagal diunduh.')
+            tempFiles.push(rawAudio)
+
+            const savedOggPath = path.join(tmpDir, `rstaudio_saved_${stamp}.ogg`)
+            await encodeStickerSoundOpus(rawAudio, savedOggPath, 28)
+
+            if (pending) await safeUnlinkFiles([pending.visualPath, pending.audioPath])
+            pendingRstAudioSessions.set(sessionKey, {
+                mode: 'await_visual',
+                audioPath: savedOggPath,
+                createdAt: Date.now()
+            })
+
+            await sock.sendMessage(from, { react: { text: '🖼️', key: msg.key } }).catch(() => {})
+            return await sock.sendMessage(from, {
+                text: '✅ *Audio* tersimpan!\n\nSekarang kirim atau reply *stiker / gambar / video* yang ingin diberi suara ini (langsung kirim saja atau reply dengan *.rstaudio*).\nKetik *.rstaudio batal* untuk membatalkan.'
+            }, { quoted: msg })
+        }
+
+        // CASE 6: Only text (no visual & no pending session) -> explain
+        await sock.sendMessage(from, { react: { text: '⚠️', key: msg.key } }).catch(() => {})
+        return await sock.sendMessage(from, {
+            text: `╭──⚠️ *REPLY STIKER DULU!* ──⬣
+┃ 📌 Reply *stiker / gambar / video* lalu ketik:
+┃    *.rstaudio ${cleanText}*
+╰⬣`
+        }, { quoted: msg })
+    } catch (err) {
+        console.error('❌ Error replyStickerAudio:', err)
+        await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {})
+        await sock.sendMessage(from, {
+            text: `╭──⚠️ *ERROR RSTAUDIO!* ──⬣\n┃ 🚫 ${err.message || 'Gagal membuat stiker bersuara.'}\n╰⬣`
+        }, { quoted: msg })
+    } finally {
+        await safeUnlinkFiles(tempFiles)
+    }
+}
+
+export async function handlePendingRstAudio({ sock, msg, from, sender = '', unwrappedMsg }) {
+    cleanupRstAudioSessions()
+    const sessionKey = `${from}:${sender || from}`
+    const pending = pendingRstAudioSessions.get(sessionKey)
+    if (!pending) return false
+
+    const hasAudio = Boolean(unwrappedMsg?.audioMessage)
+    const hasVisual = Boolean(unwrappedMsg?.stickerMessage || unwrappedMsg?.imageMessage || unwrappedMsg?.videoMessage)
+
+    if ((pending.mode === 'await_audio' && hasAudio) || (pending.mode === 'await_visual' && hasVisual)) {
+        await replyStickerAudio({ sock, msg, from, sender, text: '' })
+        return true
+    }
+
+    return false
+}
+
 

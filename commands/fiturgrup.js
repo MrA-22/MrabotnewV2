@@ -1,9 +1,54 @@
 import moment from 'moment';
+import { areJidsSameUser, extractMessageContent } from '@whiskeysockets/baileys';
 import {
     groupConfig,
     saveGroupConfig,
 } from '../moduls/config.js';
-import fs from 'fs';;
+import fs from 'fs';
+
+const BOT_OWNER_IDS = ['6281344195326', '98321163149341'];
+
+function isBotOwnerJid(jid = '', altJid = '') {
+    const clean = (v) => String(v || '').replace(/@s\.whatsapp\.net$/, '').replace(/@lid$/, '').replace(/:\d+$/, '').replace(/[^0-9]/g, '');
+    return BOT_OWNER_IDS.includes(clean(jid)) || BOT_OWNER_IDS.includes(clean(altJid));
+}
+
+function detectOtherBot(msg) {
+    const id = String(msg?.key?.id || '');
+    const rawMsg = msg?.message || {};
+    const content = extractMessageContent(rawMsg) || rawMsg;
+
+    // 1) Explicit WhatsApp bot/API message ID fingerprints
+    if (/^BAE5[0-9A-F]{12}$/i.test(id)) return 'Baileys Bot ID (BAE5)';
+    if (/^B1EY[0-9A-F]{10,}$/i.test(id)) return 'Bot ID (B1EY)';
+    if (/^HSK[0-9A-F]{10,}$/i.test(id)) return 'Bot ID (HSK)';
+    if (/^F[0-9A-F]{31}$/i.test(id)) return 'API Bot ID';
+
+    // 2) Bot-only interactive / automated message types (not sent by regular WA mobile clients)
+    if (
+        rawMsg.botInvokeMessage ||
+        content.buttonsMessage ||
+        content.templateMessage ||
+        content.listMessage ||
+        content.interactiveMessage
+    ) {
+        return 'Pesan Interaktif Bot';
+    }
+
+    // 3) 3EB0 ID combined with typical bot menu/box output
+    const body = String(
+        content.conversation ||
+        content.extendedTextMessage?.text ||
+        content.imageMessage?.caption ||
+        content.videoMessage?.caption ||
+        ''
+    );
+    if (/^3EB0[0-9A-F]{12,}$/i.test(id) && /(╭──|╰──|┃\s|┣\s|\*MENU\*|\*ALLMENU\*)/i.test(body)) {
+        return 'Menu Bot Otomatis (3EB0)';
+    }
+
+    return null;
+}
 
 // Struktur awal
 const linkWarnCount = {};
@@ -183,17 +228,81 @@ export async function handleGroupFeatures({
 
     // ╭──🤖 ANTIBOT
     if (['antibot'].includes(cmd)) {
+        if (!isGroup) {
+            return sock.sendMessage(from, {
+                text: formatBox('❌ KHUSUS GRUP', ['Perintah antibot hanya bisa digunakan di dalam grup.'])
+            }, { quoted: msg });
+        }
         if (!isAdmin) return onlyAdmin({ sock, from, msg });
-        if (!isBotAdmin) return sock.sendMessage(from, {
-            text: formatBox('❌ GAGAL', ['Bot bukan admin grup.'])
-        }, { quoted: msg });
 
-        groupConfig[from].antibot = !groupConfig[from].antibot;
+        const option = (args[0] || '').toLowerCase();
+        if (option === 'off') {
+            groupConfig[from].antibot = false;
+            saveGroupConfig();
+            return sock.sendMessage(from, {
+                text: formatBox('🤖 ANTIBOT', ['Status: NONAKTIF ❌'])
+            }, { quoted: msg });
+        }
+
+        if (!isBotAdmin) {
+            return sock.sendMessage(from, {
+                text: formatBox('❌ BOT BUKAN ADMIN', [
+                    'Jadikan bot sebagai *Admin Grup* terlebih dahulu untuk mengaktifkan fitur *Anti-Bot*!'
+                ])
+            }, { quoted: msg });
+        }
+
+        if (option === 'on') {
+            groupConfig[from].antibot = true;
+        } else {
+            groupConfig[from].antibot = !groupConfig[from].antibot;
+        }
         saveGroupConfig();
         const status = groupConfig[from].antibot ? 'AKTIF ✅' : 'NONAKTIF ❌';
         return sock.sendMessage(from, {
-            text: formatBox('🤖 ANTIBOT', [`Status: ${status}`])
+            text: formatBox('🤖 ANTIBOT', [
+                `Status: ${status}`,
+                'Bot lain yang mengirim pesan di grup ini akan otomatis di-kick.'
+            ])
         }, { quoted: msg });
+    }
+
+    // ╭──🛡️ DETEKSI & KICK BOT LAIN OTOMATIS
+    if (isGroup && groupConfig[from]?.antibot && isBotAdmin && !msg.key.fromMe) {
+        const senderAlt = msg.key.participantAlt || '';
+        const isSelfBot = (sock.user?.id && areJidsSameUser(sender, sock.user.id))
+            || (sock.user?.lid && areJidsSameUser(sender, sock.user.lid));
+        const isOwner = isBotOwnerJid(sender, senderAlt);
+
+        if (!isSelfBot && !isAdmin && !isOwner) {
+            const botReason = detectOtherBot(msg);
+            if (botReason) {
+                try {
+                    await sock.sendMessage(from, {
+                        delete: {
+                            remoteJid: from,
+                            fromMe: false,
+                            id: msg.key.id,
+                            participant: sender
+                        }
+                    }).catch(() => {});
+
+                    await sock.groupParticipantsUpdate(from, [sender], 'remove');
+
+                    await sock.sendMessage(from, {
+                        text: formatBox('🤖 ANTI-BOT AKTIF', [
+                            `Bot lain terdeteksi & langsung dikeluarkan!`,
+                            `Target: @${sender.split('@')[0].split(':')[0]}`,
+                            `Deteksi: ${botReason}`
+                        ]),
+                        mentions: [sender]
+                    });
+                    return 'ANTIBOT_KICKED';
+                } catch (err) {
+                    console.error('❌ Gagal kick bot lain:', err.message);
+                }
+            }
+        }
     }
 
     // Fungsi bantu untuk ambil teks dari semua jenis pesan
