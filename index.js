@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { makeWASocket, DisconnectReason, fetchLatestBaileysVersion, useMultiFileAuthState, extractMessageContent } from "@whiskeysockets/baileys";
+import { makeWASocket, DisconnectReason, fetchLatestBaileysVersion, useMultiFileAuthState, extractMessageContent, areJidsSameUser } from "@whiskeysockets/baileys";
 import pino from "pino";
 import chalk from "chalk";
 import figlet from "figlet";
@@ -16,6 +16,7 @@ import { rememberContactsBatch, rememberMessagePushName, resolveMemberDisplayNam
 import { isLocalAIOnline, getOllamaConfig, prewarmLocalAI } from './lib/localAI.js'
 import { prewarmTtsEngines } from './lib/tts.js'
 import { startSteviaReminderScheduler } from './lib/steviaReminder.js'
+import { sendGroupJoinIntroVn } from './commands/ai.js'
 const origLog = console.log
 import express from "express";
 import qrcode from "qrcode"; 
@@ -1361,6 +1362,25 @@ async function startBot() {
         }
     }, 60 * 1000);
 
+    function isSelfBotParticipant(entry) {
+        const botTargets = [sock?.user?.id, sock?.user?.lid].filter(Boolean);
+        if (!botTargets.length) return false;
+        const candidates = typeof entry === "string"
+            ? [entry]
+            : [entry?.id, entry?.phoneNumber, entry?.lid].filter(Boolean);
+        for (const cand of candidates) {
+            for (const target of botTargets) {
+                try {
+                    if (areJidsSameUser(cand, target)) return true;
+                } catch {}
+                const candUser = String(cand).split("@")[0].split(":")[0];
+                const targetUser = String(target).split("@")[0].split(":")[0];
+                if (candUser && targetUser && candUser === targetUser) return true;
+            }
+        }
+        return false;
+    }
+
     // ======================
     // Group participant update
     // ======================
@@ -1376,11 +1396,20 @@ async function startBot() {
             if (!groupMeta) return
 
             const groupName = groupMeta.subject
+
+            if (action === "add" && Array.isArray(participants) && participants.some(p => isSelfBotParticipant(p))) {
+                const introTimer = setTimeout(() => {
+                    sendGroupJoinIntroVn({ sock, groupId: id, groupName }).catch(() => {});
+                }, 2500);
+                if (typeof introTimer.unref === "function") introTimer.unref();
+            }
+
             const groupConfig = getGroupConfig()
 
             if (!groupConfig[id]?.notif) return
 
             for (const p of participants) {
+                if (isSelfBotParticipant(p)) continue;
 
                 const participantObj = typeof p === "object" ? p : null
                 const participant = typeof p === "string" ? p : (p?.id || p?.phoneNumber || p?.lid || "")

@@ -3,7 +3,7 @@ import axios from "axios";
 import { generateWAMessageFromContent, prepareWAMessageMedia, WAProto, jidNormalizedUser } from "@whiskeysockets/baileys";
 import { makeUniqueThumbnail } from "../moduls/unik.js";
 import { getGroupConfig } from "../moduls/config.js";
-import { getOrCreateMenuGreetingVn } from "../lib/tts.js";
+import { getOrCreateMenuGreetingVn, isMenuGreetingVnCached } from "../lib/tts.js";
 
 let cachedBotPp = { buffer: null, fetchedAt: 0 };
 const BOT_PP_TTL_MS = 10 * 60 * 1000;
@@ -40,14 +40,30 @@ async function getMenuThumbnail(sock) {
 }
 
 async function sendMenuGreetingVn({ sock, msg, from }) {
+        let stopRecording = null;
+        if (!isMenuGreetingVnCached() && sock?.sendPresenceUpdate && from) {
+                let stopped = false;
+                let timer = null;
+                stopRecording = () => {
+                        if (stopped) return;
+                        stopped = true;
+                        if (timer) clearTimeout(timer);
+                        sock.sendPresenceUpdate('paused', from).catch(() => {});
+                };
+                sock.sendPresenceUpdate('recording', from).catch(() => {});
+                timer = setTimeout(stopRecording, 7_500);
+                if (typeof timer.unref === 'function') timer.unref();
+        }
         try {
                 const vn = await getOrCreateMenuGreetingVn();
+                stopRecording?.();
                 await sock.sendMessage(from, {
                         audio: vn.buffer,
                         mimetype: vn.mimetype,
                         ptt: true
                 }, { quoted: msg });
         } catch (err) {
+                stopRecording?.();
                 console.warn("⚠️ Gagal kirim VN .menu:", err.message);
         }
 }

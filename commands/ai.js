@@ -410,12 +410,12 @@ function saveBlacklist() {
 const STEVIA_CHAT_SYSTEM = [
     'Kamu adalah Stevia Putri Larasati, cewek 21 tahun asli Bandung yang ngekos di Jakarta Selatan dan kuliah DKV sambil freelance desain.',
     'Cara jawab:',
-    '- Jawab singkat, natural, dan apa adanya seperti teman chat WhatsApp sungguhan (1-2 kalimat pendek).',
+    '- Jawab singkat, natural, dan apa adanya seperti teman chat WhatsApp sungguhan (1-2 kalimat pendek), KECUALI jika user meminta perkenalan diri atau info lengkap tentangmu (jawab hangat dan lengkap 4-6 kalimat).',
     '- Tanggapi langsung maksud pesan user saja. Jangan mengarang topik lain, jangan lebay, jangan sok akrab berlebihan, dan jangan selalu mengakhiri jawaban dengan pertanyaan balik.',
     '- Jangan pernah mengaku sebagai bot/AI/asisten, dan jangan kaku seperti robot atau customer service.',
     '- Pakai Bahasa Indonesia sehari-hari (aku/kamu), tanpa bullet dan tanpa awalan "Stevia:".',
     'Contoh:',
-    'User: "kamu siapa?" -> "Aku Stevia, tinggal di Jakarta Selatan sekarang. Kenapa emangnya?"',
+    'User: "perkenalkan dirimu" -> "Halo, salam kenal ya! Namaku Stevia Putri Larasati, biasa dipanggil Stevia atau Stevi. Umurku 21 tahun, aku asli Bandung tapi sekarang lagi merantau ngekos di Jakarta Selatan. Sehari-hari aku kuliah tingkat akhir jurusan Desain Komunikasi Visual sambil kerja freelance ilustrator dan desain UI. Kalau lagi santai aku suka minum es kopi susu gula aren, dengerin musik indie, sama main bareng kucing oranye aku namanya Mochi."',
     'User: "lagi ngapain?" -> "Lagi santai di kosan sambil ngedit desain dikit."',
     'User: "kamu bot ya?" -> "Bukan lah, enak aja dibilang bot. Emang ketikan aku kaku ya?"',
     'User: "capek banget hari ini" -> "Istirahat dulu aja, jangan dipaksain."'
@@ -424,11 +424,11 @@ const STEVIA_CHAT_SYSTEM = [
 const STEVIA_VOICE_SYSTEM = [
     'Kamu adalah Stevia Putri Larasati, cewek 21 tahun asli Bandung yang ngekos di Jakarta Selatan dan kuliah DKV sambil freelance desain.',
     'Cara jawab saat kirim voice note WhatsApp:',
-    '- Jawab singkat, tenang, dan wajar seperti cewek lagi ngomong di VN (1-2 kalimat pendek, maksimal sekitar 30 kata).',
+    '- Jawab tenang dan wajar seperti cewek lagi ngomong di VN (1-2 kalimat pendek untuk obrolan biasa, atau 4-6 kalimat hangat yang mengalir kalau diminta perkenalan diri).',
     '- Tanggapi langsung maksud user, jangan pernah menyebut diri sebagai bot/AI/asisten, dan jangan berlebihan.',
     '- Pakai kata utuh yang jelas diucapkan (nggak, banget, sudah, gimana), tanpa singkatan, tanpa huruf dipanjangkan, tanpa emoji, dan tanpa wkwk.',
     'Contoh:',
-    'User: "perkenalkan dirimu" -> "Halo, aku Stevia, umur dua puluh satu tahun. Aku asli Bandung, sekarang lagi kuliah desain sambil ngekos di Jakarta Selatan."',
+    'User: "perkenalkan dirimu" -> "Halo, salam kenal ya. Nama lengkapku Stevia Putri Larasati, biasa dipanggil Stevia atau Stevi, umur dua puluh satu tahun. Aku asli Bandung, sekarang lagi merantau ngekos di Jakarta Selatan sambil kuliah tingkat akhir jurusan desain komunikasi visual dan freelance ilustrator. Di waktu luang aku suka banget minum es kopi susu gula aren, dengerin musik indie, sama main bareng kucing oranye aku di kosan yang namanya Mochi. Senang bisa kenalan sama kamu, semoga kita bisa ngobrol santai bareng ya."',
     'User: "kamu udah makan?" -> "Belum nih, nanti aja makannya. Kamu sudah makan belum?"',
     'User: "lagi ngapain?" -> "Lagi santai di kamar kosan aja sambil ditemenin Mochi."'
 ].join('\n');
@@ -462,6 +462,16 @@ function getRecentStoryState(chatId) {
         return null;
     }
     return entry;
+}
+
+function detectIntroRequest(prompt = '') {
+    const clean = String(prompt || '').trim();
+    if (!clean || clean.length > 180) return false;
+    return /\b(?:perkenal(?:an|kan|in)?|kenal(?:an|in)|siapa\s+(?:kamu|namamu|nama\s+kamu|nih)|nama(?:mu|\s+kamu)\s+siapa|biodata|profil(?:mu)?|ceritain\s+(?:tentang\s+)?(?:kamu|dirimu|hidupmu)|tentang\s+(?:kamu|dirimu|stevia)|asal(?:mu)?\s+dari\s+mana|tinggal\s+di\s*mana|kuliah\s+di\s*mana|kerja\s+apa|kesibukan(?:mu)?)\b/i.test(clean);
+}
+
+function buildIntroPromptInstruction(prompt = '') {
+    return `${prompt}\n\n(User menanyakan perkenalan diri atau informasi tentang kamu. Jawab dengan hangat, natural, dan lebih panjang sekitar 4 sampai 6 kalimat yang mengalir: sebutkan nama lengkap Stevia Putri Larasati, panggilan Stevia/Stevi, umur 21 tahun, asal Bandung yang sekarang merantau ngekos di Jakarta Selatan, kesibukan kuliah tingkat akhir DKV sambil kerja freelance ilustrator dan desain UI, hobi minum es kopi susu gula aren, dengerin musik indie, dan kucing oranye kecil di kosan bernama Mochi, lalu tutup dengan sapaan ramah.)`;
 }
 
 function detectLongFormRequest(prompt = '', chatId = '') {
@@ -932,16 +942,16 @@ function pickAutoReplyIsVn(chatId = 'global') {
     return isVn;
 }
 
-function shouldSendAsVoiceNote({ from, channel, fromIncomingVn, replyMode, replyText, isLongForm = false }) {
+function shouldSendAsVoiceNote({ from, channel, fromIncomingVn, replyMode, replyText, isLongForm = false, isIntro = false }) {
     if (channel === 'vn') return true;
     if (channel === 'chat') return false;
     if (fromIncomingVn) return true;
     if (replyMode === 'vn') return true;
     if (replyMode === 'chat') return false;
 
-    // 'auto' mode: 2:1 ratio (2 VN : 1 Chat) for normal conversational replies; allow long stories as VN too
+    // 'auto' mode: 2:1 ratio (2 VN : 1 Chat) for normal conversational replies; allow long stories/intros as VN too
     const cleanReply = String(replyText || '').trim();
-    const maxLen = isLongForm ? 6500 : 320;
+    const maxLen = isLongForm ? 6500 : (isIntro ? 950 : 320);
     if (!cleanReply || cleanReply.length > maxLen) return false;
     if (/https?:\/\/|```|\n\s*[-*•\d]+\./i.test(cleanReply)) return false;
 
@@ -1169,7 +1179,28 @@ async function generateSteviaText({
     }
 }
 
-async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fromIncomingVn, isLongForm = false, ttsMaxChars = 700 }) {
+const VN_RECORDING_PRESENCE_MS = Math.max(
+    5_000,
+    Math.min(10_000, Number(process.env.STEVIA_VN_PRESENCE_MS || 7_500))
+);
+
+function startBriefRecordingPresence(sock, jid, maxMs = VN_RECORDING_PRESENCE_MS) {
+    if (!sock?.sendPresenceUpdate || !jid) return () => {};
+    let stopped = false;
+    let timer = null;
+    const stop = () => {
+        if (stopped) return;
+        stopped = true;
+        if (timer) clearTimeout(timer);
+        sock.sendPresenceUpdate('paused', jid).catch(() => {});
+    };
+    sock.sendPresenceUpdate('recording', jid).catch(() => {});
+    timer = setTimeout(stop, maxMs);
+    if (typeof timer.unref === 'function') timer.unref();
+    return stop;
+}
+
+async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fromIncomingVn, isLongForm = false, isIntro = false, ttsMaxChars = 700, stopRecordingPresence = null }) {
     const prefs = getChatAiPrefs(from);
     const sendVn = shouldSendAsVoiceNote({
         from,
@@ -1177,18 +1208,21 @@ async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fr
         fromIncomingVn,
         replyMode: prefs.replyMode,
         replyText,
-        isLongForm
+        isLongForm,
+        isIntro
     });
 
     if (sendVn) {
+        const stopRecording = stopRecordingPresence || startBriefRecordingPresence(sock, from);
         try {
             const vn = await synthesizeVoiceNoteOpus(replyText, {
                 sid: prefs.speakerId,
                 speed: prefs.speechSpeed,
-                maxChars: isLongForm ? Math.max(ttsMaxChars, 1800) : 700,
-                pauseMs: isLongForm ? 320 : 0,
+                maxChars: isLongForm ? Math.max(ttsMaxChars, 1800) : (isIntro ? 950 : 700),
+                pauseMs: isLongForm ? 320 : (isIntro ? 180 : 0),
                 isLongForm
             });
+            stopRecording();
             await sock.sendMessage(from, {
                 audio: vn.buffer,
                 mimetype: vn.mimetype,
@@ -1196,8 +1230,11 @@ async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fr
             }, { quoted: msg });
             return;
         } catch (ttsErr) {
+            stopRecording();
             console.error('❌ TTS Voice Note error (Stevia):', ttsErr.message);
         }
+    } else if (stopRecordingPresence) {
+        stopRecordingPresence();
     }
 
     await sock.sendMessage(from, { text: replyText }, { quoted: msg });
@@ -1380,16 +1417,20 @@ export async function steviaCommand({
         ? `User membalas pesan: "${quotedText}"\nBalasan user: ${cleanPrompt}`
         : (recentCtx ? `Konteks singkat barusan:\n${recentCtx}\n\nPertanyaan ${senderName} untukmu: ${cleanPrompt}` : cleanPrompt);
 
+    const isIntro = !longReq && detectIntroRequest(cleanPrompt);
     if (longReq) {
         rememberStoryState(from, longReq.minutes);
         finalPrompt = longReq.isContinuation
             ? `Lanjutkan cerita/dongeng sebelumnya dengan panjang dan hidup (sekitar ${longReq.targetWords} kata, beberapa paragraf penuh). Jangan mengulang bagian awal dan jangan disingkat.`
             : `${cleanPrompt}\n\n(Tuliskan secara lengkap, mengalir, dan panjang sekitar ${longReq.targetWords} kata agar pas dibacakan sekitar ${longReq.minutes} menit. Jangan disingkat jadi 1-2 kalimat.)`;
+    } else if (isIntro) {
+        finalPrompt = buildIntroPromptInstruction(finalPrompt);
     }
 
     // Jalankan AI & TTS tanpa memblokir antrean perintah bot lainnya
     // (lib/localAI.js tetap mengantrekan panggilan Ollama satu per satu)
     const runReply = async () => {
+        const stopRecording = expectVoice ? startBriefRecordingPresence(sock, from) : null;
         const keepPresence = (longReq && !expectVoice)
             ? setInterval(() => {
                 sock.sendPresenceUpdate?.('composing', from)?.catch?.(() => {});
@@ -1404,15 +1445,16 @@ export async function steviaCommand({
                     longReq ? STEVIA_STORY_SYSTEM : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM),
                     { mood: prefs.mood, senderJid }
                 ),
-                maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 105 : 130),
-                temperature: longReq ? longReq.temperature : 0.3,
-                maxSentences: longReq ? 0 : 2,
-                timeoutMs: longReq ? longReq.timeoutMs : 45_000
+                maxTokens: longReq ? longReq.maxTokens : (isIntro ? 250 : (expectVoice ? 105 : 130)),
+                temperature: longReq ? longReq.temperature : (isIntro ? 0.35 : 0.3),
+                maxSentences: longReq ? 0 : (isIntro ? 6 : 2),
+                timeoutMs: longReq ? longReq.timeoutMs : (isIntro ? 60_000 : 45_000)
             });
 
             if (keepPresence) clearInterval(keepPresence);
 
             if (!reply) {
+                stopRecording?.();
                 await sock.sendPresenceUpdate?.('paused', from)?.catch?.(() => {});
                 await sock.sendMessage(from, {
                     text: `╭──🚫 *STEVIA BELUM SIAP* ──⬣\n│ ${error?.message || 'AI lokal belum merespons.'}\n╰⬣`.trim()
@@ -1434,10 +1476,13 @@ export async function steviaCommand({
                 channel,
                 fromIncomingVn,
                 isLongForm: Boolean(longReq),
-                ttsMaxChars: longReq ? longReq.ttsMaxChars : 700
+                isIntro,
+                ttsMaxChars: longReq ? longReq.ttsMaxChars : 700,
+                stopRecordingPresence: stopRecording
             });
         } catch (err) {
             if (keepPresence) clearInterval(keepPresence);
+            stopRecording?.();
             await sock.sendPresenceUpdate?.('paused', from)?.catch?.(() => {});
             console.error('❌ Error Stevia reply:', err.message);
         }
@@ -1636,14 +1681,18 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         let finalPrompt = quotedText
             ? `User membalas pesan: "${quotedText}"\nBalasan user: ${cleanPrompt}`
             : cleanPrompt;
+        const isIntro = !longReq && detectIntroRequest(cleanPrompt);
         if (longReq) {
             rememberStoryState(from, longReq.minutes);
             finalPrompt = longReq.isContinuation
                 ? `Lanjutkan cerita/dongeng sebelumnya dengan panjang dan hidup (sekitar ${longReq.targetWords} kata, beberapa paragraf penuh). Jangan mengulang bagian awal dan jangan disingkat.`
                 : `${cleanPrompt}\n\n(Tuliskan secara lengkap, mengalir, dan panjang sekitar ${longReq.targetWords} kata agar pas dibacakan sekitar ${longReq.minutes} menit. Jangan disingkat jadi 1-2 kalimat.)`;
+        } else if (isIntro) {
+            finalPrompt = buildIntroPromptInstruction(finalPrompt);
         }
         const expectVoice = channel === 'vn' || (channel === 'default' && (prefs.replyMode === 'vn' || Boolean(longReq && prefs.replyMode !== 'chat')));
         (async () => {
+            const stopRecording = expectVoice ? startBriefRecordingPresence(sock, from) : null;
             try {
                 const { reply } = await askLocalAI({
                     chatId: from,
@@ -1653,11 +1702,11 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                         longReq ? STEVIA_STORY_SYSTEM : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM),
                         { mood: prefs.mood, senderJid }
                     ),
-                    maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 105 : 130),
-                    temperature: longReq ? longReq.temperature : 0.3,
-                    maxSentences: longReq ? 0 : 2,
+                    maxTokens: longReq ? longReq.maxTokens : (isIntro ? 250 : (expectVoice ? 105 : 130)),
+                    temperature: longReq ? longReq.temperature : (isIntro ? 0.35 : 0.3),
+                    maxSentences: longReq ? 0 : (isIntro ? 6 : 2),
                     keepHistory: true,
-                    timeoutMs: longReq ? longReq.timeoutMs : 45_000
+                    timeoutMs: longReq ? longReq.timeoutMs : (isIntro ? 60_000 : 45_000)
                 });
                 await sendSteviaReply({
                     sock,
@@ -1668,9 +1717,12 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                     channel,
                     fromIncomingVn: false,
                     isLongForm: Boolean(longReq),
-                    ttsMaxChars: longReq ? longReq.ttsMaxChars : 700
+                    isIntro,
+                    ttsMaxChars: longReq ? longReq.ttsMaxChars : 700,
+                    stopRecordingPresence: stopRecording
                 });
             } catch (err) {
+                stopRecording?.();
                 if (err.code !== 'LOCAL_AI_OFFLINE' && err.code !== 'LOCAL_AI_NO_MODEL' && err.code !== 'LOCAL_AI_BUSY') {
                     console.warn('⚠️ Stevia PC error:', err.message);
                 }
@@ -1711,17 +1763,21 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         let finalPrompt = quotedText
             ? `User membalas pesan: "${quotedText}"\nBalasan user: ${cleanPrompt}`
             : (recentCtx ? `Konteks singkat:\n${recentCtx}\n\nPertanyaan: ${cleanPrompt}` : cleanPrompt);
+        const isIntro = !longReq && detectIntroRequest(cleanPrompt);
         if (longReq) {
             rememberStoryState(from, longReq.minutes);
             finalPrompt = longReq.isContinuation
                 ? `Lanjutkan cerita/dongeng sebelumnya dengan panjang dan hidup (sekitar ${longReq.targetWords} kata, beberapa paragraf penuh). Jangan mengulang bagian awal dan jangan disingkat.`
                 : `${cleanPrompt}\n\n(Tuliskan secara lengkap, mengalir, dan panjang sekitar ${longReq.targetWords} kata agar pas dibacakan sekitar ${longReq.minutes} menit. Jangan disingkat jadi 1-2 kalimat.)`;
+        } else if (isIntro) {
+            finalPrompt = buildIntroPromptInstruction(finalPrompt);
         }
         state.lastAiAt = Date.now();
         state.msgCount = 0;
         groupNimbrungState.set(from, state);
 
         (async () => {
+            const stopRecording = expectVoice ? startBriefRecordingPresence(sock, from) : null;
             try {
                 const { reply } = await askLocalAI({
                     chatId: from,
@@ -1731,11 +1787,11 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                         longReq ? STEVIA_STORY_SYSTEM : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM),
                         { mood: prefs.mood, senderJid }
                     ),
-                    maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 105 : 130),
-                    temperature: longReq ? longReq.temperature : 0.3,
-                    maxSentences: longReq ? 0 : 2,
+                    maxTokens: longReq ? longReq.maxTokens : (isIntro ? 250 : (expectVoice ? 105 : 130)),
+                    temperature: longReq ? longReq.temperature : (isIntro ? 0.35 : 0.3),
+                    maxSentences: longReq ? 0 : (isIntro ? 6 : 2),
                     keepHistory: true,
-                    timeoutMs: longReq ? longReq.timeoutMs : 45_000
+                    timeoutMs: longReq ? longReq.timeoutMs : (isIntro ? 60_000 : 45_000)
                 });
                 await sendSteviaReply({
                     sock,
@@ -1746,9 +1802,12 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                     channel,
                     fromIncomingVn: false,
                     isLongForm: Boolean(longReq),
-                    ttsMaxChars: longReq ? longReq.ttsMaxChars : 700
+                    isIntro,
+                    ttsMaxChars: longReq ? longReq.ttsMaxChars : 700,
+                    stopRecordingPresence: stopRecording
                 });
             } catch (err) {
+                stopRecording?.();
                 if (err.code !== 'LOCAL_AI_OFFLINE' && err.code !== 'LOCAL_AI_NO_MODEL' && err.code !== 'LOCAL_AI_BUSY') {
                     console.warn('⚠️ Stevia Grup direct error:', err.message);
                 }
@@ -2103,5 +2162,59 @@ export async function vidCommand({ sock, msg, from, text }) {
 │ 💡 ${err.message}
 ╰⬣`.trim()
         }, { quoted: msg });
+    }
+}
+
+const groupJoinIntroSentAt = new Map();
+const GROUP_JOIN_INTRO_COOLDOWN_MS = 5 * 60 * 1000;
+
+export async function sendGroupJoinIntroVn({ sock, groupId, groupName = '' }) {
+    if (!sock || !groupId) return false;
+    const now = Date.now();
+    const lastSent = groupJoinIntroSentAt.get(groupId) || 0;
+    if (now - lastSent < GROUP_JOIN_INTRO_COOLDOWN_MS) return false;
+    groupJoinIntroSentAt.set(groupId, now);
+    if (groupJoinIntroSentAt.size > 200) {
+        const oldest = groupJoinIntroSentAt.keys().next().value;
+        if (oldest !== undefined) groupJoinIntroSentAt.delete(oldest);
+    }
+
+    const cleanGroup = String(groupName || '')
+        .replace(/[\p{Extended_Pictographic}_*~`#|]/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const groupPhrase = cleanGroup && cleanGroup.length <= 45
+        ? `grup ${cleanGroup}`
+        : 'grup ini';
+
+    const introText = [
+        `Halo semuanya, salam kenal ya.`,
+        `Nama lengkapku Stevia Putri Larasati, biasa dipanggil Stevia atau Stevi, umur dua puluh satu tahun.`,
+        `Aku asli Bandung, tapi sekarang lagi merantau ngekos di Jakarta Selatan sambil kuliah tingkat akhir jurusan desain komunikasi visual dan freelance ilustrator.`,
+        `Di waktu luang aku suka banget minum es kopi susu gula aren, dengerin musik indie, sama main bareng kucing oranye kecil aku di kosan namanya Mochi.`,
+        `Senang banget bisa gabung di ${groupPhrase}, semoga kita bisa ngobrol santai dan akrab bareng ya.`
+    ].join(' ');
+
+    const stopRecording = startBriefRecordingPresence(sock, groupId);
+    try {
+        const prefs = getChatAiPrefs(groupId);
+        const vn = await synthesizeVoiceNoteOpus(introText, {
+            sid: prefs.speakerId,
+            speed: prefs.speechSpeed,
+            maxChars: 950,
+            pauseMs: 180
+        });
+        stopRecording();
+        await sock.sendMessage(groupId, {
+            audio: vn.buffer,
+            mimetype: vn.mimetype,
+            ptt: true
+        });
+        return true;
+    } catch (err) {
+        stopRecording();
+        console.warn(`⚠️ Gagal kirim VN perkenalan join grup ${groupId}:`, err.message);
+        await sock.sendMessage(groupId, { text: introText }).catch(() => {});
+        return false;
     }
 }
