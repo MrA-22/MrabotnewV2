@@ -1382,6 +1382,27 @@ async function startBot() {
     }
 
     // ======================
+    // Group join via invite / link (groups.upsert)
+    // ======================
+    sock.ev.on("groups.upsert", async (groups) => {
+        if (!isReady || !global.BOT_ACTIVE || !Array.isArray(groups)) return;
+        for (const grp of groups) {
+            const gid = grp?.id;
+            if (!gid || !gid.endsWith("@g.us")) continue;
+            if (groupCache.includes(gid)) continue;
+            const includesSelf = !Array.isArray(grp.participants) || !grp.participants.length
+                ? true
+                : grp.participants.some(p => isSelfBotParticipant(p));
+            if (!includesSelf) continue;
+            groupCache.push(gid);
+            const introTimer = setTimeout(() => {
+                sendGroupJoinIntroVn({ sock, groupId: gid }).catch(() => {});
+            }, 2500);
+            if (typeof introTimer.unref === "function") introTimer.unref();
+        }
+    });
+
+    // ======================
     // Group participant update
     // ======================
     sock.ev.on("group-participants.update", async (update) => {
@@ -1398,8 +1419,9 @@ async function startBot() {
             const groupName = groupMeta.subject
 
             if (action === "add" && Array.isArray(participants) && participants.some(p => isSelfBotParticipant(p))) {
+                if (!groupCache.includes(id)) groupCache.push(id);
                 const introTimer = setTimeout(() => {
-                    sendGroupJoinIntroVn({ sock, groupId: id, groupName }).catch(() => {});
+                    sendGroupJoinIntroVn({ sock, groupId: id }).catch(() => {});
                 }, 2500);
                 if (typeof introTimer.unref === "function") introTimer.unref();
             }
