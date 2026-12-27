@@ -752,6 +752,120 @@ async function downloadMusicSnippetOpus(query, outOggPath, tempFiles = []) {
     return { soundBuffer, track }
 }
 
+function decodeHtmlEntities(str = '') {
+    return String(str)
+        .replace(/&amp;/g, '&')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;|&#x27;/g, "'")
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .trim()
+}
+
+export async function searchMyInstantsSounds(query, limit = 8) {
+    const clean = String(query || '').trim()
+    if (!clean) return []
+
+    const searchUrl = `https://www.myinstants.com/en/search/?name=${encodeURIComponent(clean)}`
+    const res = await axios.get(searchUrl, {
+        timeout: 15_000,
+        headers: {
+            'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+            'Accept-Language': 'en-US,en;q=0.9'
+        },
+        responseType: 'text'
+    })
+
+    const html = typeof res.data === 'string' ? res.data : ''
+    const blocks = html.split(/<div[^>]+class="instant"[^>]*>/i).slice(1)
+    const results = []
+
+    for (const block of blocks) {
+        const playMatch = block.match(/play\('([^']+\.mp3)'/i)
+        if (!playMatch) continue
+        const relPath = playMatch[1]
+        if (!relPath.startsWith('/media/sounds/')) continue
+
+        const mp3Url = new URL(relPath, 'https://www.myinstants.com').toString()
+        if (!mp3Url.startsWith('https://www.myinstants.com/media/sounds/')) continue
+
+        const titleMatch = block.match(/class="instant-link[^"]*"[^>]*>([^<]+)</i)
+        const title = decodeHtmlEntities(titleMatch ? titleMatch[1] : clean) || clean
+
+        results.push({ title, url: mp3Url })
+        if (results.length >= limit) break
+    }
+
+    return results
+}
+
+async function downloadMyInstantsSoundOpus(query, outOggPath, tempFiles = []) {
+    const results = await searchMyInstantsSounds(query, 8)
+    if (!results.length) {
+        throw new Error(`Sound "${query}" tidak ditemukan di MyInstants.`)
+    }
+
+    // Prefer exact or starts-with title match; otherwise take top MyInstants result
+    const qLower = String(query || '').trim().toLowerCase()
+    const chosen =
+        results.find(r => r.title.toLowerCase() === qLower) ||
+        results.find(r => r.title.toLowerCase().startsWith(qLower)) ||
+        results[0]
+
+    const dlRes = await axios.get(chosen.url, {
+        responseType: 'arraybuffer',
+        timeout: 15_000,
+        maxContentLength: 10 * 1024 * 1024,
+        headers: {
+            'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+            'Referer': 'https://www.myinstants.com/'
+        }
+    })
+
+    const buf = Buffer.from(dlRes.data)
+    if (!buf.length) {
+        throw new Error('File audio MyInstants kosong.')
+    }
+
+    const mp3Path = path.join(tmpDir, `myinstants_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.mp3`)
+    tempFiles.push(mp3Path)
+    await fs.writeFile(mp3Path, buf)
+
+    const soundBuffer = await encodeStickerSoundOpus(mp3Path, outOggPath, 28)
+    return { soundBuffer, title: chosen.title, url: chosen.url }
+}
+
+async function resolveRstAudioSound(cleanText, audioOutPath, tempFiles = []) {
+    if (/^tts\s+/i.test(cleanText)) {
+        const soundBuffer = await synthesizeIndonesianTts(cleanText.replace(/^tts\s+/i, ''), audioOutPath, tempFiles)
+        return { soundBuffer, author: 'Stiker Suara' }
+    }
+
+    // 1. Prioritize meme sounds from MyInstants (e.g. .rstaudio fahh)
+    try {
+        const meme = await downloadMyInstantsSoundOpus(cleanText, audioOutPath, tempFiles)
+        if (meme.soundBuffer?.length) {
+            return { soundBuffer: meme.soundBuffer, author: meme.title.slice(0, 32) || 'Meme Sound' }
+        }
+    } catch (memeErr) {
+        console.warn('⚠️ MyInstants tidak ketemu untuk .rstaudio, lanjut ke musik/TTS:', memeErr.message)
+    }
+
+    // 2. Fallback to music search (SoundCloud / YouTube)
+    try {
+        const music = await downloadMusicSnippetOpus(cleanText, audioOutPath, tempFiles)
+        if (music.soundBuffer?.length) {
+            return { soundBuffer: music.soundBuffer, author: 'Stiker Musik' }
+        }
+    } catch (musicErr) {
+        console.warn('⚠️ Lagu tidak ketemu untuk .rstaudio, fallback ke TTS:', musicErr.message)
+    }
+
+    // 3. Final fallback to Indonesian TTS
+    const soundBuffer = await synthesizeIndonesianTts(cleanText, audioOutPath, tempFiles)
+    return { soundBuffer, author: 'Stiker Suara' }
+}
+
 async function renderMusicCoverPng(title, thumbUrl, outPngPath) {
     const safeTitle = escapeXml(String(title || 'STIKER MUSIK').slice(0, 32))
     let bgBuffer = null
@@ -1111,8 +1225,10 @@ export async function replyStickerAudio({ sock, msg, from, sender = '', text = '
             text: `╭──🔊 *REPLY STIKER AUDIO* ──⬣
 ┃ 📌 Cara pakai:
 ┃ 1. Reply *stiker / gambar / video* dengan:
-┃    *.rstaudio <judul lagu>*
-┃    *(atau *.rstaudio tts <teks>* untuk suara AI)*
+┃    *.rstaudio <nama sound meme>*
+┃    Contoh: *.rstaudio fahh* *(dari MyInstants)*
+┃    *(jika tidak ada di MyInstants otomatis cari lagu/TTS)*
+┃    *(pakai *.rstaudio tts <teks>* untuk langsung suara AI)*
 ┃ 2. Reply *stiker / gambar / video* dengan *.rstaudio*,
 ┃    lalu kirim *audio / voice note* kamu sendiri.
 ┃ 3. Reply *audio / voice note* dengan *.rstaudio*,
@@ -1142,16 +1258,10 @@ export async function replyStickerAudio({ sock, msg, from, sender = '', text = '
                 if (!rawAudio) throw new Error('Audio gagal diunduh.')
                 tempFiles.push(rawAudio)
                 soundBuffer = await encodeStickerSoundOpus(rawAudio, audioOutPath, 28)
-            } else if (/^tts\s+/i.test(cleanText)) {
-                soundBuffer = await synthesizeIndonesianTts(cleanText.replace(/^tts\s+/i, ''), audioOutPath, tempFiles)
             } else {
-                try {
-                    const music = await downloadMusicSnippetOpus(cleanText, audioOutPath, tempFiles)
-                    soundBuffer = music.soundBuffer
-                    author = 'Stiker Musik'
-                } catch {
-                    soundBuffer = await synthesizeIndonesianTts(cleanText, audioOutPath, tempFiles)
-                }
+                const resolved = await resolveRstAudioSound(cleanText, audioOutPath, tempFiles)
+                soundBuffer = resolved.soundBuffer
+                author = resolved.author
             }
 
             if (!soundBuffer?.length) throw new Error('Audio gagal diproses.')
@@ -1195,21 +1305,7 @@ export async function replyStickerAudio({ sock, msg, from, sender = '', text = '
             if (!visualPath) throw new Error('Stiker/gambar gagal diunduh.')
             tempFiles.push(visualPath)
 
-            let soundBuffer = null
-            let author = 'Stiker Suara'
-
-            if (/^tts\s+/i.test(cleanText)) {
-                soundBuffer = await synthesizeIndonesianTts(cleanText.replace(/^tts\s+/i, ''), audioOutPath, tempFiles)
-            } else {
-                try {
-                    const music = await downloadMusicSnippetOpus(cleanText, audioOutPath, tempFiles)
-                    soundBuffer = music.soundBuffer
-                    author = 'Stiker Musik'
-                } catch (musicErr) {
-                    console.warn('⚠️ Lagu tidak ketemu untuk .rstaudio, fallback ke TTS:', musicErr.message)
-                    soundBuffer = await synthesizeIndonesianTts(cleanText, audioOutPath, tempFiles)
-                }
-            }
+            const { soundBuffer, author } = await resolveRstAudioSound(cleanText, audioOutPath, tempFiles)
 
             if (!soundBuffer?.length) throw new Error('Audio gagal diproses.')
 

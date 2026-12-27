@@ -47,15 +47,19 @@ function saveUsedImages() {
 }
 
 
-const blacklistPath = path.join('../database/Blacklist.json');
+const blacklistPath = path.join('./database/Blacklist.json');
 
 let imageUrlBlacklist = [];
 if (fs.existsSync(blacklistPath)) {
-    imageUrlBlacklist = JSON.parse(fs.readFileSync(blacklistPath));
+    try {
+        imageUrlBlacklist = JSON.parse(fs.readFileSync(blacklistPath, 'utf8'));
+    } catch {
+        imageUrlBlacklist = [];
+    }
 }
 
 function saveBlacklist() {
-    fs.writeFileSync(dataPath, JSON.stringify(usedImagesMap, null, 2));
+    fs.writeFileSync(blacklistPath, JSON.stringify(imageUrlBlacklist, null, 2));
 }
 
 
@@ -130,7 +134,7 @@ export async function gambarCommand({ sock, msg, from, text }) {
         react: { text: '⏳', key: msg.key }
     });
 
-    const query = text.replace('!gam', '').trim();
+    const query = String(text || '').replace(/^[!.\/]gam\b/i, '').trim();
     if (!query) {
         return sock.sendMessage(from, {
             text: `
@@ -169,6 +173,12 @@ export async function gambarCommand({ sock, msg, from, text }) {
         }, { quoted: msg });
     }
 
+    if (!process.env.SERPER_API_KEY) {
+        return sock.sendMessage(from, {
+            text: `╭──❌ *API KEY KOSONG* ──⬣\n│ 🚫 SERPER_API_KEY belum diatur di file .env VPS.\n╰⬣`.trim()
+        }, { quoted: msg });
+    }
+
     try {
         const response = await axios.post('https://google.serper.dev/images', {
             q: query
@@ -176,7 +186,8 @@ export async function gambarCommand({ sock, msg, from, text }) {
             headers: {
                 'X-API-KEY': process.env.SERPER_API_KEY,
                 'Content-Type': 'application/json'
-            }
+            },
+            timeout: 15_000
         });
 
         let images = response.data.images || [];
@@ -275,11 +286,15 @@ export async function gambarCommand({ sock, msg, from, text }) {
         });
 
     } catch (err) {
-        console.error('❌ Error gambarCommand:', err);
+        console.error('❌ Error gambarCommand:', err.response?.data || err.message);
+        const status = err.response?.status;
+        const detail = (status === 401 || status === 403)
+            ? `SERPER_API_KEY tidak valid, habis kuota, atau ditolak (HTTP ${status}).`
+            : 'Terjadi kesalahan saat mengambil gambar.';
         return sock.sendMessage(from, {
             text: `
 ╭──❌ *ERROR GAMBAR* ──⬣
-│ 🚫 Terjadi kesalahan saat mengambil gambar.
+│ 🚫 ${detail}
 ╰⬣`.trim()
         }, { quoted: msg });
     }
