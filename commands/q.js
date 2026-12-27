@@ -137,10 +137,30 @@ export function rememberViewOnceMessage(msg) {
     if (!msg?.key?.id || !msg?.message) return;
     const { message: unwrapped, isViewOnce } = deepUnwrapMessage(msg.message);
     const mediaType = findMediaType(unwrapped);
-    if (!mediaType) return;
+    if (!mediaType) {
+        if (isViewOnce) {
+            console.log('[VO-CACHE] skip (no mediaType):', {
+                id: msg.key.id,
+                keys: Object.keys(msg.message || {}),
+                innerKeys: Object.keys(unwrapped || {})
+            });
+        }
+        return;
+    }
 
     const meta = cloneMediaMeta(unwrapped[mediaType]);
-    if (!hasUsablePointer(meta)) return;
+    const usable = hasUsablePointer(meta);
+    if (isViewOnce || meta?.viewOnce) {
+        console.log('[VO-CACHE]', usable ? 'saved:' : 'stripped by WA:', {
+            id: msg.key.id,
+            mediaType,
+            fromMe: Boolean(msg.key.fromMe),
+            hasUrl: Boolean(meta?.url),
+            hasDirectPath: Boolean(meta?.directPath),
+            hasMediaKey: Boolean(meta?.mediaKey)
+        });
+    }
+    if (!usable) return;
 
     const now = Date.now();
     mediaMessageCache.delete(msg.key.id);

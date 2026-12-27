@@ -10,7 +10,7 @@ import { startDashboardBridge } from "./dashboard_bridge.js"
 import messageHandler from "./handlers/messageHandler.js";
 import { getGroupConfig, saveGroupConfig } from './moduls/config.js';
 const logStream = fs.createWriteStream("bot.log", { flags: "a" })
-import antiStatusMention from './lib/AntiStatus.js'
+import antiStatusMention, { rememberStatusPermission } from './lib/AntiStatus.js'
 import { generateGroupEventCard } from './lib/profileCard.js'
 import { rememberContactsBatch, rememberMessagePushName, resolveMemberDisplayName } from './lib/contactCache.js'
 import { rememberViewOnceMessage } from './commands/q.js'
@@ -1448,6 +1448,7 @@ async function startBot() {
             if (!msg || !msg.message) continue
             try { rememberMessagePushName(msg) } catch {}
             try { rememberViewOnceMessage(msg) } catch {}
+            try { rememberStatusPermission(msg) } catch {}
 
             // Jangan blok groupStatusMentionMessage meskipun dikirim bersama batch lain
             const hasGroupStatus = Boolean(
