@@ -528,44 +528,74 @@ setInterval(async () => {
 // ======================
 // UPDATE GROUP CACHE SAFE
 // ======================
-async function updateGroupCache() {
+let isFetchingGroups = false
+let groupRetryTimer = null
+let groupBackoffMs = 5 * 60 * 1000
+const GROUP_FETCH_COOLDOWN_MS = 10 * 60 * 1000
+const GROUP_BACKOFF_MAX_MS = 30 * 60 * 1000
 
-    if (!sock || !sock.user) {
-        console.log("⚠️ Skip update group cache (socket belum ready)")
-        return
-    }
+async function updateGroupCache(force = false) {
+    if (!sock || !sock.user) return
+    if (isFetchingGroups) return
 
     const now = Date.now()
-
-    if (now - lastGroupFetch < 60 * 60 * 1000) {
-        console.log("⚠️ Skip update group cache (cooldown)")
+    if (!force && now - lastGroupFetch < GROUP_FETCH_COOLDOWN_MS) {
         return
     }
 
+    isFetchingGroups = true
     try {
-
         const groupsData = await sock.groupFetchAllParticipating()
+        const groupIds = Object.keys(groupsData)
 
-        groupCache = Object.keys(groupsData)
-
-        lastGroupFetch = now
-
-        console.log("✅ Group list updated:", groupCache.length)
-
-    } catch (err) {
-
-        console.log("❌ Gagal update group cache:", err.message)
-
-        if (err.message.includes("rate-overlimit")) {
-
-            console.log("⏳ Rate limit... coba lagi 60 detik")
-
-            setTimeout(updateGroupCache, 60000)
-
+        groupCache = groupIds
+        lastGroupFetch = Date.now()
+        groupBackoffMs = 5 * 60 * 1000
+        if (groupRetryTimer) {
+            clearTimeout(groupRetryTimer)
+            groupRetryTimer = null
         }
 
-    }
+        const groupList = []
+        let userCount = 0
+        for (const gid of groupIds) {
+            const meta = groupsData[gid]
+            if (!meta) continue
+            userCount += meta.participants?.length || 0
+            groupList.push({
+                id: gid,
+                name: meta.subject,
+                size: meta.participants?.length || 0
+            })
+        }
 
+        fs.writeFileSync(STATS_FILE, JSON.stringify({
+            groups: groupIds.length,
+            users: userCount
+        }, null, 2))
+        fs.writeFileSync(GROUP_FILE, JSON.stringify(groupList, null, 2))
+
+        console.log(`✅ Group list updated: ${groupIds.length} grup`)
+    } catch (err) {
+        const msg = err?.message || String(err)
+        console.log("❌ Gagal update group cache:", msg)
+
+        if (msg.includes("rate-overlimit")) {
+            const waitMs = groupBackoffMs
+            groupBackoffMs = Math.min(groupBackoffMs * 2, GROUP_BACKOFF_MAX_MS)
+            // Keep cooldown active so other callers don't hammer WhatsApp immediately
+            lastGroupFetch = Date.now()
+            console.log(`⏳ Rate limit... tunggu ${Math.round(waitMs / 60000)} menit sebelum coba lagi`)
+            if (groupRetryTimer) clearTimeout(groupRetryTimer)
+            groupRetryTimer = setTimeout(() => {
+                groupRetryTimer = null
+                updateGroupCache(true)
+            }, waitMs)
+            if (typeof groupRetryTimer.unref === 'function') groupRetryTimer.unref()
+        }
+    } finally {
+        isFetchingGroups = false
+    }
 }
 
 function zoneText(zone) {
@@ -783,52 +813,10 @@ process.on("uncaughtException", err => {
 process.on("unhandledRejection", err => {
     console.log("🔥 PROMISE ERROR:", err)
 })
-setInterval(async () => {
-
-    if (!global.BOT_ACTIVE) return;
-
-    if (!sock || !sock.user) {
-        return
-    }
-
-    try {
-
-        const groupsData = await sock.groupFetchAllParticipating()
-        const groupIds = Object.keys(groupsData)
-
-        const groupList = []
-        let userCount = 0
-
-        for (const gid of groupIds) {
-
-            const meta = groupsData[gid]
-            if (!meta) continue
-
-            userCount += meta.participants.length
-
-            groupList.push({
-                id: gid,
-                name: meta.subject,
-                size: meta.participants.length
-            })
-        }
-
-        fs.writeFileSync(STATS_FILE, JSON.stringify({
-            groups: groupIds.length,
-            users: userCount
-        }, null, 2))
-
-        fs.writeFileSync(GROUP_FILE, JSON.stringify(groupList, null, 2))
-
-        console.log("✅ group_list.json updated")
-
-    } catch (err) {
-
-        console.error("❌ Error update group list:", err.message)
-
-    }
-
-}, 60000)
+setInterval(() => {
+    if (!global.BOT_ACTIVE || !sock || !sock.user) return
+    updateGroupCache()
+}, 10 * 60 * 1000)
 
 
 const app = express();
@@ -1445,9 +1433,10 @@ async function startBot() {
         if (!Array.isArray(messages) || !messages.length) return
 
         for (const msg of messages) {
-            if (!msg || !msg.message) continue
-            try { rememberMessagePushName(msg) } catch {}
+            if (!msg) continue
             try { rememberViewOnceMessage(msg) } catch {}
+            if (!msg.message) continue
+            try { rememberMessagePushName(msg) } catch {}
             try { rememberStatusPermission(msg) } catch {}
 
             // Jangan blok groupStatusMentionMessage meskipun dikirim bersama batch lain

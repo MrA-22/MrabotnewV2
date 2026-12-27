@@ -19,6 +19,27 @@ const HKDF_TYPE_MAP = {
 
 // Bounded in-memory cache of recent incoming media metadata (no raw buffers stored)
 const mediaMessageCache = new Map();
+// Ring buffer of recent message shapes (key names/stubType only, no content) to diagnose stripped View Once
+const RECENT_SHAPES_MAX = 150;
+const recentMessageShapes = new Map();
+
+function recordMessageShape(msg, isViewOnce = false) {
+    const id = msg?.key?.id;
+    if (!id) return;
+    recentMessageShapes.delete(id);
+    recentMessageShapes.set(id, {
+        hasMessage: Boolean(msg?.message),
+        topKeys: msg?.message ? Object.keys(msg.message) : [],
+        stubType: msg?.messageStubType ?? null,
+        fromMe: Boolean(msg?.key?.fromMe),
+        isViewOnce: Boolean(isViewOnce)
+    });
+    while (recentMessageShapes.size > RECENT_SHAPES_MAX) {
+        const oldestKey = recentMessageShapes.keys().next().value;
+        if (oldestKey === undefined) break;
+        recentMessageShapes.delete(oldestKey);
+    }
+}
 
 function pruneMediaCache(now = Date.now()) {
     for (const [id, entry] of mediaMessageCache) {
@@ -54,6 +75,10 @@ function deepUnwrapMessage(raw) {
         }
         if (cur.editedMessage?.message) {
             cur = cur.editedMessage.message;
+            continue;
+        }
+        if (cur.deviceSentMessage?.message) {
+            cur = cur.deviceSentMessage.message;
             continue;
         }
         if (cur.associatedChildMessage?.message) {
@@ -134,8 +159,13 @@ function findMediaType(unwrapped) {
 }
 
 export function rememberViewOnceMessage(msg) {
-    if (!msg?.key?.id || !msg?.message) return;
+    if (!msg?.key?.id) return;
+    if (!msg?.message) {
+        recordMessageShape(msg, false);
+        return;
+    }
     const { message: unwrapped, isViewOnce } = deepUnwrapMessage(msg.message);
+    recordMessageShape(msg, isViewOnce);
     const mediaType = findMediaType(unwrapped);
     if (!mediaType) {
         if (isViewOnce) {
@@ -481,11 +511,13 @@ export async function sendMediaBack({ sock, msg }) {
         }).catch(() => {});
     } catch (err) {
         const status = getErrorStatus(err);
+        const originalShape = diag.stanzaId ? (recentMessageShapes.get(diag.stanzaId) || { seen: false }) : null;
         console.error('❌ Gagal kirim ulang media View Once:', {
             message: err?.message || String(err),
             code: err?.code,
             status,
-            ...diag
+            ...diag,
+            originalShape
         });
 
         await sock.sendMessage(from, {
