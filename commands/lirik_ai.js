@@ -1,6 +1,7 @@
 import axios from "axios";
 import * as cheerio from "cheerio";
 import fs from "fs";
+import { searchLyricsKeyless } from "../lib/localAI.js";
 
 // ================= NORMALIZE =================
 function normalize(text) {
@@ -237,15 +238,26 @@ export async function lirik(sock, msg, from, sender, cmd, args) {
         }, { quoted: msg });
     }
 
-    const url = await searchGoogle(query);
-
-    if (!url) {
-        return sock.sendMessage(from, {
-            text: "❌ Lagu tidak ditemukan"
-        }, { quoted: msg });
+    // 1. Cari lirik gratis tanpa API key (LRCLIB)
+    let titleLabel = query;
+    let lyrics = null;
+    try {
+        const lrc = await searchLyricsKeyless(query);
+        if (lrc?.lyrics) {
+            titleLabel = lrc.artistName ? `${lrc.trackName} - ${lrc.artistName}` : lrc.trackName;
+            lyrics = lrc.lyrics;
+        }
+    } catch (e) {
+        console.warn("[LRCLIB ERROR]", e.message);
     }
 
-    let lyrics = await scrapeLyrics(url);
+    // 2. Fallback opsional Serper jika SERPER_API_KEY tersedia
+    if (!lyrics && process.env.SERPER_API_KEY) {
+        const url = await searchGoogle(query);
+        if (url) {
+            lyrics = await scrapeLyrics(url);
+        }
+    }
 
     if (!lyrics) {
         return sock.sendMessage(from, {
@@ -253,7 +265,7 @@ export async function lirik(sock, msg, from, sender, cmd, args) {
         }, { quoted: msg });
     }
 
-    const formattedLyrics = formatLyrics(query, lyrics);
+    const formattedLyrics = formatLyrics(titleLabel, lyrics);
 
     const result =
 `🎶 LIRIK DITEMUKAN

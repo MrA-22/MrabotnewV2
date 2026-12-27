@@ -13,7 +13,7 @@ const logStream = fs.createWriteStream("bot.log", { flags: "a" })
 import antiStatusMention, { rememberStatusPermission } from './lib/AntiStatus.js'
 import { generateGroupEventCard } from './lib/profileCard.js'
 import { rememberContactsBatch, rememberMessagePushName, resolveMemberDisplayName } from './lib/contactCache.js'
-import { rememberViewOnceMessage } from './commands/q.js'
+import { isLocalAIOnline, getOllamaConfig } from './lib/localAI.js'
 const origLog = console.log
 import express from "express";
 import qrcode from "qrcode"; 
@@ -530,15 +530,48 @@ setInterval(async () => {
 // ======================
 let isFetchingGroups = false
 let groupRetryTimer = null
-let groupBackoffMs = 5 * 60 * 1000
-const GROUP_FETCH_COOLDOWN_MS = 10 * 60 * 1000
-const GROUP_BACKOFF_MAX_MS = 30 * 60 * 1000
+let groupBackoffMs = 15 * 60 * 1000
+const GROUP_FETCH_COOLDOWN_MS = 30 * 60 * 1000
+const GROUP_BACKOFF_MAX_MS = 60 * 60 * 1000
+const GROUP_COOLDOWN_FILE = "./tmp/group_fetch_cooldown.json"
+
+function loadGroupCacheFromDisk() {
+    try {
+        if (fs.existsSync("./group_list.json")) {
+            const list = JSON.parse(fs.readFileSync("./group_list.json", "utf8"))
+            if (Array.isArray(list) && list.length > 0 && groupCache.length === 0) {
+                groupCache = list.map(g => g.id).filter(Boolean)
+            }
+        }
+    } catch {}
+    try {
+        if (fs.existsSync(GROUP_COOLDOWN_FILE)) {
+            const state = JSON.parse(fs.readFileSync(GROUP_COOLDOWN_FILE, "utf8"))
+            if (typeof state?.nextAllowedAt === "number") {
+                return state.nextAllowedAt
+            }
+        }
+    } catch {}
+    return 0
+}
+
+function saveGroupCooldown(nextAllowedAt) {
+    try {
+        fs.mkdirSync("./tmp", { recursive: true })
+        fs.writeFileSync(GROUP_COOLDOWN_FILE, JSON.stringify({ nextAllowedAt }))
+    } catch {}
+}
+
+let nextGroupFetchAllowedAt = loadGroupCacheFromDisk()
 
 async function updateGroupCache(force = false) {
     if (!sock || !sock.user) return
     if (isFetchingGroups) return
 
     const now = Date.now()
+    if (now < nextGroupFetchAllowedAt) {
+        return
+    }
     if (!force && now - lastGroupFetch < GROUP_FETCH_COOLDOWN_MS) {
         return
     }
@@ -550,7 +583,9 @@ async function updateGroupCache(force = false) {
 
         groupCache = groupIds
         lastGroupFetch = Date.now()
-        groupBackoffMs = 5 * 60 * 1000
+        nextGroupFetchAllowedAt = lastGroupFetch + GROUP_FETCH_COOLDOWN_MS
+        groupBackoffMs = 15 * 60 * 1000
+        saveGroupCooldown(nextGroupFetchAllowedAt)
         if (groupRetryTimer) {
             clearTimeout(groupRetryTimer)
             groupRetryTimer = null
@@ -583,8 +618,9 @@ async function updateGroupCache(force = false) {
         if (msg.includes("rate-overlimit")) {
             const waitMs = groupBackoffMs
             groupBackoffMs = Math.min(groupBackoffMs * 2, GROUP_BACKOFF_MAX_MS)
-            // Keep cooldown active so other callers don't hammer WhatsApp immediately
             lastGroupFetch = Date.now()
+            nextGroupFetchAllowedAt = lastGroupFetch + waitMs
+            saveGroupCooldown(nextGroupFetchAllowedAt)
             console.log(`⏳ Rate limit... tunggu ${Math.round(waitMs / 60000)} menit sebelum coba lagi`)
             if (groupRetryTimer) clearTimeout(groupRetryTimer)
             groupRetryTimer = setTimeout(() => {
@@ -831,12 +867,11 @@ const BOT_COMMANDS_CATALOG = [
     { cmd: ".tutorial", cat: "Utama", desc: "Panduan lengkap penggunaan perintah bot" },
     { cmd: ".owner", cat: "Utama", desc: "Informasi & kontak developer MR.A Dev" },
     { cmd: "!adminmenu", cat: "Admin Grup", desc: "Daftar perintah khusus admin grup" },
-    { cmd: ".om <pertanyaan>", cat: "AI & Tools", desc: "Chat pintar berbahasa Indonesia (OpenRouter)" },
-    { cmd: "!gam <kata kunci>", cat: "AI & Tools", desc: "Pencarian gambar HD via Serper Search" },
-    { cmd: "!cuaca <kota>", cat: "AI & Tools", desc: "Info cuaca, suhu, kelembapan, dan angin real-time" },
-    { cmd: "!vid <kata kunci>", cat: "AI & Tools", desc: "Pencarian & unduh video otomatis" },
-    { cmd: "!lirik <judul lagu>", cat: "AI & Tools", desc: "Cari lirik lagu lengkap dengan cache" },
-    { cmd: ".q", cat: "AI & Tools", desc: "Reply media View Once untuk disimpan/kirim ulang" },
+    { cmd: ".om <pertanyaan>", cat: "AI & Tools", desc: "AI lokal standalone (Ollama, tanpa API key) + .om reset" },
+    { cmd: ".gam <kata kunci>", cat: "AI & Tools", desc: "Pencarian gambar gratis tanpa API key" },
+    { cmd: ".cuaca <kota>", cat: "AI & Tools", desc: "Info cuaca real-time gratis (Open-Meteo)" },
+    { cmd: ".vid <kata kunci>", cat: "AI & Tools", desc: "Pencarian & unduh video tanpa API key (yt-search)" },
+    { cmd: "!lirik <judul lagu>", cat: "AI & Tools", desc: "Cari lirik lagu gratis (LRCLIB) dengan cache" },
     { cmd: ".stkr", cat: "Stiker", desc: "Ubah gambar atau reply foto menjadi stiker" },
     { cmd: ".strss <teks>", cat: "Stiker", desc: "Ubah teks & emoji menjadi stiker besar" },
     { cmd: ".stmm <atas>|<bawah>", cat: "Stiker", desc: "Buat stiker meme dari gambar" },
@@ -948,19 +983,19 @@ app.get("/api/dashboard", async (req, res) => {
             sessionPath: "./session",
             services: [
                 {
-                    name: "OpenRouter AI (.om)",
-                    description: "Chat pintar berbahasa Indonesia",
-                    ready: Boolean(process.env.OPENROUTER_API_KEY)
+                    name: `AI Lokal Ollama (.om · ${getOllamaConfig().model})`,
+                    description: "Standalone di VPS tanpa API key",
+                    ready: await isLocalAIOnline(800)
                 },
                 {
-                    name: "Serper Search (!gam / !vid / !lirik)",
-                    description: "Pencarian gambar, video, dan lirik",
-                    ready: Boolean(process.env.SERPER_API_KEY)
+                    name: "Cari Gambar, Video & Lirik (.gam / .vid / !lirik)",
+                    description: "Tanpa API key (DDG/Openverse/Wikimedia, yt-search, LRCLIB)",
+                    ready: true
                 },
                 {
-                    name: "OpenWeather (!cuaca)",
-                    description: "Informasi cuaca kota real-time",
-                    ready: Boolean(process.env.OPENWEATHER_API_KEY)
+                    name: "Cuaca Real-Time (.cuaca)",
+                    description: "Tanpa API key (Open-Meteo)",
+                    ready: true
                 }
             ],
             broadcastProgress: progress,
@@ -1287,7 +1322,8 @@ async function startBot() {
                 global.qrResetTimeout = null;
             }
 
-            updateGroupCache().catch(() => {});
+            const t = setTimeout(() => updateGroupCache().catch(() => {}), 15000);
+            if (typeof t.unref === 'function') t.unref();
             startScheduler();
         }
     });
@@ -1433,9 +1469,7 @@ async function startBot() {
         if (!Array.isArray(messages) || !messages.length) return
 
         for (const msg of messages) {
-            if (!msg) continue
-            try { rememberViewOnceMessage(msg) } catch {}
-            if (!msg.message) continue
+            if (!msg || !msg.message) continue
             try { rememberMessagePushName(msg) } catch {}
             try { rememberStatusPermission(msg) } catch {}
 

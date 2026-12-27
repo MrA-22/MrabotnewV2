@@ -174,10 +174,9 @@ export function allMenu({ senderName }) {
 ╰──────────────⬣
 
 🧠 *AI & TOOLS*
-┣ 🤖 .om
-┣ 🎨 !gam
-┣ 🌦 !cuaca
-┣ 💬 .q
+┣ 🤖 .om (AI lokal + .om reset)
+┣ 🎨 .gam
+┣ 🌦 .cuaca
 ╰──────────────⬣
 
 🎨 *STIKER*
@@ -260,16 +259,13 @@ export function tutorialMenu() {
 
 🧠 *AI & TOOLS*
 ┣ 🤖 .om pertanyaan
-┃ ➜ Chat dengan AI
+┃ ➜ Chat dengan AI lokal (Ollama) / .om reset
 ┃
-┣ 🎨 !gam deskripsi
-┃ ➜ Membuat gambar AI
+┣ 🎨 .gam kata kunci
+┃ ➜ Cari gambar gratis tanpa API key
 ┃
-┣ 🌦 !cuaca kota
-┃ ➜ Melihat cuaca kota
-┃
-┣ 💬 .q
-┃ ➜ Membuat quote dari pesan
+┣ 🌦 .cuaca kota
+┃ ➜ Melihat cuaca kota real-time
 ╰──────────────⬣
 
 🎨 *STIKER*

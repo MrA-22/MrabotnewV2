@@ -4,16 +4,23 @@ dotenv.config();
 import mime from 'mime-types';
 import fs from 'fs';
 import path from 'path';
-const dataPath = path.join('./database/gambar.json');
+import yts from 'yt-search';
+import { execFile } from 'child_process';
 import { getSenderRawId, resolveToMainId } from '../moduls/user.js';
+import {
+    askLocalAI,
+    resetLocalAIChat,
+    searchImagesKeyless,
+    fetchWeatherKeyless
+} from '../lib/localAI.js';
 
-import { exec } from "child_process";
+const dataPath = path.join('./database/gambar.json');
+const blacklistPath = path.join('./database/Blacklist.json');
 
 function runPython(scriptPath, args = []) {
     return new Promise((resolve, reject) => {
-        const cmd = `py "${scriptPath}" ${args.map(a => `"${a}"`).join(" ")}`;
-
-        exec(cmd, { cwd: process.cwd() }, (error, stdout, stderr) => {
+        const bin = process.platform === 'win32' ? 'python' : 'python3';
+        execFile(bin, [scriptPath, ...args], { cwd: process.cwd(), timeout: 120_000 }, (error, stdout, stderr) => {
             if (error) {
                 return reject(new Error(stderr || error.message));
             }
@@ -26,28 +33,22 @@ function isInstagramUrl(url = '') {
     return /instagram\.com|cdninstagram\.com/i.test(url);
 }
 
-
 if (!fs.existsSync('./database')) {
     fs.mkdirSync('./database');
 }
 
-// Load data jika ada
 let usedImagesMap = {};
 if (fs.existsSync(dataPath)) {
     try {
-        usedImagesMap = JSON.parse(fs.readFileSync(dataPath));
+        usedImagesMap = JSON.parse(fs.readFileSync(dataPath, 'utf8'));
     } catch (err) {
         console.error('❌ Gagal load gambar.json:', err);
     }
 }
 
-// Fungsi simpan
 function saveUsedImages() {
     fs.writeFileSync(dataPath, JSON.stringify(usedImagesMap, null, 2));
 }
-
-
-const blacklistPath = path.join('./database/Blacklist.json');
 
 let imageUrlBlacklist = [];
 if (fs.existsSync(blacklistPath)) {
@@ -62,77 +63,99 @@ function saveBlacklist() {
     fs.writeFileSync(blacklistPath, JSON.stringify(imageUrlBlacklist, null, 2));
 }
 
-
-// ─── 🔮 AI Chat: .om ─────────────────────────
+// ─── 🔮 AI Lokal Standalone (Ollama, tanpa API key): .om ─────────────────────────
 export async function omCommand({ sock, msg, from, text }) {
-    const apiKey = process.env.OPENROUTER_API_KEY;
+    const userMessage = String(text || '').replace(/^[!.\/]om\b/i, '').trim();
+
+    if (/^(reset|clear|hapus)$/i.test(userMessage)) {
+        resetLocalAIChat(from);
+        return sock.sendMessage(from, {
+            text: '✅ Riwayat obrolan *.om* berhasil direset!'
+        }, { quoted: msg });
+    }
+
+    if (!userMessage) {
+        return sock.sendMessage(from, {
+            text: '❗ Contoh penggunaan:\n*.om siapa presiden RI?*\n*.om reset* — hapus memori obrolan'
+        }, { quoted: msg });
+    }
 
     if (msg?.key) {
         await sock.sendMessage(from, {
             react: { text: '⏳', key: msg.key }
-        });
+        }).catch(() => {});
     }
 
-    if (!apiKey) {
-        return sock.sendMessage(from, {
-            text: "❌ API Key OpenRouter tidak ditemukan."
-        }, { quoted: msg });
-    }
-
-    const userMessage = text.replace('.om', '').trim();
-    if (!userMessage) {
-        return sock.sendMessage(from, {
-            text: "❗ Contoh penggunaan:\n.om siapa presiden RI?"
-        }, { quoted: msg });
-    }
-
+    // 1. Utamakan AI Lokal Standalone (Ollama di VPS, tanpa API key)
     try {
-        const response = await axios.post(
-            "https://openrouter.ai/api/v1/chat/completions",
-            {
-                model: "deepseek/deepseek-chat",
-                messages: [
+        const { reply, model } = await askLocalAI({
+            chatId: from,
+            prompt: userMessage,
+            keepHistory: true
+        });
+
+        await sock.sendMessage(from, {
+            text: `╭──🧠 *AI Bot (${model})* ──⬣\n│ ${reply}\n╰⬣`
+        }, { quoted: msg });
+
+        await sock.sendMessage(from, {
+            react: { text: '✅', key: msg.key }
+        }).catch(() => {});
+        return;
+    } catch (localErr) {
+        console.warn('⚠️ Ollama lokal tidak tersedia:', localErr.message);
+
+        // 2. Fallback opsional ke OpenRouter HANYA jika OPENROUTER_API_KEY diisi
+        const apiKey = process.env.OPENROUTER_API_KEY;
+        if (apiKey) {
+            try {
+                const response = await axios.post(
+                    'https://openrouter.ai/api/v1/chat/completions',
                     {
-                        role: "system",
-                        content: "Kamu adalah AI yang selalu menjawab dalam Bahasa Indonesia dengan jelas, sopan, dan mudah dipahami."
+                        model: 'deepseek/deepseek-chat',
+                        messages: [
+                            {
+                                role: 'system',
+                                content: 'Kamu adalah AI yang selalu menjawab dalam Bahasa Indonesia dengan jelas, sopan, dan mudah dipahami.'
+                            },
+                            { role: 'user', content: userMessage }
+                        ],
+                        max_tokens: 350
                     },
                     {
-                        role: "user",
-                        content: userMessage
+                        headers: {
+                            Authorization: `Bearer ${apiKey}`,
+                            'Content-Type': 'application/json'
+                        },
+                        timeout: 30_000
                     }
-                ],
-                max_tokens: 300,
-            },
-            {
-                headers: {
-                    Authorization: `Bearer ${apiKey}`,
-                    "Content-Type": "application/json",
-                },
+                );
+                const aiResponse = response.data?.choices?.[0]?.message?.content?.trim();
+                if (aiResponse) {
+                    await sock.sendMessage(from, {
+                        text: `╭──🧠 *AI Bot* ──⬣\n│ ${aiResponse}\n╰⬣`
+                    }, { quoted: msg });
+                    return;
+                }
+            } catch (err) {
+                console.error('OpenRouter fallback error:', err.response?.data || err.message);
             }
-        );
-
-        if (!response.data.choices?.length) {
-            throw new Error("Jawaban AI kosong");
         }
 
-        const aiResponse = response.data.choices[0].message.content;
-
         await sock.sendMessage(from, {
-            text: `╭──🧠 *AI Bot* ──⬣\n│ ${aiResponse}\n╰⬣`
-        }, { quoted: msg });
-
-    } catch (err) {
-        console.error("OpenRouter Error:", err.response?.data || err.message);
+            react: { text: '❌', key: msg.key }
+        }).catch(() => {});
         await sock.sendMessage(from, {
-            text: "🚫 Terjadi kesalahan saat memproses pertanyaan. Silakan coba lagi."
+            text: `╭──🚫 *AI LOKAL BELUM SIAP* ──⬣\n│ ${localErr.message}\n╰⬣`.trim()
         }, { quoted: msg });
     }
 }
 
+// ─── 🖼️ Pencarian Gambar Tanpa API Key: .gam / !gam ─────────────────────────
 export async function gambarCommand({ sock, msg, from, text }) {
     await sock.sendMessage(from, {
         react: { text: '⏳', key: msg.key }
-    });
+    }).catch(() => {});
 
     const query = String(text || '').replace(/^[!.\/]gam\b/i, '').trim();
     if (!query) {
@@ -140,13 +163,13 @@ export async function gambarCommand({ sock, msg, from, text }) {
             text: `
 ╭──🖼️ *FORMAT GAMBAR* ──⬣
 │ ❗ Masukkan kata kunci pencarian.
-│ 📌 Contoh: *!gam kucing lucu*
+│ 📌 Contoh: *.gam kucing lucu*
 ╰⬣`.trim()
         }, { quoted: msg });
     }
 
     const userDB = JSON.parse(fs.readFileSync('./database/user.json', 'utf-8'));
-    const rawId = getSenderRawId(msg); // bisa `msg.key.participant || msg.key.remoteJid`
+    const rawId = getSenderRawId(msg);
     const userKey = resolveToMainId(rawId);
     const user = userDB?.[String(userKey)] ?? null;
 
@@ -160,7 +183,6 @@ export async function gambarCommand({ sock, msg, from, text }) {
         }, { quoted: msg });
     }
 
-    // Inisialisasi nilai default jika belum ada
     if (typeof user.Vidlimit !== 'number') user.Vidlimit = 0;
 
     if (user.Vidlimit <= 0) {
@@ -173,24 +195,43 @@ export async function gambarCommand({ sock, msg, from, text }) {
         }, { quoted: msg });
     }
 
-    if (!process.env.SERPER_API_KEY) {
-        return sock.sendMessage(from, {
-            text: `╭──❌ *API KEY KOSONG* ──⬣\n│ 🚫 SERPER_API_KEY belum diatur di file .env VPS.\n╰⬣`.trim()
-        }, { quoted: msg });
-    }
-
     try {
-        const response = await axios.post('https://google.serper.dev/images', {
-            q: query
-        }, {
-            headers: {
-                'X-API-KEY': process.env.SERPER_API_KEY,
-                'Content-Type': 'application/json'
-            },
-            timeout: 15_000
-        });
+        let images = await searchImagesKeyless(query, 15);
 
-        let images = response.data.images || [];
+        // Jika hasil kosong & Ollama aktif, coba terjemahkan kata kunci ke Bahasa Inggris lalu cari ulang
+        if (images.length === 0) {
+            try {
+                const { reply: engQuery } = await askLocalAI({
+                    prompt: `Translate this image search query to short English keywords only (max 3 words, no quotes, no explanation): ${query}`,
+                    system: 'Output only the English search keywords.',
+                    maxTokens: 20,
+                    temperature: 0.1,
+                    keepHistory: false,
+                    timeoutMs: 15_000
+                });
+                const cleanEng = String(engQuery || '').replace(/["'.\n]/g, '').trim();
+                if (cleanEng && cleanEng.toLowerCase() !== query.toLowerCase()) {
+                    images = await searchImagesKeyless(cleanEng, 15);
+                }
+            } catch {}
+        }
+
+        // Fallback opsional ke Serper hanya jika SERPER_API_KEY diisi
+        if (images.length === 0 && process.env.SERPER_API_KEY) {
+            try {
+                const response = await axios.post('https://google.serper.dev/images', { q: query }, {
+                    headers: {
+                        'X-API-KEY': process.env.SERPER_API_KEY,
+                        'Content-Type': 'application/json'
+                    },
+                    timeout: 15_000
+                });
+                images = response.data?.images || [];
+            } catch (serperErr) {
+                console.warn('⚠️ Serper fallback gagal:', serperErr.message);
+            }
+        }
+
         if (images.length === 0) {
             return sock.sendMessage(from, {
                 text: `
@@ -200,17 +241,15 @@ export async function gambarCommand({ sock, msg, from, text }) {
             }, { quoted: msg });
         }
 
-        // Filter
         images = images.filter(img =>
             img.imageUrl &&
             img.imageUrl.startsWith('http') &&
             !imageUrlBlacklist.includes(img.imageUrl) &&
-            !isInstagramUrl(img.imageUrl) &&              // ❌ BLOK INSTAGRAM
+            !isInstagramUrl(img.imageUrl) &&
             !isInstagramUrl(img.source || '')
         );
 
-
-        const key = `${from}-${query}`;
+        const key = `${from}-${query.toLowerCase()}`;
         usedImagesMap[key] = usedImagesMap[key] || [];
         const unusedImages = images.filter(img => !usedImagesMap[key].includes(img.imageUrl));
 
@@ -221,49 +260,48 @@ export async function gambarCommand({ sock, msg, from, text }) {
                 text: `
 ╭─ ✅ *SEMUA GAMBAR SUDAH DILIHAT* ─⬣
 │ 🔁 Semua gambar untuk *${query}* sudah pernah dikirim.
-│ 📌 Reset ulang, silakan ketik *!gam ${query}* lagi.
+│ 📌 Reset ulang, silakan ketik *.gam ${query}* lagi.
 ╰⬣`.trim()
             }, { quoted: msg });
         }
 
-        const selectedImage = unusedImages[Math.floor(Math.random() * unusedImages.length)];
+        // Coba sampai 4 kandidat bila ada situs gambar yang memblokir download
+        const shuffled = [...unusedImages].sort(() => Math.random() - 0.5).slice(0, 4);
+        let selectedImage = null;
         let imageBuffer = null;
 
-        try {
-            if (isInstagramUrl(selectedImage.imageUrl)) {
-                imageUrlBlacklist.push(selectedImage.imageUrl);
-                saveBlacklist();
-                throw new Error('INSTAGRAM_BLOCKED');
-            }
-
-            const imageResponse = await axios.get(selectedImage.imageUrl, {
-                responseType: 'arraybuffer',
-                headers: {
-                    'User-Agent': 'Mozilla/5.0',
-                    'Accept': 'image/*,*/*;q=0.8',
-                    'Referer': 'https://www.google.com/'
+        for (const candidate of shuffled) {
+            try {
+                const imageResponse = await axios.get(candidate.imageUrl, {
+                    responseType: 'arraybuffer',
+                    timeout: 15_000,
+                    maxContentLength: 12 * 1024 * 1024,
+                    headers: {
+                        'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+                        'Accept': 'image/*,*/*;q=0.8'
+                    }
+                });
+                const buf = Buffer.from(imageResponse.data);
+                if (imageResponse.status === 200 && buf.length > 1000) {
+                    selectedImage = candidate;
+                    imageBuffer = buf;
+                    break;
                 }
-            });
-
-            if (imageResponse.status === 200 && imageResponse.data.length > 1000) {
-                imageBuffer = imageResponse.data;
+            } catch {
+                imageUrlBlacklist.push(candidate.imageUrl);
+                saveBlacklist();
             }
-        } catch (e) {
-            console.warn(`⚠️ Skip gambar:`, selectedImage.imageUrl);
-            imageUrlBlacklist.push(selectedImage.imageUrl);
-            saveBlacklist();
         }
 
-        if (!imageBuffer) {
+        if (!imageBuffer || !selectedImage) {
             return sock.sendMessage(from, {
                 text: `
 ╭─❌ *GAGAL MENGAMBIL GAMBAR* ─⬣
-│ ⚠️ Gambar diblokir atau gagal diakses.
+│ ⚠️ Gambar diblokir atau gagal diakses. Coba kata kunci lain.
 ╰⬣`.trim()
             }, { quoted: msg });
         }
 
-        // Kirim gambar
         usedImagesMap[key].push(selectedImage.imageUrl);
         saveUsedImages();
 
@@ -275,100 +313,79 @@ export async function gambarCommand({ sock, msg, from, text }) {
             caption: `╭──📸 *Gambar:* ─⬣\n│ ${query}\n│🌐 Sumber: ${selectedImage.source}\n╰⬣`
         }, { quoted: msg });
 
-        // Kurangi limit
         user.Vidlimit -= 1;
         userDB[userKey] = user;
-        // pastikan update objek user di userDB
         fs.writeFileSync('./database/user.json', JSON.stringify(userDB, null, 2));
 
         await sock.sendMessage(from, {
             react: { text: '✅', key: msg.key }
-        });
-
+        }).catch(() => {});
     } catch (err) {
         console.error('❌ Error gambarCommand:', err.response?.data || err.message);
-        const status = err.response?.status;
-        const detail = (status === 401 || status === 403)
-            ? `SERPER_API_KEY tidak valid, habis kuota, atau ditolak (HTTP ${status}).`
-            : 'Terjadi kesalahan saat mengambil gambar.';
         return sock.sendMessage(from, {
             text: `
 ╭──❌ *ERROR GAMBAR* ──⬣
-│ 🚫 ${detail}
+│ 🚫 Terjadi kesalahan saat mengambil gambar.
 ╰⬣`.trim()
         }, { quoted: msg });
     }
 }
 
-
-// ─── 🌦️ Cuaca: !cuaca ────────────────────────
+// ─── 🌦️ Cuaca Tanpa API Key (Open-Meteo): !cuaca / .cuaca ────────────────────────
 export async function cuacaCommand({ sock, msg, from, text }) {
-    const query = text.replace('!cuaca', '').trim();
+    const query = String(text || '').replace(/^[!.\/]cuaca\b/i, '').trim();
     if (!query) {
         return sock.sendMessage(from, {
             text: `
 ╭──🌦️ *FORMAT CUACA* ──⬣
 │ ❗ Masukkan nama kota!
-│ 📌 Contoh: *!cuaca Bandung*
-╰⬣
-            `.trim()
+│ 📌 Contoh: *.cuaca Bandung*
+╰⬣`.trim()
         }, { quoted: msg });
     }
 
     try {
-        const apiKey = process.env.OPENWEATHER_API_KEY;
-        const url = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(query)}&appid=${apiKey}&units=metric&lang=id`;
-
-        const { data } = await axios.get(url);
-
-        const lokasi = `${data.name}, ${data.sys.country}`;
-        const suhu = data.main.temp;
-        const deskripsi = data.weather[0].description;
-        const kelembapan = data.main.humidity;
-        const angin = data.wind.speed;
-
+        const w = await fetchWeatherKeyless(query);
         const pesan = `
 ╭──🌤 CUACA SAAT INI ──⬣
-│ 📍 Lokasi      : ${lokasi}
-│ 📋 Cuaca      : ${deskripsi}
-│ 🌡 Suhu        : ${suhu}°C
-│ 💧 Kelembapan : ${kelembapan}%
-│ 💨 Angin       : ${angin} m/s
-╰⬣
-        `.trim();
+│ 📍 Lokasi      : ${w.location}
+│ 📋 Cuaca       : ${w.description}
+│ 🌡 Suhu        : ${w.temperature}°C
+│ 💧 Kelembapan  : ${w.humidity}%
+│ 💨 Angin       : ${w.windSpeed} km/j
+╰⬣`.trim();
 
         await sock.sendMessage(from, { text: pesan }, { quoted: msg });
     } catch (err) {
-        console.error(err);
+        console.error('Cuaca error:', err.message);
         await sock.sendMessage(from, {
             text: `
 ╭──❌ *CUACA GAGAL* ──⬣
-│ 🚫 Kota tidak ditemukan atau error API.
-╰⬣
-            `.trim()
+│ 🚫 Kota tidak ditemukan atau layanan cuaca sedang gangguan.
+╰⬣`.trim()
         }, { quoted: msg });
     }
 }
 
+// ─── 🎬 Pencarian Video Tanpa API Key (yt-search): !vid / .vid ────────────────────────
 export async function vidCommand({ sock, msg, from, text }) {
     await sock.sendMessage(from, {
         react: { text: '⏳', key: msg.key }
-    });
+    }).catch(() => {});
 
-    const query = text.replace('!vid', '').trim();
+    const query = String(text || '').replace(/^[!.\/]vid\b/i, '').trim();
     if (!query) {
         return sock.sendMessage(from, {
             text: `
 ╭── 🎬 *FORMAT VIDEO* ─⬣
 │ ❗ Masukkan kata kunci atau link video.
-│ 📌 Contoh: *!vid ikan tomat*
+│ 📌 Contoh: *.vid ikan tomat*
 ╰⬣`.trim()
         }, { quoted: msg });
     }
 
-    // === CEK LIMIT USER ===
     const userDB = JSON.parse(fs.readFileSync('./database/user.json', 'utf-8'));
-    const rawId = getSenderRawId(msg); // bisa `msg.key.participant || msg.key.remoteJid`
+    const rawId = getSenderRawId(msg);
     const userKey = resolveToMainId(rawId);
     const user = userDB?.[String(userKey)] ?? null;
 
@@ -392,18 +409,13 @@ export async function vidCommand({ sock, msg, from, text }) {
         }, { quoted: msg });
     }
 
-    // === PROSES DOWNLOAD VIDEO ===
     try {
-        const searchRes = await axios.post('https://google.serper.dev/videos', {
-            q: query
-        }, {
-            headers: {
-                'X-API-KEY': process.env.SERPER_API_KEY,
-                'Content-Type': 'application/json'
-            }
-        });
+        let videoUrl = /^https?:\/\//i.test(query) ? query : null;
+        if (!videoUrl) {
+            const ytRes = await yts(query);
+            videoUrl = ytRes?.videos?.[0]?.url || null;
+        }
 
-        const videoUrl = searchRes.data.videos?.[0]?.link;
         if (!videoUrl) {
             return sock.sendMessage(from, {
                 text: `
@@ -413,8 +425,7 @@ export async function vidCommand({ sock, msg, from, text }) {
             }, { quoted: msg });
         }
 
-        const { stdout, stderr } = await runPython('moduls/downloader_vid.py', [query]);
-
+        const { stdout, stderr } = await runPython('moduls/downloader_vid.py', [videoUrl]);
         const combinedOutput = `${stdout}\n${stderr}`;
         const match = combinedOutput.match(/\[VIDDONE\](.*?\.mp4)/);
         const filePath = match ? match[1].replace(/\\\\/g, '\\').trim() : null;
@@ -423,7 +434,7 @@ export async function vidCommand({ sock, msg, from, text }) {
             return sock.sendMessage(from, {
                 text: `
 ╭─❌ *GAGAL UNDUH VIDEO* ─⬣
-│ 🚫 Gagal mengunduh atau mengonversi video.
+│ 🚫 Gagal mengunduh video. Link: ${videoUrl}
 ╰⬣`.trim()
             }, { quoted: msg });
         }
@@ -433,18 +444,16 @@ export async function vidCommand({ sock, msg, from, text }) {
             caption: `╭──🎥 *Video:* ─⬣\n│ ${query}\n│🌐 ${videoUrl}\n╰⬣`
         }, { quoted: msg });
 
-        // Hapus file setelah kirim
         fs.unlinkSync(filePath);
-        // Kurangi limit dan simpan
         user.Vidlimit -= 1;
         userDB[userKey] = user;
         fs.writeFileSync('./database/user.json', JSON.stringify(userDB, null, 2));
+
         await sock.sendMessage(from, {
             react: { text: '✅', key: msg.key }
-        });
-
+        }).catch(() => {});
     } catch (err) {
-        console.error("❌ Error di !vid:", err);
+        console.error('❌ Error di !vid:', err);
         return sock.sendMessage(from, {
             text: `
 ╭─❌ *KESALAHAN* ─⬣

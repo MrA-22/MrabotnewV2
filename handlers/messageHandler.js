@@ -5,7 +5,6 @@ import { menuCommand, allMenu, menuStiker, tutorialMenu } from '../commands/menu
 import { ownerCommand } from '../commands/owner.js';
 import { adminMenuCommand } from '../commands/admin.js';
 import { omCommand, gambarCommand, cuacaCommand, vidCommand } from '../commands/ai.js';
-import { sendMediaBack } from '../commands/q.js';
 import { downloaderCommand, play, handlePlaySelection, Apk } from '../commands/downloader.js';
 import { lirik } from '../commands/lirik_ai.js';
 import { userCommands, claimVidCommand, tflimitCommand, addLimitCommand, setLimitCommand, remLimitCommand, grantAutoXp } from "../commands/user.js";
@@ -349,15 +348,6 @@ export default async function messageHandler(m, sock,) {
         await vidsCommand({ sock, msg, from, text });
     }
 
-
-    // Q REPLY MEDIA
-    if (cmd === "q") {
-        await sendMediaBack({
-            sock,
-            msg,
-            from
-        });
-    }
 
     if (cmd === "media") {
         await downloaderCommand({ sock, msg, from, text });
