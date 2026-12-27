@@ -39,15 +39,22 @@ fi
 PY="${VENV_DIR}/bin/python"
 echo "Menggunakan Python: $("$PY" --version)"
 
-echo "=== [3/5] Memasang PyTorch CPU + F5-TTS (tanpa CUDA biar ringan di VPS) ==="
+echo "=== [3/5] Memasang PyTorch CPU + F5-TTS (aman untuk x86_64 & ARM64) ==="
+ARCH="$(uname -m)"
 if command -v uv >/dev/null 2>&1; then
   uv pip install --python "$PY" --upgrade pip wheel setuptools
-  uv pip install --python "$PY" torch torchaudio --index-url https://download.pytorch.org/whl/cpu
-  uv pip install --python "$PY" f5-tts soundfile huggingface_hub numpy
+  if ! uv pip install --python "$PY" torch torchaudio --index-url https://download.pytorch.org/whl/cpu; then
+    echo "Fallback instalasi torch/torchaudio dari PyPI (${ARCH})..."
+    uv pip install --python "$PY" torch torchaudio
+  fi
+  uv pip install --python "$PY" f5-tts soundfile pydub huggingface_hub numpy
 else
   "$PY" -m pip install --upgrade pip wheel setuptools
-  "$PY" -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
-  "$PY" -m pip install f5-tts soundfile huggingface_hub numpy
+  if ! "$PY" -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu; then
+    echo "Fallback instalasi torch/torchaudio dari PyPI (${ARCH})..."
+    "$PY" -m pip install torch torchaudio
+  fi
+  "$PY" -m pip install f5-tts soundfile pydub huggingface_hub numpy
 fi
 
 echo "=== [4/5] Mengunduh model ${REPO_ID} dari Hugging Face ==="

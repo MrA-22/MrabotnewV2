@@ -129,8 +129,14 @@ def find_ref_text(model_dir: Path, ref_audio_path: str = "", explicit: str = "")
 
 def write_wav_file(out_path: str, samples, sample_rate: int):
     try:
+        import numpy as np
+        arr = np.asarray(samples, dtype=np.float32)
+        arr = np.nan_to_num(arr, nan=0.0, posinf=1.0, neginf=-1.0)
+        peak = float(np.max(np.abs(arr))) if arr.size else 0.0
+        if peak > 0.95:
+            arr = arr * (0.92 / peak)
         import soundfile as sf
-        sf.write(out_path, samples, int(sample_rate))
+        sf.write(out_path, arr, int(sample_rate), subtype="PCM_16")
         return
     except Exception:
         pass
@@ -147,7 +153,7 @@ def write_wav_file(out_path: str, samples, sample_rate: int):
 
 
 def patch_torchaudio_load_soundfile():
-    """Avoid torchaudio >=2.9 torchcodec backend requiring CUDA libnvrtc.so on CPU VPS."""
+    """Avoid torchaudio >=2.9 torchcodec backend requiring CUDA/libtorchcodec on CPU VPS."""
     try:
         import numpy as np
         import soundfile as sf
@@ -159,16 +165,59 @@ def patch_torchaudio_load_soundfile():
 
         orig_load = torchaudio.load
 
-        def _soundfile_load(uri, *args, **kwargs):
+        def _soundfile_load(uri, frame_offset=0, num_frames=-1, normalize=True, channels_first=True, format=None, buffer_size=4096, backend=None):
+            target = os.fspath(uri) if isinstance(uri, os.PathLike) else uri
             try:
-                data, sr = sf.read(str(uri), dtype="float32", always_2d=True)
-                # soundfile gives [frames, channels]; torchaudio expects [channels, frames]
-                tensor = torch.from_numpy(np.ascontiguousarray(data.T))
-                return tensor, int(sr)
+                if hasattr(target, "seek"):
+                    try:
+                        target.seek(0)
+                    except Exception:
+                        pass
+                data, sr = sf.read(target, dtype="float32", always_2d=True)
             except Exception:
-                return orig_load(uri, *args, **kwargs)
+                # Fallback via pydub (supports mp3/ogg/m4a/BytesIO) before ever touching orig_load
+                try:
+                    from pydub import AudioSegment
+                    if hasattr(target, "seek"):
+                        target.seek(0)
+                    seg = AudioSegment.from_file(target, format=format)
+                    sr = int(seg.frame_rate)
+                    arr = np.array(seg.get_array_of_samples(), dtype=np.float32)
+                    max_val = float(1 << (8 * seg.sample_width - 1))
+                    if max_val > 0:
+                        arr = arr / max_val
+                    ch = max(1, int(seg.channels))
+                    data = arr.reshape((-1, ch))
+                except Exception:
+                    return orig_load(
+                        uri,
+                        frame_offset=frame_offset,
+                        num_frames=num_frames,
+                        normalize=normalize,
+                        channels_first=channels_first,
+                        format=format,
+                        buffer_size=buffer_size,
+                        backend=backend,
+                    )
+
+            if frame_offset:
+                data = data[int(frame_offset):]
+            if num_frames is not None and int(num_frames) > 0:
+                data = data[:int(num_frames)]
+
+            tensor = torch.from_numpy(np.ascontiguousarray(data.T if channels_first else data))
+            return tensor, int(sr)
 
         torchaudio.load = _soundfile_load
+        if hasattr(torchaudio, "load_with_torchcodec"):
+            torchaudio.load_with_torchcodec = _soundfile_load
+        try:
+            import torchaudio._torchcodec as _tc
+            if hasattr(_tc, "load_with_torchcodec"):
+                _tc.load_with_torchcodec = _soundfile_load
+        except Exception:
+            pass
+
         torchaudio._mrabot_sf_patched = True
         log_err("torchaudio.load memakai backend soundfile (aman untuk CPU tanpa CUDA)")
     except Exception as exc:
@@ -306,10 +355,10 @@ class F5IndoEngine:
         ref_audio: str = "",
         ref_text: str = "",
         speed: float = 1.0,
-        nfe_step: int = 14,
+        nfe_step: int = 20,
         cfg_strength: float = 2.0,
     ):
-        text = str(text or "").strip()
+        text = " ".join(str(text or "").split()).strip()
         if not text:
             raise ValueError("Teks kosong.")
         if text[-1] not in ".!?":
@@ -324,7 +373,7 @@ class F5IndoEngine:
         resolved_ref_text = find_ref_text(self.model_dir, ref_path, ref_text)
 
         speed = max(0.5, min(1.8, float(speed)))
-        nfe_step = max(6, min(32, int(nfe_step)))
+        nfe_step = max(8, min(32, int(nfe_step)))
         cfg_strength = max(0.5, min(4.0, float(cfg_strength)))
 
         if self.api_model is not None:
@@ -336,6 +385,9 @@ class F5IndoEngine:
                     speed=speed,
                     nfe_step=nfe_step,
                     cfg_strength=cfg_strength,
+                    sway_sampling_coef=-1.0,
+                    target_rms=0.12,
+                    cross_fade_duration=0.15,
                     remove_silence=False,
                 )
         else:
@@ -346,6 +398,9 @@ class F5IndoEngine:
                 infer_kwargs = dict(
                     nfe_step=nfe_step,
                     cfg_strength=cfg_strength,
+                    sway_sampling_coef=-1.0,
+                    target_rms=0.12,
+                    cross_fade_duration=0.15,
                     speed=speed,
                     device=self.device,
                     show_info=log_err,
@@ -393,7 +448,7 @@ def main():
     parser.add_argument("--ref-audio", default=os.environ.get("F5TTS_REF_AUDIO", ""))
     parser.add_argument("--ref-text", default=os.environ.get("F5TTS_REF_TEXT", ""))
     parser.add_argument("--threads", type=int, default=int(os.environ.get("F5TTS_THREADS", "2")))
-    parser.add_argument("--nfe-step", type=int, default=int(os.environ.get("F5TTS_NFE_STEP", "14")))
+    parser.add_argument("--nfe-step", type=int, default=int(os.environ.get("F5TTS_NFE_STEP", "20")))
     parser.add_argument("--cfg-strength", type=float, default=float(os.environ.get("F5TTS_CFG_STRENGTH", "2.0")))
     parser.add_argument("--speed", type=float, default=float(os.environ.get("F5TTS_SPEED", "1.0")))
     parser.add_argument("--device", default=os.environ.get("F5TTS_DEVICE", ""))

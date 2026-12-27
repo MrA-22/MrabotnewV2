@@ -1138,11 +1138,9 @@ async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fr
 
     if (sendVn) {
         await sock.sendPresenceUpdate?.('recording', from)?.catch?.(() => {});
-        const keepRecording = isLongForm
-            ? setInterval(() => {
-                sock.sendPresenceUpdate?.('recording', from)?.catch?.(() => {});
-            }, 9_000)
-            : null;
+        const keepRecording = setInterval(() => {
+            sock.sendPresenceUpdate?.('recording', from)?.catch?.(() => {});
+        }, 9_000);
         try {
             const vn = await synthesizeVoiceNoteOpus(replyText, {
                 sid: prefs.speakerId,
