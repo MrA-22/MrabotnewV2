@@ -19,7 +19,7 @@ import {
     isLocalAIOnline,
     getOllamaConfig
 } from '../lib/localAI.js';
-import { synthesizeVoiceNoteOpus, getTtsStatusLabel, getSpeakerPresetLabel, formatSpeakerPresetList, getOrCreateGreetingVn, isGreetingVnCached, getGreetingVnText, getOrCreateGroupJoinIntroVn, isGroupJoinIntroVnCached, getGroupJoinIntroText } from '../lib/tts.js';
+import { synthesizeVoiceNoteOpus, isVoiceNoteCached, getCachedContextVn, queueBackgroundVoiceNote, getTtsStatusLabel, getSpeakerPresetLabel, formatSpeakerPresetList, getOrCreateGreetingVn, isGreetingVnCached, getGreetingVnText, getOrCreateGroupJoinIntroVn, isGroupJoinIntroVnCached, getGroupJoinIntroText } from '../lib/tts.js';
 import { transcribeVoiceNote, getSttStatus } from '../lib/stt.js';
 import {
     getUserMemory,
@@ -187,7 +187,7 @@ function getChatAiPrefs(from) {
     return {
         autoReply: entry.autoReply !== false,   // default ON (PC & reply/mention di grup)
         nimbrung: entry.nimbrung !== false,     // default ON (nimbrung di grup)
-        replyMode: mode,                        // 'auto' (2 VN : 1 Chat) | 'chat' | 'vn'
+        replyMode: mode,                        // 'auto' (Jarang VN · 1 VN : 4 Chat) | 'chat' | 'vn'
         mood,                                   // 'santai' | 'kalem' | 'ceria' | 'serius' | 'humoris'
         speakerId,                              // null = pakai default SUPERTONIC_SID (4)
         speechSpeed                             // null = pakai default (1.05x)
@@ -478,7 +478,10 @@ function detectIntroRequest(prompt = '') {
 
 async function sendCachedIntroReply({ sock, msg, from, cleanPrompt, channel, fromIncomingVn = false }) {
     const prefs = getChatAiPrefs(from);
-    const sendAsVn = channel === 'vn' || fromIncomingVn || (channel !== 'chat' && prefs.replyMode !== 'chat');
+    const forceVn = channel === 'vn' || fromIncomingVn || (channel !== 'chat' && prefs.replyMode === 'vn');
+    const allowAutoVn = channel === 'default' && !fromIncomingVn && prefs.replyMode === 'auto';
+    const cachedReady = isGroupJoinIntroVnCached();
+    const sendAsVn = forceVn || (allowAutoVn && cachedReady && pickAutoReplyIsVn(from));
     const fallbackText = getGroupJoinIntroText();
 
     recordLocalAIExchange(from, cleanPrompt, fallbackText);
@@ -488,7 +491,7 @@ async function sendCachedIntroReply({ sock, msg, from, cleanPrompt, channel, fro
     groupNimbrungState.set(from, state);
 
     if (sendAsVn) {
-        const stopRecording = !isGroupJoinIntroVnCached()
+        const stopRecording = !cachedReady
             ? startBriefRecordingPresence(sock, from)
             : null;
         try {
@@ -504,6 +507,8 @@ async function sendCachedIntroReply({ sock, msg, from, cleanPrompt, channel, fro
             stopRecording?.();
             console.warn('⚠️ Gagal kirim cache VN perkenalan:', err.message);
         }
+    } else if (allowAutoVn && !cachedReady) {
+        getOrCreateGroupJoinIntroVn().catch(() => {});
     }
 
     await sock.sendPresenceUpdate?.('composing', from)?.catch?.(() => {});
@@ -525,22 +530,24 @@ function isSimpleGreetingPrompt(prompt = '') {
 
 async function sendCachedGreetingReply({ sock, msg, from, cleanPrompt = 'hai stevia', channel = 'default', fromIncomingVn = false }) {
     const prefs = getChatAiPrefs(from);
-    const sendAsVn = channel === 'vn' || fromIncomingVn || (channel !== 'chat' && prefs.replyMode !== 'chat');
-    const fallbackText = getGreetingVnText();
+    const forceVn = channel === 'vn' || fromIncomingVn || (channel !== 'chat' && prefs.replyMode === 'vn');
+    const allowAutoVn = channel === 'default' && !fromIncomingVn && prefs.replyMode === 'auto';
+    const cachedReady = isGreetingVnCached();
+    const sendAsVn = forceVn || (allowAutoVn && cachedReady && pickAutoReplyIsVn(from));
 
-    recordLocalAIExchange(from, cleanPrompt || 'stevia', fallbackText);
     const state = groupNimbrungState.get(from) || { lastAiAt: 0, msgCount: 0 };
     state.lastAiAt = Date.now();
     state.msgCount = 0;
     groupNimbrungState.set(from, state);
 
     if (sendAsVn) {
-        const stopRecording = !isGreetingVnCached()
+        const stopRecording = !cachedReady
             ? startBriefRecordingPresence(sock, from)
             : null;
         try {
-            const vn = await getOrCreateGreetingVn();
+            const vn = await getOrCreateGreetingVn(from);
             stopRecording?.();
+            recordLocalAIExchange(from, cleanPrompt || 'stevia', vn.text);
             await sock.sendMessage(from, {
                 audio: vn.buffer,
                 mimetype: vn.mimetype,
@@ -551,10 +558,14 @@ async function sendCachedGreetingReply({ sock, msg, from, cleanPrompt = 'hai ste
             stopRecording?.();
             console.warn('⚠️ Gagal kirim cache VN sapaan:', err.message);
         }
+    } else if (allowAutoVn && !cachedReady) {
+        getOrCreateGreetingVn(from).catch(() => {});
     }
 
+    const fallbackText = getGreetingVnText(from);
+    recordLocalAIExchange(from, cleanPrompt || 'stevia', fallbackText);
     await sock.sendPresenceUpdate?.('composing', from)?.catch?.(() => {});
-    await new Promise(r => setTimeout(r, 450));
+    await new Promise(r => setTimeout(r, 550));
     await sock.sendPresenceUpdate?.('paused', from)?.catch?.(() => {});
     await sock.sendMessage(from, { text: fallbackText }, { quoted: msg });
     return true;
@@ -649,44 +660,17 @@ function pickNonRepeating(chatId, category, pool = []) {
 }
 
 function getSteviaNameGreeting(chatId) {
-    const period = getTimePeriodId();
-    const periodGreetings = {
-        pagi: [
-            'Pagi! Udah bangun ternyata, ada apa nih?',
-            'Selamat pagi, gimana udah mulai aktivitas?',
-            'Hai, pagi. Ada yang mau diceritain?'
-        ],
-        siang: [
-            'Siang! Kenapa nih manggil-manggil?',
-            'Halo, siang. Lagi sibuk atau lagi istirahat?',
-            'Siang, Stevia nih. Ada apa?'
-        ],
-        sore: [
-            'Sore! Gimana harimu tadi?',
-            'Hai, sore. Baru beres aktivitas ya?',
-            'Sore, lagi santai aja nih. Kenapa?'
-        ],
-        malam: [
-            'Malam, belum tidur ya? Kenapa nih?',
-            'Hai, malam. Ada apa manggil?',
-            'Malam! Lagi santai aja atau masih sibuk?'
-        ]
-    };
-
     const generalGreetings = [
-        'Iyaa, kenapa nih?',
-        'Halo, ada apa?',
-        'Iya, baru megang HP nih. Kenapa?',
-        'Hai, Stevia di sini. Gimana kabarnya?',
-        'Hadir, kenapa manggil?',
-        'Halo, baru beres santai nih di kosan. Ada apa?',
-        'Iya, kenapa manggil-manggil?',
-        'Hai, mau ngobrol soal apa nih?',
-        'Halo, kenapa nih?'
+        'Hai, iya kenapa nih?',
+        'Iyaa, ada apa nih manggil?',
+        'Halo, kenapa nih?',
+        'Hai, baru megang HP nih. Kenapa?',
+        'Iya, mau ngobrol apa nih?',
+        'Halo, lagi santai aja nih di kosan. Ada apa?',
+        'Hadir, kenapa manggil-manggil?',
+        'Hai, gimana nih kabarnya?'
     ];
-
-    const pool = [...generalGreetings, ...(periodGreetings[period] || [])];
-    return pickNonRepeating(chatId, `greet_${period}`, pool);
+    return pickNonRepeating(chatId, 'greet_default', generalGreetings);
 }
 
 function getQuickNaturalReply(prompt = '', chatId = '') {
@@ -1011,8 +995,8 @@ function pickAutoReplyIsVn(chatId = 'global') {
     const key = String(chatId || 'global');
     let bag = autoVnBagMap.get(key);
     if (!bag || !bag.length) {
-        // Exact 2:1 ratio (2 VN, 1 Chat) per 3 replies, shuffled for natural feel
-        bag = [true, true, false];
+        // Text-first ratio (1 VN : 4 Chat) per 5 replies, shuffled like a real person who rarely sends VN
+        bag = [true, false, false, false, false];
         for (let i = bag.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
             [bag[i], bag[j]] = [bag[j], bag[i]];
@@ -1027,20 +1011,26 @@ function pickAutoReplyIsVn(chatId = 'global') {
     return isVn;
 }
 
-function shouldSendAsVoiceNote({ from, channel, fromIncomingVn, replyMode, replyText, isLongForm = false, isIntro = false }) {
+function isTextSuitableForVn(replyText = '', { isLongForm = false, isIntro = false } = {}) {
+    const cleanReply = String(replyText || '').trim();
+    const maxLen = isLongForm ? 6500 : (isIntro ? 950 : 280);
+    if (!cleanReply || cleanReply.length > maxLen) return false;
+    if (/https?:\/\/|```|\n\s*[-*•\d]+\./i.test(cleanReply)) return false;
+    return true;
+}
+
+function shouldSendAsVoiceNote({ from, channel, fromIncomingVn, replyMode, replyText, isLongForm = false, isIntro = false, cachedAvailable = false }) {
     if (channel === 'vn') return true;
     if (channel === 'chat') return false;
     if (fromIncomingVn) return true;
     if (replyMode === 'vn') return true;
     if (replyMode === 'chat') return false;
 
-    // 'auto' mode: 2:1 ratio (2 VN : 1 Chat) for normal conversational replies; allow long stories/intros as VN too
-    const cleanReply = String(replyText || '').trim();
-    const maxLen = isLongForm ? 6500 : (isIntro ? 950 : 320);
-    if (!cleanReply || cleanReply.length > maxLen) return false;
-    if (/https?:\/\/|```|\n\s*[-*•\d]+\./i.test(cleanReply)) return false;
-
-    return isLongForm ? true : pickAutoReplyIsVn(from);
+    // 'auto' mode: text-first! Only send VN immediately if already cached and selected by the rare 1:4 ratio.
+    if (isLongForm) return false;
+    if (!isTextSuitableForVn(replyText, { isLongForm, isIntro })) return false;
+    if (!cachedAvailable) return false;
+    return pickAutoReplyIsVn(from);
 }
 
 async function handleSteviaControlAction({ sock, msg, from, control, senderName = 'Kamu' }) {
@@ -1129,7 +1119,7 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
 
     if (control.type === 'mode') {
         updateChatAiPrefs(from, { replyMode: control.mode });
-        const label = control.mode === 'vn' ? 'Selalu Voice Note' : (control.mode === 'chat' ? 'Selalu Chat Teks' : 'Bebas (2 VN : 1 Chat)');
+        const label = control.mode === 'vn' ? 'Selalu Voice Note' : (control.mode === 'chat' ? 'Selalu Chat Teks' : 'Auto (Utamakan Chat · Jarang VN 1:4)');
         await sock.sendMessage(from, {
             text: `Mode balasan Stevia sekarang: *${label}*.`
         }, { quoted: msg });
@@ -1158,7 +1148,7 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
         const cfg = getOllamaConfig();
         const stt = await getSttStatus();
         const remCount = listActiveRemindersForUser(from, senderJid).length;
-        const modeLabel = prefs.replyMode === 'vn' ? 'VN' : (prefs.replyMode === 'chat' ? 'Chat' : '2 VN : 1 Chat');
+        const modeLabel = prefs.replyMode === 'vn' ? 'VN' : (prefs.replyMode === 'chat' ? 'Chat' : 'Auto (1 VN : 4 Chat)');
         const moodLabel = STEVIA_MOOD_PRESETS[prefs.mood]?.label || 'Santai';
         const nimbrungLabel = !prefs.nimbrung
             ? 'OFF'
@@ -1290,6 +1280,21 @@ function startBriefRecordingPresence(sock, jid, maxMs = VN_RECORDING_PRESENCE_MS
 
 async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fromIncomingVn, isLongForm = false, isIntro = false, ttsMaxChars = 700, stopRecordingPresence = null, simulateHumanTyping = false }) {
     const prefs = getChatAiPrefs(from);
+    const ttsOpts = {
+        sid: prefs.speakerId,
+        speed: prefs.speechSpeed,
+        maxChars: isLongForm ? Math.max(ttsMaxChars, 1800) : (isIntro ? 950 : 700),
+        pauseMs: isLongForm ? 120 : 0,
+        isLongForm,
+        contextKey: !isLongForm ? prompt : ''
+    };
+    const isAutoMode = channel === 'default' && !fromIncomingVn && prefs.replyMode === 'auto';
+    const suitableForBgVn = !isLongForm && isTextSuitableForVn(replyText, { isLongForm, isIntro });
+    const cachedAvailable = suitableForBgVn && isVoiceNoteCached(replyText, ttsOpts);
+    const pooledContextVn = (!cachedAvailable && isAutoMode && !isLongForm && prompt)
+        ? getCachedContextVn(prompt, from)
+        : null;
+
     const sendVn = shouldSendAsVoiceNote({
         from,
         channel,
@@ -1297,20 +1302,19 @@ async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fr
         replyMode: prefs.replyMode,
         replyText,
         isLongForm,
-        isIntro
+        isIntro,
+        cachedAvailable: cachedAvailable || Boolean(pooledContextVn)
     });
 
     if (sendVn) {
-        const stopRecording = stopRecordingPresence || startBriefRecordingPresence(sock, from);
+        const useInstantCache = cachedAvailable || Boolean(pooledContextVn);
+        const stopRecording = useInstantCache ? null : (stopRecordingPresence || startBriefRecordingPresence(sock, from));
+        if (useInstantCache && stopRecordingPresence) stopRecordingPresence();
         try {
-            const vn = await synthesizeVoiceNoteOpus(replyText, {
-                sid: prefs.speakerId,
-                speed: prefs.speechSpeed,
-                maxChars: isLongForm ? Math.max(ttsMaxChars, 1800) : (isIntro ? 950 : 700),
-                pauseMs: isLongForm ? 120 : 0,
-                isLongForm
-            });
-            stopRecording();
+            const vn = cachedAvailable
+                ? await synthesizeVoiceNoteOpus(replyText, ttsOpts)
+                : (pooledContextVn || await synthesizeVoiceNoteOpus(replyText, ttsOpts));
+            stopRecording?.();
             await sock.sendMessage(from, {
                 audio: vn.buffer,
                 mimetype: vn.mimetype,
@@ -1318,11 +1322,14 @@ async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fr
             }, { quoted: msg });
             return;
         } catch (ttsErr) {
-            stopRecording();
+            stopRecording?.();
             console.error('❌ TTS Voice Note error (Stevia):', ttsErr.message);
         }
-    } else if (stopRecordingPresence) {
-        stopRecordingPresence();
+    } else {
+        if (stopRecordingPresence) stopRecordingPresence();
+        if (isAutoMode && suitableForBgVn && !cachedAvailable && !pooledContextVn) {
+            queueBackgroundVoiceNote(replyText, ttsOpts);
+        }
     }
 
     if (simulateHumanTyping) {
@@ -1474,7 +1481,7 @@ export async function steviaCommand({
     const prefs = getChatAiPrefs(from);
     learnFromUserMessage(senderJid, cleanPrompt);
     const longReq = detectLongFormRequest(cleanPrompt, from);
-    const expectVoice = channel === 'vn' || fromIncomingVn || (channel === 'default' && (prefs.replyMode === 'vn' || Boolean(longReq && prefs.replyMode !== 'chat')));
+    const expectVoice = channel === 'vn' || fromIncomingVn || (channel === 'default' && prefs.replyMode === 'vn');
 
     // Instant permanently cached greeting for "hai stevia" / "halo stevi" / simple hellos
     if (!longReq && isSimpleGreetingPrompt(cleanPrompt)) {
@@ -1792,7 +1799,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                 ? `Lanjutkan cerita/dongeng sebelumnya dengan panjang dan hidup (sekitar ${longReq.targetWords} kata, beberapa paragraf penuh). Jangan mengulang bagian awal dan jangan disingkat.`
                 : `${cleanPrompt}\n\n(Tuliskan secara lengkap, mengalir, dan panjang sekitar ${longReq.targetWords} kata agar pas dibacakan sekitar ${longReq.minutes} menit. Jangan disingkat jadi 1-2 kalimat.)`;
         }
-        const expectVoice = channel === 'vn' || (channel === 'default' && (prefs.replyMode === 'vn' || Boolean(longReq && prefs.replyMode !== 'chat')));
+        const expectVoice = channel === 'vn' || (channel === 'default' && prefs.replyMode === 'vn');
         (async () => {
             const stopRecording = expectVoice ? startBriefRecordingPresence(sock, from) : null;
             if (!expectVoice) {
@@ -1868,7 +1875,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
             return sendCachedIntroReply({ sock, msg, from, cleanPrompt, channel, fromIncomingVn: false });
         }
         const quotedText = getQuotedText(contextInfo);
-        const expectVoice = channel === 'vn' || (channel === 'default' && (prefs.replyMode === 'vn' || Boolean(longReq && prefs.replyMode !== 'chat')));
+        const expectVoice = channel === 'vn' || (channel === 'default' && prefs.replyMode === 'vn');
         const needsCtx = !quotedText && !longReq && /\b(itu|tadi|dia|mereka|maksudnya|barusan|yang\s+mana|siapa\s+itu|apa\s+itu)\b/i.test(cleanPrompt);
         const recentCtx = needsCtx ? (groupContextMap.get(from) || []).slice(-3).join('\n') : '';
         let finalPrompt = quotedText

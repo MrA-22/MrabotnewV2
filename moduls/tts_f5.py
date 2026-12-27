@@ -355,9 +355,9 @@ class F5IndoEngine:
         out_path: str,
         ref_audio: str = "",
         ref_text: str = "",
-        speed: float = 1.05,
-        nfe_step: int = 14,
-        cfg_strength: float = 2.2,
+        speed: float = 1.0,
+        nfe_step: int = 24,
+        cfg_strength: float = 2.0,
     ):
         import torch
         text = " ".join(str(text or "").split()).strip()
@@ -378,6 +378,9 @@ class F5IndoEngine:
         nfe_step = max(8, min(32, int(nfe_step)))
         cfg_strength = max(0.5, min(4.0, float(cfg_strength)))
 
+        if not resolved_ref_text:
+            log_err(f"PERINGATAN: ref.txt kosong untuk {Path(ref_path).name}! Kemiripan suara bisa turun — isi file {Path(ref_path).with_suffix('.txt')} persis sesuai isi rekaman.")
+
         with torch.inference_mode():
             if self.api_model is not None:
                 with contextlib.redirect_stdout(sys.stderr):
@@ -389,9 +392,9 @@ class F5IndoEngine:
                         nfe_step=nfe_step,
                         cfg_strength=cfg_strength,
                         sway_sampling_coef=-1.0,
-                        target_rms=0.15,
-                        cross_fade_duration=0.10,
-                        remove_silence=True,
+                        target_rms=0.1,
+                        cross_fade_duration=0.15,
+                        remove_silence=False,
                     )
             else:
                 from f5_tts.infer.utils_infer import infer_process
@@ -402,8 +405,8 @@ class F5IndoEngine:
                         nfe_step=nfe_step,
                         cfg_strength=cfg_strength,
                         sway_sampling_coef=-1.0,
-                        target_rms=0.15,
-                        cross_fade_duration=0.10,
+                        target_rms=0.1,
+                        cross_fade_duration=0.15,
                         speed=speed,
                         device=self.device,
                         show_info=log_err,
@@ -451,9 +454,9 @@ def main():
     parser.add_argument("--ref-audio", default=os.environ.get("F5TTS_REF_AUDIO", ""))
     parser.add_argument("--ref-text", default=os.environ.get("F5TTS_REF_TEXT", ""))
     parser.add_argument("--threads", type=int, default=int(os.environ.get("F5TTS_THREADS", "2")))
-    parser.add_argument("--nfe-step", type=int, default=int(os.environ.get("F5TTS_NFE_STEP", "14")))
-    parser.add_argument("--cfg-strength", type=float, default=float(os.environ.get("F5TTS_CFG_STRENGTH", "2.2")))
-    parser.add_argument("--speed", type=float, default=float(os.environ.get("F5TTS_SPEED", "1.05")))
+    parser.add_argument("--nfe-step", type=int, default=int(os.environ.get("F5TTS_NFE_STEP", "24")))
+    parser.add_argument("--cfg-strength", type=float, default=float(os.environ.get("F5TTS_CFG_STRENGTH", "2.0")))
+    parser.add_argument("--speed", type=float, default=float(os.environ.get("F5TTS_SPEED", "1.0")))
     parser.add_argument("--device", default=os.environ.get("F5TTS_DEVICE", ""))
     parser.add_argument("--server", action="store_true")
     parser.add_argument("--text", default="")
