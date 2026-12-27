@@ -4,7 +4,7 @@ import path from 'path'
 import util from 'util'
 import axios from 'axios'
 import { Sticker } from 'wa-sticker-formatter'
-import { exec, execFile } from 'child_process'
+import { execFile } from 'child_process'
 import { pipeline } from 'stream/promises'
 import { downloadMediaMessage, extractMessageContent } from '@whiskeysockets/baileys'
 import { searchYouTubeTracks } from './downloader.js'
@@ -24,7 +24,7 @@ export function parseEmojiToSvg(emoji) {
     const codepoints = Array.from(emoji)
         .map(c => c.codePointAt(0).toString(16))
         .join('-')
-    const filePath = path.join(twemojiFolder, `${codepoints}.svg`)
+    const filePath = path.join(emojiFolder, `${codepoints}.svg`)
     if (fs.existsSync(filePath)) {
         return fs.readFileSync(filePath, 'utf-8')
     }
@@ -136,24 +136,84 @@ async function downloadAndSaveMessage({ sock, msg, from, type = 'image' }) {
 
     return filePath
 }
+const MAX_ANIMATED_STICKER_BYTES = 490_000
+
+async function encodeAnimatedWebpSticker(inputPath, outWebpPath) {
+    const profiles = [
+        { size: 512, fps: 12, duration: '6', quality: '65' },
+        { size: 512, fps: 10, duration: '5', quality: '45' },
+        { size: 384, fps: 8, duration: '4', quality: '35' }
+    ]
+
+    for (const p of profiles) {
+        const vf = `scale=${p.size}:${p.size}:force_original_aspect_ratio=decrease,fps=${p.fps},pad=${p.size}:${p.size}:(ow-iw)/2:(oh-ih)/2:color=0x00000000`
+        await execFilePromise('ffmpeg', [
+            '-y',
+            '-i', inputPath,
+            '-vf', vf,
+            '-loop', '0',
+            '-t', p.duration,
+            '-an',
+            '-vsync', '0',
+            '-c:v', 'libwebp',
+            '-compression_level', '4',
+            '-q:v', p.quality,
+            outWebpPath
+        ], { timeout: 90_000 })
+
+        if (await fs.pathExists(outWebpPath)) {
+            const stat = await fs.stat(outWebpPath)
+            if (stat.size > 0 && stat.size <= MAX_ANIMATED_STICKER_BYTES) {
+                return await fs.readFile(outWebpPath)
+            }
+        }
+    }
+
+    if (await fs.pathExists(outWebpPath)) {
+        const buf = await fs.readFile(outWebpPath)
+        if (buf.length > 0) return buf
+    }
+    throw new Error('Gagal mengonversi video menjadi stiker animasi.')
+}
+
+function wrapStickerWords(rawText, maxCharsPerLine = 16, maxLines = 6) {
+    const paragraphs = String(rawText || '').trim().split(/\r?\n/)
+    const lines = []
+
+    for (const para of paragraphs) {
+        const words = para.trim().split(/\s+/).filter(Boolean)
+        let current = ''
+        for (const word of words) {
+            if (!current) {
+                current = word
+            } else if ((current + ' ' + word).length <= maxCharsPerLine) {
+                current += ' ' + word
+            } else {
+                lines.push(current)
+                current = word
+            }
+        }
+        if (current) lines.push(current)
+    }
+
+    return lines.slice(0, maxLines)
+}
+
 /**
  * 🖼 Convert sticker → image
  */
 export async function toImg({ sock, msg, from }) {
     await sock.sendMessage(from, {
-        react: {
-            text: '⏳',
-            key: msg.key
-        }
-    })
+        react: { text: '⏳', key: msg.key }
+    }).catch(() => {})
 
-    let filePath
+    const tempFiles = []
     try {
-
-        // download sticker
-        filePath = await downloadAndSaveMessage({ sock, msg, from })
+        const filePath = await downloadAndSaveMessage({ sock, msg, from, type: 'sticker' })
+        if (filePath) tempFiles.push(filePath)
 
         if (!filePath) {
+            await sock.sendMessage(from, { react: { text: '⚠️', key: msg.key } }).catch(() => {})
             return await sock.sendMessage(from, {
                 text: `╭──⚠️ *FORMAT!* ──⬣
 ┃ 📌 Reply sticker dengan
@@ -162,10 +222,10 @@ export async function toImg({ sock, msg, from }) {
             }, { quoted: msg })
         }
 
-        const output = path.join(tmpDir, `toimg_${Date.now()}.png`)
+        const output = path.join(tmpDir, `toimg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.png`)
+        tempFiles.push(output)
 
-        // convert webp -> png
-        await sharp(filePath)
+        await sharp(filePath, { animated: false })
             .png()
             .toFile(output)
 
@@ -173,526 +233,382 @@ export async function toImg({ sock, msg, from }) {
 
         await sock.sendMessage(from, {
             image: buffer,
-            caption: "🖼️ *Sticker berhasil diubah ke gambar!*"
+            caption: '🖼️ *Sticker berhasil diubah ke gambar!*'
         }, { quoted: msg })
 
+        await sock.sendMessage(from, {
+            react: { text: '✅', key: msg.key }
+        }).catch(() => {})
     } catch (err) {
-        console.error("❌ Error toImg:", err)
+        console.error('❌ Error toImg:', err)
 
         await sock.sendMessage(from, {
-            react: {
-                text: '❌',
-                key: msg.key
-            }
-        })
+            react: { text: '❌', key: msg.key }
+        }).catch(() => {})
 
         await sock.sendMessage(from, {
             text: `╭──⚠️ *ERROR!* ──⬣
 ┃ 🚫 Gagal convert sticker.
 ╰⬣`
         }, { quoted: msg })
-
     } finally {
-        await new Promise(r => setTimeout(r, 800))
-        await cleanupTmpFolder()
+        await safeUnlinkFiles(tempFiles)
     }
 }
+
 /**
- * 🖼 Create sticker from image
+ * 🖼 Create sticker from image (or auto-route video/gif to animated sticker)
  */
 export async function stickerFromImage({ sock, msg, from }) {
-    await sock.sendMessage(from, {
-        react: {
-            text: '⏳', // atau bisa ganti jadi '🕐', '🎨', dll
-            key: msg.key
-        }
-    })
+    const { content, quoted } = getMessageParts(msg)
+    const hasImage = Boolean(quoted?.imageMessage || content?.imageMessage)
+    const hasVideo = Boolean(quoted?.videoMessage || content?.videoMessage)
 
-    let filePath
+    if (!hasImage && hasVideo) {
+        return stickerAnimasi({ sock, msg, from })
+    }
+
+    await sock.sendMessage(from, {
+        react: { text: '⏳', key: msg.key }
+    }).catch(() => {})
+
+    const tempFiles = []
     try {
-        filePath = await downloadAndSaveMessage({ sock, msg, from, type: 'image' })
+        const filePath = await downloadAndSaveMessage({ sock, msg, from, type: 'image' })
+        if (filePath) tempFiles.push(filePath)
+
         if (!filePath) {
+            await sock.sendMessage(from, { react: { text: '⚠️', key: msg.key } }).catch(() => {})
             return await sock.sendMessage(from, {
-                text: `╭──🚫 *ERROR!* ──⬣ \n┃ 📷 Kirim atau reply gambar dengan *.stkr*\n╰⬣`
+                text: `╭──🚫 *ERROR!* ──⬣\n┃ 📷 Kirim atau reply gambar/video dengan *.stkr*\n╰⬣`
             }, { quoted: msg })
         }
 
         console.log('🖼 Membuat sticker dari gambar...')
-        const buffer = await sharp(filePath)
-            .resize(512, 512, { fit: 'cover' })
-            .webp()
+        const webpBuffer = await sharp(filePath)
+            .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+            .webp({ quality: 85 })
             .toBuffer()
 
-        const sticker = new Sticker(buffer, {
+        const sticker = new Sticker(webpBuffer, {
             pack: 'MR.A BOT',
             author: 'Sticker Image',
             type: 'full',
-            quality: 70,
+            quality: 80
         })
 
         const stickerBuffer = await sticker.toBuffer()
         await sock.sendMessage(from, { sticker: stickerBuffer }, { quoted: msg })
+
+        await sock.sendMessage(from, {
+            react: { text: '✅', key: msg.key }
+        }).catch(() => {})
     } catch (err) {
         console.error('❌ Error stickerFromImage:', err)
 
-        // ❌ Ganti reaksi jadi error
         await sock.sendMessage(from, {
-            react: {
-                text: '❌',
-                key: msg.key
-            }
-        })
+            react: { text: '❌', key: msg.key }
+        }).catch(() => {})
 
         await sock.sendMessage(from, {
-            text: `╭──⚠️ *ERROR!* ──⬣\n┃ 🔧 Terjadi kesalahan.\n┃ 🔄 Coba lagi nanti!\n╰⬣`
+            text: `╭──⚠️ *ERROR!* ──⬣\n┃ 🔧 Gagal membuat stiker gambar.\n┃ 🔄 Coba lagi nanti!\n╰⬣`
         }, { quoted: msg })
     } finally {
-        await new Promise(r => setTimeout(r, 800))
-        await cleanupTmpFolder()
+        await safeUnlinkFiles(tempFiles)
     }
 }
 
-
 /**
- * ✅ Multi-line text + emoji inline with stroke & shadow
+ * ✅ Crisp text + emoji sticker (single or multi-word, no external assets required)
  */
 export async function stickerFromText({ sock, msg, from, text }) {
+    const cleanText = String(text || '').trim()
+    if (!cleanText) {
+        return await sock.sendMessage(from, {
+            text: `╭──⚠️ *📝 FORMAT!* ──⬣\n┃ *.strss <teks>*\n┃ Contoh: *.strss halo guys 😎*\n╰⬣`
+        }, { quoted: msg })
+    }
+
     await sock.sendMessage(from, {
-        react: {
-            text: '⏳', // atau bisa ganti jadi '🕐', '🎨', dll
-            key: msg.key
-        }
-    })
+        react: { text: '⏳', key: msg.key }
+    }).catch(() => {})
+
     try {
-        if (!text.includes(' ')) {
-            return await sock.sendMessage(from, {
-                text: `╭──⚠️ *📝 FORMAT!* ──⬣\n┃ *.strss <text>* \n╰⬣`
-            }, { quoted: msg })
-        }
+        const len = cleanText.length
+        const maxChars = len <= 12 ? 9 : len <= 30 ? 12 : len <= 60 ? 16 : 20
+        const lines = wrapStickerWords(cleanText, maxChars, 7)
+        const count = Math.max(1, lines.length)
+        const maxLineLen = Math.max(...lines.map(l => l.length), 1)
+        const computedByWidth = Math.floor(420 / (maxLineLen * 0.62))
+        const computedByHeight = Math.floor(380 / (count * 1.24))
+        const fsSize = Math.max(30, Math.min(84, computedByWidth, computedByHeight))
+        const lineH = Math.round(fsSize * 1.22)
+        const totalH = count * lineH
+        const startY = Math.round((512 - totalH) / 2 + fsSize * 0.8)
 
-        const emojiFolder = path.resolve('./assets/emojis')
-        const fontSize = 42
-        const lineHeight = fontSize + 12
-        const paddingX = 15
-        const paddingY = 20
-        const maxLineWidth = 250
+        const textNodes = lines.map((line, i) => {
+            const y = startY + i * lineH
+            return `<text x="256" y="${y}" text-anchor="middle" fill="#111827" font-family="Noto Sans, DejaVu Sans, Noto Color Emoji, sans-serif" font-size="${fsSize}" font-weight="800">${escapeXml(line)}</text>`
+        }).join('\n')
 
-        let emojiBuffers = {}
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+            <rect x="20" y="20" width="472" height="472" rx="44" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="6"/>
+            ${textNodes}
+        </svg>`
 
-        // Load emojis PNG
-        for (let char of text) {
-            if (/\p{Emoji}/u.test(char)) {
-                if (!emojiBuffers[char]) {
-                    const codepoints = Array.from(char).map(c => c.codePointAt(0).toString(16)).join('-')
-                    const emojiPath = path.join(emojiFolder, `emoji_u${codepoints}.png`)
-                    if (fs.existsSync(emojiPath)) {
-                        emojiBuffers[char] = await sharp(emojiPath)
-                            .resize(fontSize, fontSize)
-                            .ensureAlpha()
-                            .toBuffer()
-                    }
-                }
-            }
-        }
+        const finalPng = await sharp(Buffer.from(svg)).png().toBuffer()
 
-        // Wrap text
-        let wrappedLines = []
-        let currentLine = ''
-        let currentLineWidth = 0
-        const words = text.split(' ')
-        for (let word of words) {
-            let wordWidth = 0
-            for (let char of word) {
-                wordWidth += emojiBuffers[char] ? fontSize : (fontSize * 0.6)
-            }
-            if (currentLineWidth + wordWidth > maxLineWidth && currentLine !== '') {
-                wrappedLines.push(currentLine.trim())
-                currentLine = word + ' '
-                currentLineWidth = wordWidth
-            } else {
-                currentLine += word + ' '
-                currentLineWidth += wordWidth + (fontSize * 0.4)
-            }
-        }
-        if (currentLine) wrappedLines.push(currentLine.trim())
-
-        // Calculate max width
-        let maxWidth = 0
-        for (let line of wrappedLines) {
-            let lineWidth = 0
-            let segments = line.split(/(\p{Emoji}+)/u)
-            for (let segment of segments) {
-                lineWidth += emojiBuffers[segment] ? fontSize : segment.length * (fontSize * 0.6)
-            }
-            if (lineWidth > maxWidth) maxWidth = lineWidth
-        }
-
-        const width = Math.ceil(maxWidth + paddingX * 2)
-        const height = wrappedLines.length * lineHeight + paddingY * 2
-
-        // Transparent background
-        let base = sharp({
-            create: {
-                width,
-                height,
-                channels: 4,
-                background: { r: 255, g: 255, b: 255, alpha: 1 }
-            }
-        })
-
-        let compositeLayers = []
-        let currentY = paddingY
-
-        for (let line of wrappedLines) {
-            let currentX = paddingX
-            let segments = line.split(/(\p{Emoji}+)/u)
-            for (let segment of segments) {
-                if (emojiBuffers[segment]) {
-                    compositeLayers.push({
-                        input: emojiBuffers[segment],
-                        top: currentY,
-                        left: Math.round(currentX)
-                    })
-                    currentX += fontSize
-                } else if (segment) {
-                    const approxWidth = segment.length * (fontSize * 0.6)
-                    const svgText = `<svg xmlns="http://www.w3.org/2000/svg" width="${approxWidth}" height="${lineHeight}">
-                        <style>
-                            .t { fill: black; font-size: ${fontSize}px; font-family: sans-serif; }
-                        </style>
-                        <text x="0" y="${fontSize}" class="t">${segment.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</text>
-                    </svg>`
-                    const textBuffer = await sharp(Buffer.from(svgText)).png().toBuffer()
-                    const meta = await sharp(textBuffer).metadata()
-                    compositeLayers.push({
-                        input: textBuffer,
-                        top: currentY,
-                        left: Math.round(currentX)
-                    })
-                    currentX += meta.width
-                }
-            }
-            currentY += lineHeight
-        }
-
-        // Composite jadi PNG warna
-        const finalPng = await base
-            .composite(compositeLayers)
-            .toColourspace('srgb')
-            .withMetadata()
-            .png()
-            .toBuffer()
-
-        // Convert ke sticker
         const sticker = new Sticker(finalPng, {
             pack: 'MR.A BOT',
-            author: 'Multi Emoji',
-            type: 'full'
+            author: 'Sticker Text',
+            type: 'full',
+            quality: 85
         })
-        await sock.sendMessage(from, await sticker.toMessage(), { quoted: msg })
+        const stickerBuffer = await sticker.toBuffer()
+        await sock.sendMessage(from, { sticker: stickerBuffer }, { quoted: msg })
 
-    } catch (e) {
-        console.error('❌ Error stickerFromText:', e) // ❌ Ganti reaksi jadi error
         await sock.sendMessage(from, {
-            react: {
-                text: '❌',
-                key: msg.key
-            }
-        })
-        await sock.sendMessage(from, { text: `❌ Error stickerFromText: ${e}` }, { quoted: msg })
+            react: { text: '✅', key: msg.key }
+        }).catch(() => {})
+    } catch (e) {
+        console.error('❌ Error stickerFromText:', e)
+        await sock.sendMessage(from, {
+            react: { text: '❌', key: msg.key }
+        }).catch(() => {})
+        await sock.sendMessage(from, {
+            text: `╭──⚠️ *ERROR!* ──⬣\n┃ ❌ Gagal membuat stiker teks.\n╰⬣`
+        }, { quoted: msg })
     }
 }
 
 /**
- * 📝 Create meme sticker
+ * 📝 Create meme sticker (single SVG overlay with stroke — zero clipping, supports emoji)
  */
-
 export async function memeSticker({ sock, msg, from, text }) {
+    const raw = String(text || '').trim()
+    if (!raw) {
+        return await sock.sendMessage(from, {
+            text: `╭──⚠️ *📝 FORMAT!* ──⬣\n┃ Kirim/reply gambar dengan:\n┃ *.stmm atas|bawah*\n┃ Contoh: *.stmm ketawa|banget*\n╰⬣`
+        }, { quoted: msg })
+    }
+
     await sock.sendMessage(from, {
-        react: {
-            text: '⏳', // atau bisa ganti jadi '🕐', '🎨', dll
-            key: msg.key
-        }
-    })
-    let filePath
+        react: { text: '⏳', key: msg.key }
+    }).catch(() => {})
+
+    const tempFiles = []
     try {
-        if (!text.includes('|')) {
-            return await sock.sendMessage(from, {
-                text: `╭──⚠️ *📝 FORMAT!* ──⬣\n┃ Gunakan:\n┃ *.stmm atas|bawah*\n╰⬣`
-            }, { quoted: msg })
+        let topText = ''
+        let bottomText = ''
+        if (raw.includes('|')) {
+            const parts = raw.split('|')
+            topText = (parts[0] || '').trim()
+            bottomText = parts.slice(1).join('|').trim()
+        } else {
+            bottomText = raw
         }
 
-        const [topText, bottomText] = text.split('|').map(s => s.trim())
-        filePath = await downloadAndSaveMessage({ sock, msg, from, type: 'image' })
+        const filePath = await downloadAndSaveMessage({ sock, msg, from, type: 'image' })
+        if (filePath) tempFiles.push(filePath)
 
         if (!filePath || !(await fs.pathExists(filePath))) {
+            await sock.sendMessage(from, { react: { text: '⚠️', key: msg.key } }).catch(() => {})
             return await sock.sendMessage(from, {
-                text: `╭──⚠️ *ERROR!* ──⬣\n┃ 📷 Kirim atau reply gambar.\n╰⬣`
+                text: `╭──⚠️ *ERROR!* ──⬣\n┃ 📷 Kirim atau reply gambar dengan *.stmm atas|bawah*.\n╰⬣`
             }, { quoted: msg })
         }
 
-        // Parse emoji unik dari text
-        let emojis = new Set()
-        for (let char of topText + bottomText) {
-            if (/\p{Emoji}/u.test(char)) emojis.add(char)
+        const renderBlock = (blockText, position) => {
+            if (!blockText) return ''
+            const upper = blockText.toUpperCase()
+            const lines = wrapStickerWords(upper, 15, 3)
+            const maxLineLen = Math.max(...lines.map(l => l.length), 1)
+            const size = Math.max(30, Math.min(54, Math.floor(460 / (maxLineLen * 0.62))))
+            const lh = Math.round(size * 1.15)
+            const startY = position === 'top'
+                ? 22 + size
+                : 512 - 22 - (lines.length - 1) * lh
+
+            return lines.map((line, i) => {
+                const y = startY + i * lh
+                const safeLine = escapeXml(line)
+                return `<text x="256" y="${y}" text-anchor="middle" fill="none" stroke="#000000" stroke-width="10" stroke-linejoin="round" font-family="Noto Sans, DejaVu Sans, Noto Color Emoji, sans-serif" font-size="${size}" font-weight="900">${safeLine}</text>\n<text x="256" y="${y}" text-anchor="middle" fill="#FFFFFF" font-family="Noto Sans, DejaVu Sans, Noto Color Emoji, sans-serif" font-size="${size}" font-weight="900">${safeLine}</text>`
+            }).join('\n')
         }
 
-        let emojiBuffers = {}
-        for (let emoji of emojis) {
-            const codepoints = Array.from(emoji).map(c => c.codePointAt(0).toString(16)).join('-')
-            const emojiPath = path.join(emojiFolder, `${codepoints}.png`)
-            if (await fs.pathExists(emojiPath)) {
-                emojiBuffers[emoji] = await sharp(emojiPath).resize(fontSize, fontSize).toBuffer()
-            }
-        }
-
-        let composites = []
-        await buildLineComposite(topText, 10, emojiBuffers, composites)
-        await buildLineComposite(bottomText, 512 - lineHeight - 35, emojiBuffers, composites)
+        const overlaySvg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+            ${renderBlock(topText, 'top')}
+            ${renderBlock(bottomText, 'bottom')}
+        </svg>`
 
         const memeBuffer = await sharp(filePath)
-            .resize(512, 512, { fit: 'cover', position: 'entropy' })
-            .ensureAlpha()
-            .composite(composites)
-            .webp({ quality: 90 })
+            .resize(512, 512, { fit: 'cover', position: 'attention' })
+            .composite([{ input: Buffer.from(overlaySvg), top: 0, left: 0 }])
+            .webp({ quality: 88 })
             .toBuffer()
 
         const sticker = new Sticker(memeBuffer, {
             pack: 'MR.A BOT',
-            author: 'Emoji Meme',
+            author: 'Meme Sticker',
             type: 'full',
             quality: 80
         })
-        await sock.sendMessage(from, await sticker.toMessage(), { quoted: msg })
+        const stickerBuffer = await sticker.toBuffer()
+        await sock.sendMessage(from, { sticker: stickerBuffer }, { quoted: msg })
 
+        await sock.sendMessage(from, {
+            react: { text: '✅', key: msg.key }
+        }).catch(() => {})
     } catch (e) {
         console.error('❌ Error memeSticker:', e)
-        // ❌ Ganti reaksi jadi error
         await sock.sendMessage(from, {
-            react: {
-                text: '❌',
-                key: msg.key
-            }
-        })
+            react: { text: '❌', key: msg.key }
+        }).catch(() => {})
         await sock.sendMessage(from, {
             text: `╭──⚠️ *ERROR!* ──⬣\n┃ ❌ Gagal membuat stiker meme.\n╰⬣`
         }, { quoted: msg })
     } finally {
-        await new Promise(r => setTimeout(r, 800))
-        await cleanupTmpFolder()
-    }
-}
-
-async function buildLineComposite(text, yPos, emojiBuffers, composites) {
-    const fontSize = 60;
-    const lineHeight = 80;
-    const canvasWidth = 512;
-    const maxWidth = 460; // biar ga mepet pinggir
-
-    // 🔥 WRAP TEXT MANUAL
-    function wrapText(str) {
-        const words = str.split(" ");
-        let lines = [];
-        let current = "";
-
-        for (let word of words) {
-            const testLine = current + word + " ";
-            const testWidth = testLine.length * (fontSize * 0.55);
-
-            if (testWidth > maxWidth) {
-                lines.push(current);
-                current = word + " ";
-            } else {
-                current = testLine;
-            }
-        }
-
-        if (current) lines.push(current);
-        return lines;
-    }
-
-    const lines = wrapText(text);
-
-    for (let i = 0; i < lines.length; i++) {
-        const line = lines[i];
-        const segments = line.split(/(\p{Emoji}+)/u);
-
-        let totalWidth = 0;
-        let segmentWidths = [];
-
-        for (let segment of segments) {
-            if (emojiBuffers[segment]) {
-                segmentWidths.push({ type: 'emoji', width: fontSize, content: segment });
-                totalWidth += fontSize;
-            } else if (segment) {
-                const realWidth = segment.length * (fontSize * 0.55);
-                segmentWidths.push({ type: 'text', width: realWidth, content: segment });
-                totalWidth += realWidth;
-            }
-        }
-
-        let x = Math.max(10, (canvasWidth - totalWidth) / 2);
-        let y = yPos + (i * lineHeight);
-
-        for (let seg of segmentWidths) {
-            if (seg.type === 'emoji') {
-                composites.push({
-                    input: emojiBuffers[seg.content],
-                    top: Math.round(y),
-                    left: Math.round(x)
-                });
-                x += seg.width;
-            } else {
-                const svgText = `
-<svg xmlns="http://www.w3.org/2000/svg" width="${seg.width}" height="${lineHeight}">
-<style>
-.t {
-    fill: white;
-    stroke: black;
-    stroke-width: 6;
-    font-family: Arial Black, Impact, sans-serif;
-    font-size: ${fontSize}px;
-    dominant-baseline: middle;
-    text-anchor: start;
-}
-</style>
-<text x="0" y="50%" class="t">${escapeXml(seg.content)}</text>
-</svg>`;
-
-                const textBuffer = await sharp(Buffer.from(svgText)).png().toBuffer();
-                const meta = await sharp(textBuffer).metadata();
-
-                composites.push({
-                    input: textBuffer,
-                    top: Math.round(y),
-                    left: Math.round(x)
-                });
-
-                x += meta.width;
-            }
-        }
+        await safeUnlinkFiles(tempFiles)
     }
 }
 
 function escapeXml(unsafe) {
-    return unsafe.replace(/[<>&'"]/g, (c) => {
+    return String(unsafe || '').replace(/[<>&'"]/g, (c) => {
         switch (c) {
             case '<': return '&lt;'
             case '>': return '&gt;'
             case '&': return '&amp;'
             case '\'': return '&apos;'
             case '"': return '&quot;'
+            default: return c
         }
     })
 }
+
 /**
- * 🎞 Create animated sticker from video/gif/image
+ * 🎞 Create animated sticker from video/gif/image (safe execFile + WhatsApp size cap)
  */
 export async function stickerAnimasi({ sock, msg, from }) {
     await sock.sendMessage(from, {
-        react: {
-            text: '⏳', // atau bisa ganti jadi '🕐', '🎨', dll
-            key: msg.key
-        }
-    })
-    let inputFile, outputFile
+        react: { text: '⏳', key: msg.key }
+    }).catch(() => {})
+
+    const tempFiles = []
     try {
-        inputFile = await downloadAndSaveMessage({ sock, msg, from, type: 'video' })
-            || await downloadAndSaveMessage({ sock, msg, from, type: 'image' })
+        const videoFile = await downloadAndSaveMessage({ sock, msg, from, type: 'video' })
+        const inputFile = videoFile || await downloadAndSaveMessage({ sock, msg, from, type: 'image' })
+        if (inputFile) tempFiles.push(inputFile)
 
         if (!inputFile) {
+            await sock.sendMessage(from, { react: { text: '⚠️', key: msg.key } }).catch(() => {})
             return await sock.sendMessage(from, {
-                text: `╭──⚠️ *🎞 FORMAT!* ──⬣\n┃ Kirim/reply video/gif\n┃ dengan *.stkrnim*\n╰⬣`
+                text: `╭──⚠️ *🎞 FORMAT!* ──⬣\n┃ Kirim/reply video/gif\n┃ dengan *.stnim*\n╰⬣`
             }, { quoted: msg })
         }
 
-        outputFile = path.join(tmpDir, `anim_${Date.now()}.webp`)
+        const outputFile = path.join(tmpDir, `anim_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.webp`)
+        tempFiles.push(outputFile)
+
         console.log(`🎬 Membuat sticker animasi dari: ${inputFile}`)
+        const rawWebp = videoFile
+            ? await encodeAnimatedWebpSticker(inputFile, outputFile)
+            : await sharp(inputFile)
+                .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+                .webp({ quality: 85 })
+                .toBuffer()
 
-        await new Promise((resolve, reject) => {
-            const cmd = `ffmpeg -i "${inputFile}" -vf "scale=512:512:force_original_aspect_ratio=decrease,fps=15,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000" -loop 0 -t 10 -an -vsync 0 -preset default "${outputFile}"`
-            exec(cmd, (err, stdout, stderr) => {
-                if (err) {
-                    console.error('❌ FFmpeg error:', stderr)
-                    return reject(stderr)
-                }
-                resolve(stdout)
-            })
-        })
-
-        // Pakai Sticker Formatter agar ada pack & author
-        const sticker = new Sticker(fs.readFileSync(outputFile), {
+        const sticker = new Sticker(rawWebp, {
             pack: 'MR.A BOT',
             author: 'Sticker Anim',
             type: 'full',
             categories: ['🤖', '🎬'],
-            quality: 70,
-            animated: true
+            quality: 75,
+            animated: Boolean(videoFile)
         })
         const stickerBuffer = await sticker.toBuffer()
 
         await sock.sendMessage(from, { sticker: stickerBuffer }, { quoted: msg })
 
+        await sock.sendMessage(from, {
+            react: { text: '✅', key: msg.key }
+        }).catch(() => {})
     } catch (err) {
         console.error('❌ Error stickerAnimasi:', err)
         await sock.sendMessage(from, {
-            text: `╭──⚠️ *ERROR!* ──⬣\n┃ 🚫 Gagal buat animasi.\n╰⬣`
+            react: { text: '❌', key: msg.key }
+        }).catch(() => {})
+        await sock.sendMessage(from, {
+            text: `╭──⚠️ *ERROR!* ──⬣\n┃ 🚫 Gagal buat stiker animasi.\n╰⬣`
         }, { quoted: msg })
     } finally {
-        await new Promise(r => setTimeout(r, 800))
-        await cleanupTmpFolder()
+        await safeUnlinkFiles(tempFiles)
     }
 }
 
+/**
+ * 🧹 Rewrite sticker pack & author metadata (works inside ephemeral/group chats)
+ */
 export async function stickerReply({ sock, msg, from, text }) {
     await sock.sendMessage(from, {
-        react: {
-            text: '⏳', // atau bisa ganti jadi '🕐', '🎨', dll
-            key: msg.key
-        }
-    })
+        react: { text: '⏳', key: msg.key }
+    }).catch(() => {})
+
     try {
-        const quoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage
-        if (!quoted || !quoted.stickerMessage) {
+        const { contextInfo, quoted } = getMessageParts(msg)
+        if (!quoted?.stickerMessage) {
+            await sock.sendMessage(from, { react: { text: '⚠️', key: msg.key } }).catch(() => {})
             return await sock.sendMessage(from, {
-                text: `╭──⚠️ *🚀 REPLY STIKER!* ──⬣\n┃ 📌 Reply ke sticker dan tulis:\n┃    *.rstkr pack|author*\n┃    Contoh:\n┃    *.rstkr MR.A|BOT*\n╰━━╰⬣`
+                text: `╭──⚠️ *🚀 REPLY STIKER!* ──⬣\n┃ 📌 Reply ke sticker dan tulis:\n┃    *.rstkr pack|author*\n┃    Contoh:\n┃    *.rstkr MR.A|BOT*\n╰⬣`
             }, { quoted: msg })
         }
 
         const buffer = await downloadMediaMessage(
-            { message: quoted },
+            {
+                key: {
+                    remoteJid: from,
+                    id: contextInfo?.stanzaId,
+                    participant: contextInfo?.participant
+                },
+                message: { stickerMessage: quoted.stickerMessage }
+            },
             'buffer',
-            {}
+            {},
+            { logger: sock.logger }
         )
 
         let pack = 'MR.A BOT'
-        let author = 'Sticker Text'
+        let author = 'Sticker'
 
-        if (text) {
-            const [p, a] = text.split('|').map(s => s.trim())
-            if (p) pack = p
-            if (a) author = a
+        if (text && String(text).trim()) {
+            const parts = String(text).split('|').map(s => s.trim())
+            if (parts[0]) pack = parts[0]
+            if (parts[1]) author = parts[1]
         }
 
-        console.log(`🎨 Membuat sticker baru: pack="${pack}", author="${author}"`)
+        const isAnimated = Boolean(quoted.stickerMessage?.isAnimated)
+        console.log(`🎨 Membuat sticker baru: pack="${pack}", author="${author}", animated=${isAnimated}`)
         const sticker = new Sticker(buffer, {
             pack,
             author,
             type: 'full',
-            quality: 70,
+            quality: 80,
+            animated: isAnimated
         })
 
         const stickerBuffer = await sticker.toBuffer()
         await sock.sendMessage(from, { sticker: stickerBuffer }, { quoted: msg })
 
+        await sock.sendMessage(from, {
+            react: { text: '✅', key: msg.key }
+        }).catch(() => {})
     } catch (err) {
         console.error('❌ Error stickerReply:', err)
         await sock.sendMessage(from, {
+            react: { text: '❌', key: msg.key }
+        }).catch(() => {})
+        await sock.sendMessage(from, {
             text: `╭──⚠️ *ERROR!* ──⬣\n┃ 🚫 Gagal memproses sticker.\n╰⬣`
         }, { quoted: msg })
-    } finally {
-        await new Promise(r => setTimeout(r, 800))
-        await cleanupTmpFolder()
     }
 }
 

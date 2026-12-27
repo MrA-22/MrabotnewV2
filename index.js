@@ -970,11 +970,6 @@ app.get("/api/dashboard", async (req, res) => {
                     name: "OpenWeather (!cuaca)",
                     description: "Informasi cuaca kota real-time",
                     ready: Boolean(process.env.OPENWEATHER_API_KEY)
-                },
-                {
-                    name: "Remove.bg",
-                    description: "Hapus latar gambar otomatis",
-                    ready: Boolean(process.env.REMOVE_BG_API_KEY)
                 }
             ],
             broadcastProgress: progress,

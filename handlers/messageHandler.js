@@ -307,7 +307,7 @@ export default async function messageHandler(m, sock,) {
     } else if (cmd === "stmm") {
         const textMeme = args.join(" ")
         await memeSticker({ sock, msg, from, text: textMeme })
-    } else if (cmd === "stnim") {
+    } else if (["stnim", "stkrnim"].includes(cmd)) {
         await stickerAnimasi({ sock, msg, from })
     } else if (cmd === "rstkr") {
         return stickerReply({ sock, msg, from, text: args.join(" ") })
