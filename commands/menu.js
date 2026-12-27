@@ -1,5 +1,5 @@
 import fs from "fs";
-import { generateWAMessageFromContent, prepareWAMessageMedia, WAProto } from "@whiskeysockets/baileys";
+import { generateWAMessageFromContent, prepareWAMessageMedia, WAProto, jidNormalizedUser } from "@whiskeysockets/baileys";
 import { makeUniqueThumbnail } from "../moduls/unik.js";
 import { getGroupConfig } from "../moduls/config.js";
 
@@ -9,7 +9,7 @@ export async function menuCommand({ sock, msg, from, senderName, mentionJid }) {
                         text: "📋",
                         key: msg.key
                 }
-        });
+        }).catch(() => {});
         const tanggal = new Date().toLocaleDateString('id-ID', {
                 weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
         });
@@ -111,7 +111,7 @@ export async function menuCommand({ sock, msg, from, senderName, mentionJid }) {
                                         }
                                 }
                         },
-                        { quoted: msg, userJid: sock.user?.id }
+                        { quoted: msg, userJid: sock.user?.id ? jidNormalizedUser(sock.user.id) : undefined }
                 );
 
                 await sock.relayMessage(from, interactiveMsg.message, {
@@ -152,7 +152,11 @@ export async function menuCommand({ sock, msg, from, senderName, mentionJid }) {
                 };
         }
 
-        await sock.sendMessage(from, fallbackMessage, { quoted: msg });
+        try {
+                await sock.sendMessage(from, fallbackMessage, { quoted: msg });
+        } catch {
+                await sock.sendMessage(from, { text: menuText }, { quoted: msg });
+        }
 }
 // MENU LENGKAP (Command: !allmenu)
 export function allMenu({ senderName }) {

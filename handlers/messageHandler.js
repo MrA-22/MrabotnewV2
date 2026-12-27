@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { extractMessageContent, areJidsSameUser } from '@whiskeysockets/baileys';
 import { menuCommand, allMenu, menuStiker, tutorialMenu } from '../commands/menu.js';
 import { ownerCommand } from '../commands/owner.js';
 import { adminMenuCommand } from '../commands/admin.js';
@@ -59,35 +60,44 @@ export default async function messageHandler(m, sock,) {
     let isBotAdmin = false
 
     if (isGroup && metadata) {
-        const participants = metadata.participants
+        const participants = metadata.participants || []
 
         const senderJid = msg.key.participant || msg.key.remoteJid
-        const botJid = sock.user.id.split(':')[0] + '@s.whatsapp.net'
+        const senderAlt = msg.key.participantAlt
+        const botJid = sock.user?.id
+        const botLid = sock.user?.lid
 
-        const senderData = participants.find(p => p.id === senderJid)
-        const botData = participants.find(p => p.id.startsWith(botJid.split('@')[0]))
+        const matchParticipant = (p, targetIds) => {
+            const pIds = [p.id, p.lid, p.phoneNumber].filter(Boolean);
+            return targetIds.filter(Boolean).some(t => pIds.some(pid => areJidsSameUser(pid, t)));
+        };
 
-        isAdmin = senderData?.admin !== null
-        isBotAdmin = botData?.admin !== null
+        const senderData = participants.find(p => matchParticipant(p, [senderJid, senderAlt]))
+        const botData = participants.find(p => matchParticipant(p, [botJid, botLid]))
+
+        isAdmin = Boolean(senderData?.admin)
+        isBotAdmin = Boolean(botData?.admin)
     }
-    const type = Object.keys(msg.message)[0];
+
+    const unwrappedMsg = extractMessageContent(msg.message) || msg.message;
+    const type = Object.keys(unwrappedMsg)[0];
     let interactiveReplyText = "";
-    if (msg.message.buttonsResponseMessage?.selectedButtonId) {
-        interactiveReplyText = msg.message.buttonsResponseMessage.selectedButtonId;
-    } else if (msg.message.templateButtonReplyMessage?.selectedId) {
-        interactiveReplyText = msg.message.templateButtonReplyMessage.selectedId;
-    } else if (msg.message.listResponseMessage?.singleSelectReply?.selectedRowId) {
-        interactiveReplyText = msg.message.listResponseMessage.singleSelectReply.selectedRowId;
-    } else if (msg.message.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson) {
+    if (unwrappedMsg.buttonsResponseMessage?.selectedButtonId) {
+        interactiveReplyText = unwrappedMsg.buttonsResponseMessage.selectedButtonId;
+    } else if (unwrappedMsg.templateButtonReplyMessage?.selectedId) {
+        interactiveReplyText = unwrappedMsg.templateButtonReplyMessage.selectedId;
+    } else if (unwrappedMsg.listResponseMessage?.singleSelectReply?.selectedRowId) {
+        interactiveReplyText = unwrappedMsg.listResponseMessage.singleSelectReply.selectedRowId;
+    } else if (unwrappedMsg.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson) {
         try {
-            const parsed = JSON.parse(msg.message.interactiveResponseMessage.nativeFlowResponseMessage.paramsJson);
+            const parsed = JSON.parse(unwrappedMsg.interactiveResponseMessage.nativeFlowResponseMessage.paramsJson);
             interactiveReplyText = parsed.id || parsed.selectedRowId || "";
         } catch {}
     }
 
     const text = interactiveReplyText || ((type === "conversation")
-        ? msg.message.conversation
-        : (msg.message[type]?.text || msg.message[type]?.caption || ""));
+        ? unwrappedMsg.conversation
+        : (unwrappedMsg[type]?.text || unwrappedMsg[type]?.caption || ""));
     // ==== AUTO REPLY: ASSALAMUALAIKUM (REACTION) ====
     const pesanMasuk = text.toLowerCase();
     if (pesanMasuk.includes("Wa'alaikumussalam warahmatullahi wabarakatuh 🌟")) return;
@@ -206,12 +216,13 @@ export default async function messageHandler(m, sock,) {
     const args = fullArgs.slice(1); // <-- args sebagai array
 
     const senderName = msg.pushName || "Pengguna";
-    const sender = (msg.key.participant || msg.key.remoteJid || "").split('@')[0];
+    const senderJid = msg.key.participant || msg.key.remoteJid || "";
+    const sender = senderJid.split('@')[0].split(':')[0];
     const reply = (text) => sock.sendMessage(from, { text }, { quoted: msg });
 
     // MENU UTAMA
     if (cmd === "menu") {
-        const mentionJid = msg.key.participant || msg.key.remoteJid;
+        const mentionJid = senderJid;
         await menuCommand({
             sock,
             msg,
@@ -229,10 +240,10 @@ export default async function messageHandler(m, sock,) {
                 text: "📜",
                 key: msg.key
             }
-        });
+        }).catch(() => {});
         await sock.sendMessage(from, {
             text: menuText,
-            mentions: [sender],
+            mentions: senderJid ? [senderJid] : [],
         }, { quoted: msg });
     }
     if (cmd === "tutorial") {

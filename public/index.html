@@ -403,10 +403,26 @@
       if (tab === 'perintah') loadCommands();
     }
 
+    async function fetchJson(url, options = {}) {
+      const res = await fetch(url, options);
+      const rawText = await res.text();
+      if (!rawText || !rawText.trim()) {
+        throw new Error(`Respon kosong dari server (${res.status})`);
+      }
+      const trimmed = rawText.trim();
+      if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) {
+        throw new Error(`Server mengembalikan respon non-JSON (${res.status})`);
+      }
+      const parsed = JSON.parse(trimmed);
+      if (!res.ok && parsed && parsed.error) {
+        throw new Error(parsed.error);
+      }
+      return parsed;
+    }
+
     async function loadDashboard() {
       try {
-        const res = await fetch('/api/dashboard');
-        const data = await res.json();
+        const data = await fetchJson('/api/dashboard');
 
         botActiveState = Boolean(data.botActive);
         const uptimeStr = formatUptime(data.uptimeSeconds);
@@ -504,34 +520,41 @@
         logsContainer.scrollTop = logsContainer.scrollHeight;
 
       } catch (err) {
-        console.error('Gagal memuat dashboard:', err);
+        console.warn('Menunggu koneksi dashboard:', err?.message || err);
       }
     }
 
     async function toggleBot() {
-      const action = botActiveState ? 'stop' : 'start';
-      await fetch('/api/bot/toggle', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action })
-      });
-      await loadDashboard();
+      try {
+        const action = botActiveState ? 'stop' : 'start';
+        await fetchJson('/api/bot/toggle', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action })
+        });
+        await loadDashboard();
+      } catch (err) {
+        console.warn('Gagal ubah status bot:', err?.message || err);
+      }
     }
 
     async function resetSession() {
-      await fetch('/api/bot/reset-session', { method: 'POST' });
-      setTimeout(loadDashboard, 1500);
+      try {
+        await fetchJson('/api/bot/reset-session', { method: 'POST' });
+        setTimeout(loadDashboard, 1500);
+      } catch (err) {
+        console.warn('Gagal reset sesi:', err?.message || err);
+      }
     }
 
     async function loadGroups() {
       try {
-        const res = await fetch('/api/groups');
-        const data = await res.json();
+        const data = await fetchJson('/api/groups');
         cachedGroups = data.groups || [];
         renderGroups();
         populateBroadcastTargets();
       } catch (err) {
-        console.error('Gagal memuat grup:', err);
+        console.warn('Gagal memuat grup:', err?.message || err);
       }
     }
 
@@ -573,14 +596,18 @@
     }
 
     async function toggleGroupSetting(groupId, key, value) {
-      await fetch('/api/group-config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ groupId, key, value })
-      });
-      const target = cachedGroups.find(g => g.id === groupId);
-      if (target) target.settings[key] = value;
-      renderGroups();
+      try {
+        await fetchJson('/api/group-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ groupId, key, value })
+        });
+        const target = cachedGroups.find(g => g.id === groupId);
+        if (target) target.settings[key] = value;
+        renderGroups();
+      } catch (err) {
+        console.warn('Gagal ubah pengaturan grup:', err?.message || err);
+      }
     }
 
     function populateBroadcastTargets() {
@@ -604,40 +631,47 @@
         return;
       }
 
-      const res = await fetch('/api/broadcast', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message, groupId })
-      });
-      const data = await res.json();
-      if (data.ok) {
-        notice.textContent = 'Broadcast dimulai!';
-        notice.className = 'text-xs text-[#16A34A]';
-        document.getElementById('bcMessage').value = '';
-        loadDashboard();
-      } else {
-        notice.textContent = data.error || 'Gagal mengirim broadcast.';
+      try {
+        const data = await fetchJson('/api/broadcast', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message, groupId })
+        });
+        if (data.ok) {
+          notice.textContent = 'Broadcast dimulai!';
+          notice.className = 'text-xs text-[#16A34A]';
+          document.getElementById('bcMessage').value = '';
+          loadDashboard();
+        } else {
+          notice.textContent = data.error || 'Gagal mengirim broadcast.';
+          notice.className = 'text-xs text-[#DC2626]';
+        }
+      } catch (err) {
+        notice.textContent = err?.message || 'Gagal mengirim broadcast.';
         notice.className = 'text-xs text-[#DC2626]';
       }
     }
 
     async function stopBroadcast() {
-      await fetch('/api/broadcast/stop', { method: 'POST' });
-      const notice = document.getElementById('bcNotice');
-      notice.classList.remove('hidden');
-      notice.textContent = 'Broadcast dihentikan.';
-      notice.className = 'text-xs text-[#64748B]';
-      loadDashboard();
+      try {
+        await fetchJson('/api/broadcast/stop', { method: 'POST' });
+        const notice = document.getElementById('bcNotice');
+        notice.classList.remove('hidden');
+        notice.textContent = 'Broadcast dihentikan.';
+        notice.className = 'text-xs text-[#64748B]';
+        loadDashboard();
+      } catch (err) {
+        console.warn('Gagal menghentikan broadcast:', err?.message || err);
+      }
     }
 
     async function loadLogs() {
       try {
-        const res = await fetch('/api/logs');
-        const data = await res.json();
+        const data = await fetchJson('/api/logs');
         cachedLogs = data.logs || [];
         renderFullLogs();
       } catch (err) {
-        console.error('Gagal memuat log:', err);
+        console.warn('Gagal memuat log:', err?.message || err);
       }
     }
 
@@ -652,12 +686,15 @@
     }
 
     async function loadCommands() {
-      if (!cachedCommands.length) {
-        const res = await fetch('/api/commands');
-        const data = await res.json();
-        cachedCommands = data.commands || [];
+      try {
+        if (!cachedCommands.length) {
+          const data = await fetchJson('/api/commands');
+          cachedCommands = data.commands || [];
+        }
+        renderCommands();
+      } catch (err) {
+        console.warn('Gagal memuat daftar perintah:', err?.message || err);
       }
-      renderCommands();
     }
 
     function selectCmdCategory(cat) {

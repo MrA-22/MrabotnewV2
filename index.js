@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { makeWASocket, DisconnectReason, fetchLatestBaileysVersion, useMultiFileAuthState } from "@whiskeysockets/baileys";
+import { makeWASocket, DisconnectReason, fetchLatestBaileysVersion, useMultiFileAuthState, extractMessageContent } from "@whiskeysockets/baileys";
 import pino from "pino";
 import chalk from "chalk";
 import figlet from "figlet";
@@ -925,59 +925,63 @@ app.get("/", (req, res) => {
 
 // DASHBOARD DATA API
 app.get("/api/dashboard", async (req, res) => {
-    const stats = readJsonSafe("./bot_stats.json", { groups: 0, users: 0 });
-    const groups = readJsonSafe("./group_list.json", []);
-    const progress = readJsonSafe("./broadcast_progress.json", { sent: 0, total: 0, running: false });
-    const statusText = fs.existsSync("./bot_status.txt") ? fs.readFileSync("./bot_status.txt", "utf8").trim() : "OFFLINE";
+    try {
+        const stats = readJsonSafe("./bot_stats.json", { groups: 0, users: 0 });
+        const groups = readJsonSafe("./group_list.json", []);
+        const progress = readJsonSafe("./broadcast_progress.json", { sent: 0, total: 0, running: false });
+        const statusText = fs.existsSync("./bot_status.txt") ? fs.readFileSync("./bot_status.txt", "utf8").trim() : "OFFLINE";
 
-    let qrDataUrl = null;
-    if (qrGlobal && !sock?.user) {
-        try {
-            qrDataUrl = await qrcode.toDataURL(qrGlobal);
-        } catch {}
+        let qrDataUrl = null;
+        if (qrGlobal && !sock?.user) {
+            try {
+                qrDataUrl = await qrcode.toDataURL(qrGlobal);
+            } catch {}
+        }
+
+        const totalGroups = Array.isArray(groups) && groups.length > 0 ? groups.length : (stats.groups || 0);
+        const totalUsers = Array.isArray(groups) && groups.length > 0
+            ? groups.reduce((acc, g) => acc + (Number(g.size) || 0), 0)
+            : (stats.users || 0);
+
+        res.json({
+            botActive: Boolean(global.BOT_ACTIVE),
+            statusText,
+            whatsappConnected: Boolean(sock?.user),
+            accountName: sock?.user?.name || (sock?.user?.id ? sock.user.id.split(":")[0] : null),
+            uptimeSeconds: Math.floor(process.uptime()),
+            qrDataUrl,
+            totalGroups,
+            totalUsers,
+            commandCount: BOT_COMMANDS_CATALOG.length,
+            sessionPath: "./session",
+            services: [
+                {
+                    name: "OpenRouter AI (.om)",
+                    description: "Chat pintar berbahasa Indonesia",
+                    ready: Boolean(process.env.OPENROUTER_API_KEY)
+                },
+                {
+                    name: "Serper Search (!gam / !vid / !lirik)",
+                    description: "Pencarian gambar, video, dan lirik",
+                    ready: Boolean(process.env.SERPER_API_KEY)
+                },
+                {
+                    name: "OpenWeather (!cuaca)",
+                    description: "Informasi cuaca kota real-time",
+                    ready: Boolean(process.env.OPENWEATHER_API_KEY)
+                },
+                {
+                    name: "Remove.bg",
+                    description: "Hapus latar gambar otomatis",
+                    ready: Boolean(process.env.REMOVE_BG_API_KEY)
+                }
+            ],
+            broadcastProgress: progress,
+            logs: readLogsSafe(45)
+        });
+    } catch (err) {
+        res.status(500).json({ ok: false, error: err?.message || "Internal server error" });
     }
-
-    const totalGroups = Array.isArray(groups) && groups.length > 0 ? groups.length : (stats.groups || 0);
-    const totalUsers = Array.isArray(groups) && groups.length > 0
-        ? groups.reduce((acc, g) => acc + (Number(g.size) || 0), 0)
-        : (stats.users || 0);
-
-    res.json({
-        botActive: Boolean(global.BOT_ACTIVE),
-        statusText,
-        whatsappConnected: Boolean(sock?.user),
-        accountName: sock?.user?.name || (sock?.user?.id ? sock.user.id.split(":")[0] : null),
-        uptimeSeconds: Math.floor(process.uptime()),
-        qrDataUrl,
-        totalGroups,
-        totalUsers,
-        commandCount: BOT_COMMANDS_CATALOG.length,
-        sessionPath: "./session",
-        services: [
-            {
-                name: "OpenRouter AI (.om)",
-                description: "Chat pintar berbahasa Indonesia",
-                ready: Boolean(process.env.OPENROUTER_API_KEY)
-            },
-            {
-                name: "Serper Search (!gam / !vid / !lirik)",
-                description: "Pencarian gambar, video, dan lirik",
-                ready: Boolean(process.env.SERPER_API_KEY)
-            },
-            {
-                name: "OpenWeather (!cuaca)",
-                description: "Informasi cuaca kota real-time",
-                ready: Boolean(process.env.OPENWEATHER_API_KEY)
-            },
-            {
-                name: "Remove.bg",
-                description: "Hapus latar gambar otomatis",
-                ready: Boolean(process.env.REMOVE_BG_API_KEY)
-            }
-        ],
-        broadcastProgress: progress,
-        logs: readLogsSafe(45)
-    });
 });
 
 app.post("/api/bot/toggle", async (req, res) => {
@@ -1080,6 +1084,14 @@ app.get("/api/logs", (req, res) => {
 
 app.get("/api/commands", (req, res) => {
     res.json({ commands: BOT_COMMANDS_CATALOG });
+});
+
+app.use("/api", (req, res) => {
+    res.status(404).json({ ok: false, error: "API endpoint tidak ditemukan" });
+});
+
+app.use("/api", (err, req, res, next) => {
+    res.status(500).json({ ok: false, error: err?.message || "Server error" });
 });
 
 // QR ENDPOINT
@@ -1192,6 +1204,7 @@ async function startBot() {
         markOnlineOnConnect: true,
         syncFullHistory: false,
         emitOwnEvents: false,
+        cachedGroupMetadata: async (jid) => groupMetaCache[jid],
 
         // anti crash
         generateHighQualityLinkPreview: false,
@@ -1218,37 +1231,17 @@ async function startBot() {
 
         if (qr) {
             qrGlobal = qr;
+            console.log("📱 QR WhatsApp siap dipindai di dashboard.");
 
-            console.log("📱 QR WhatsApp berhasil didapat!");
-
-            try {
-                const qrImage = await qrcode.toDataURL(qr);
-
-                const flaskUrl = "http://127.0.0.1:5001";
-
-                const response = await fetch(`${flaskUrl}/set-qr`, {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify({
-                        qr: qrImage
-                    })
-                });
-
-                const result = await response.json();
-
-                if (response.ok) {
-                    console.log("✅ QR berhasil dikirim ke Flask!");
-                } else {
-                    console.error("❌ Flask menolak QR:", result);
-                }
-
-            } catch (error) {
-                console.error(
-                    "❌ Gagal mengirim QR:",
-                    error.message
-                );
+            if (process.env.FLASK_QR_URL) {
+                try {
+                    const qrImage = await qrcode.toDataURL(qr);
+                    await fetch(`${process.env.FLASK_QR_URL}/set-qr`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ qr: qrImage })
+                    });
+                } catch {}
             }
 
             // QR EXPIRED TIMEOUT
@@ -1270,7 +1263,7 @@ async function startBot() {
 
         if (connection === "close") {
             const statusCode =
-                lastDisconnect?.error?.output?.statusCode;
+                lastDisconnect?.error?.output?.statusCode || lastDisconnect?.error?.message || "closed";
 
             console.log("❌ Koneksi terputus:", statusCode);
 
@@ -1348,6 +1341,7 @@ async function startBot() {
         if (!isReady || !global.BOT_ACTIVE) return;
 
         const { id, participants, action } = update;
+        delete groupMetaCache[id];
 
         try {
 
@@ -1361,7 +1355,8 @@ async function startBot() {
 
             for (const p of participants) {
 
-                const participant = typeof p === "string" ? p : p.id
+                const participant = typeof p === "string" ? p : (p?.id || p?.phoneNumber || p?.lid || "")
+                if (!participant) continue
                 const userTag = `@${participant.split("@")[0].split(":")[0]}`
 
                 if (action === "add") {
@@ -1466,7 +1461,9 @@ async function startBot() {
                 })
 
                 // ❌ CEK BOT ACTIVE SEBELUM HANDLER
-                const isCommand = m.message?.conversation?.startsWith("!") || m.message?.conversation?.startsWith(".");
+                const rawMsgContent = extractMessageContent(m.message) || m.message;
+                const rawBody = rawMsgContent?.conversation || rawMsgContent?.extendedTextMessage?.text || rawMsgContent?.imageMessage?.caption || rawMsgContent?.videoMessage?.caption || "";
+                const isCommand = ['!', '.', '/', '#'].includes(rawBody[0]);
                 if (!global.BOT_ACTIVE && isCommand) {
                     await sock.sendMessage(m.key.remoteJid, {
                         text: '⚠️ Bot sedang OFF. Tidak bisa menerima command.'

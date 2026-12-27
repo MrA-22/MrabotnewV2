@@ -145,14 +145,16 @@ export const userCommands = async (sock, msg, from, _, cmd, args) => {
     }
 
     if (cmd === "profil") {
-        let targetId = userKey;
+        const senderRawId = extractSenderId(msg) || userKey;
+        let targetId = senderRawId;
 
-        const contextInfo = msg.message?.extendedTextMessage?.contextInfo;
+        const unwrapped = msg.message?.ephemeralMessage?.message || msg.message;
+        const contextInfo = unwrapped?.extendedTextMessage?.contextInfo;
 
         if (contextInfo?.participant) targetId = contextInfo.participant;
         else if (contextInfo?.mentionedJid?.length) targetId = contextInfo.mentionedJid[0];
         else {
-            const text = msg.message?.conversation || msg.message?.extendedTextMessage?.text || "";
+            const text = unwrapped?.conversation || unwrapped?.extendedTextMessage?.text || "";
             const mentionMatch = text.match(/@(\d{5,16})/);
 
             if (mentionMatch) {
@@ -183,10 +185,16 @@ export const userCommands = async (sock, msg, from, _, cmd, args) => {
         let ppBuffer;
 
         try {
-            // Debug: tampilkan targetId
-            console.log("Fetching profile for:", targetId);
+            let fetchJid = targetId;
+            if (fetchJid.endsWith("@lid") && sock.signalRepository?.lidMapping?.getPNForLID) {
+                try {
+                    const pnJid = await sock.signalRepository.lidMapping.getPNForLID(fetchJid);
+                    if (pnJid) fetchJid = pnJid;
+                } catch {}
+            }
+            console.log("Fetching profile for:", fetchJid);
 
-            const ppUrl = await sock.profilePictureUrl(targetId, "image");
+            const ppUrl = await sock.profilePictureUrl(fetchJid, "image");
             console.log("Profile URL:", ppUrl);
 
             const res = await fetch(ppUrl);

@@ -118,12 +118,15 @@ export async function handleGroupFeatures({
     cmd,
     args,
     metadata,
+    isAdmin: isAdminParam,
     isBotAdmin,
     reply
 }) {
     const from = msg.key.remoteJid || msg.key.participant
     const sender = msg.key.participant || msg.key.remoteJid;
-    const isAdmin = metadata?.participants?.find(p => p.id === sender)?.admin;
+    const isAdmin = typeof isAdminParam === 'boolean'
+        ? isAdminParam
+        : Boolean(metadata?.participants?.find(p => p.id === sender || p.lid === sender || p.phoneNumber === sender)?.admin);
     const isGroup = from.endsWith('@g.us');
     const groupMetadata = metadata;
     // ===== HITUNG PESAN MEMBER =====

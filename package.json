@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node index.js",
     "build": "node --check index.js",
-    "lint": "node --check index.js && node --check handlers/messageHandler.js && node --check lib/profileCard.js && node --check commands/user.js && node --check commands/tools.js && node --check commands/menu.js",
+    "lint": "node --check index.js && node --check handlers/messageHandler.js && node --check lib/profileCard.js && node --check lib/AntiStatus.js && node --check commands/user.js && node --check commands/tools.js && node --check commands/menu.js && node --check commands/fiturgrup.js",
     "start": "node index.js"
   },
   "keywords": [],
@@ -14,12 +14,11 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
-    "lyrics-finder": "^21.0.0",
     "@hapi/boom": "^10.0.1",
-    "@whiskeysockets/baileys": "^6.8.3",
+    "@whiskeysockets/baileys": "^7.3.1",
     "axios": "^1.6.0",
-    "cheerio": "^1.0.0",
     "chalk": "^5.5.0",
+    "cheerio": "^1.0.0",
     "cors": "^2.8.6",
     "dotenv": "^17.1.1",
     "express": "^5.2.1",
@@ -28,6 +27,7 @@
     "fs-extra": "^11.3.2",
     "link-preview": "^1.0.0",
     "link-preview-js": "^3.2.0",
+    "lyrics-finder": "^21.0.0",
     "mime-types": "^3.0.2",
     "moment": "^2.30.1",
     "moment-timezone": "^0.6.0",
