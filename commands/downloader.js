@@ -1,14 +1,13 @@
 
-import { exec, execFile } from "child_process";
+import { exec } from "child_process";
 import path from "path";
 import fs from "fs";
 import util from "util";
 import yts from "yt-search";
 import { getSenderRawId, resolveToMainId } from "../moduls/user.js";
-import axios from "axios";
+import { downloadAudioSmart } from "../lib/audioDownloader.js";
 
 const execPromise = util.promisify(exec);
-const execFilePromise = util.promisify(execFile);
 const pythonCmd = process.platform === "win32" ? "py" : "python3";
 const DOWNLOAD_DIR = path.resolve("./videos");
 const downloadingUsers = new Set();
@@ -341,6 +340,12 @@ function isYouTubeUrl(str = "") {
     return /^https?:\/\/(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//i.test(String(str).trim());
 }
 
+function extractYouTubeVideoId(url = "") {
+    const raw = String(url || "").trim();
+    const match = raw.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([a-zA-Z0-9_-]{11})/);
+    return match ? match[1] : null;
+}
+
 export async function searchYouTubeTracks(query, limit = 10) {
     const res = await yts(query);
     const videos = Array.isArray(res?.videos) ? res.videos : [];
@@ -401,41 +406,18 @@ async function downloadAndSendTrack(sock, msg, from, track) {
     }
 
     try {
-        // 1) Download via downloader_lagu.py (execFile avoids shell escaping issues)
+        // 1) Download via downloadAudioSmart (Python yt-dlp if available -> pure Node.js SoundCloud fallback)
         try {
-            const scriptPath = path.resolve("./moduls/downloader_lagu.py");
-            const cliArgs = videoUrl ? ["--url", videoUrl] : [title];
-            const { stdout, stderr } = await execFilePromise(
-                pythonCmd,
-                [scriptPath, ...cliArgs],
-                { maxBuffer: 50 * 1024 * 1024, timeout: 180_000 }
-            );
-
-            if (stderr) {
-                console.error("YT-DLP STDERR:", stderr);
-            }
-
-            const mp3Match = stdout.match(/::SUCCESS::(.+)/);
-            const titleMatch = stdout.match(/::TITLE::(.+)/);
-            const urlMatch = stdout.match(/::URL::(.+)/);
-            const thumbMatch = stdout.match(/::THUMB::(.+)/);
-            const uploaderMatch = stdout.match(/::UPLOADER::(.+)/);
-            const durationMatch = stdout.match(/::DURATION::(.+)/);
-            const errMatch = stdout.match(/::ERROR::(.+)/);
-
-            if (titleMatch) title = titleMatch[1].trim();
-            if (urlMatch) videoUrl = urlMatch[1].trim();
-            if (thumbMatch && thumbMatch[1].trim()) thumbnail = thumbMatch[1].trim();
-            if (uploaderMatch) uploader = uploaderMatch[1].trim();
-            if (durationMatch) duration = parseInt(durationMatch[1], 10) || duration;
-
-            if (mp3Match) {
-                audioPath = mp3Match[1].trim();
-            } else if (errMatch) {
-                console.error("❌ YT-DLP ERROR:", errMatch[1].trim());
-            }
+            const dl = await downloadAudioSmart({ url: videoUrl, title });
+            console.log("🎵 Audio source:", dl.source);
+            audioPath = dl.filePath;
+            if (!track.title && dl.title) title = dl.title;
+            if (!videoUrl && dl.url) videoUrl = dl.url;
+            if (!thumbnail && dl.thumbnail) thumbnail = dl.thumbnail;
+            if (uploader === "-" && dl.uploader) uploader = dl.uploader;
+            if (!duration && dl.duration) duration = dl.duration;
         } catch (e) {
-            console.error("❌ PROSES YT-DLP GAGAL:", e.message);
+            console.error("❌ PROSES DOWNLOAD AUDIO GAGAL:", e.message);
         }
 
         // Send MP3 file if downloaded
@@ -455,30 +437,9 @@ async function downloadAndSendTrack(sock, msg, from, track) {
             }
         }
 
-        // 2) Fallback API if yt-dlp is unavailable or failed
-        if (!success && videoUrl) {
-            try {
-                const res = await axios.get(
-                    `https://ytdl-api.caliphdev.com/download/audio?url=${encodeURIComponent(videoUrl)}`,
-                    { timeout: 30_000 }
-                );
-                const dlUrl = res.data?.result?.download_url;
-                if (dlUrl) {
-                    await sock.sendMessage(from, {
-                        audio: { url: dlUrl },
-                        mimetype: "audio/mpeg",
-                        fileName: `${sanitizeFileName(title)}.mp3`
-                    }, { quoted: msg });
-                    success = true;
-                }
-            } catch (e) {
-                console.error("❌ FALLBACK AUDIO GAGAL:", e.message);
-            }
-        }
-
         if (!success && videoUrl) {
             await sock.sendMessage(from, {
-                text: `🎧 Audio gagal dikirim saat ini.\n🔗 Link YouTube: ${videoUrl}`
+                text: `🎧 Audio gagal dikirim saat ini.\n🔗 Link: ${videoUrl}`
             }, { quoted: msg });
         }
 
@@ -552,16 +513,36 @@ export async function play(sock, msg, from, sender, cmd, args) {
         }, { quoted: msg });
     }
 
-    // If user directly sends a YouTube URL, download immediately
+    // If user directly sends a YouTube URL, resolve real metadata so SoundCloud fallback works too
     if (isYouTubeUrl(query)) {
-        return downloadAndSendTrack(sock, msg, from, {
+        let resolvedTrack = {
             title: "YouTube Audio",
             url: query,
             thumbnail: null,
             uploader: "-",
             duration: 0,
             timestamp: "-"
-        });
+        };
+        const vid = extractYouTubeVideoId(query);
+        if (vid) {
+            try {
+                const meta = await yts({ videoId: vid });
+                if (meta?.title) {
+                    const sec = Number(meta.seconds) || 0;
+                    resolvedTrack = {
+                        title: meta.title,
+                        url: meta.url || query,
+                        thumbnail: meta.thumbnail || meta.image || null,
+                        uploader: meta.author?.name || "-",
+                        duration: sec,
+                        timestamp: meta.timestamp || formatDuration(sec)
+                    };
+                }
+            } catch (e) {
+                console.warn("⚠️ Gagal ambil metadata URL YouTube:", e.message);
+            }
+        }
+        return downloadAndSendTrack(sock, msg, from, resolvedTrack);
     }
 
     cleanupPlaySessions();

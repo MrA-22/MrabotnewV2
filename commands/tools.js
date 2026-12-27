@@ -8,9 +8,9 @@ import { exec, execFile } from 'child_process'
 import { pipeline } from 'stream/promises'
 import { downloadMediaMessage, extractMessageContent } from '@whiskeysockets/baileys'
 import { searchYouTubeTracks } from './downloader.js'
+import { downloadAudioSmart } from '../lib/audioDownloader.js'
 
 const execFilePromise = util.promisify(execFile)
-const pythonCmd = process.platform === 'win32' ? 'py' : 'python3'
 const tmpDir = path.resolve('tmp')
 await fs.ensureDir(tmpDir)
 
@@ -807,46 +807,30 @@ async function synthesizeIndonesianTts(text, outOggPath, tempFiles = []) {
 }
 
 async function downloadMusicSnippetOpus(query, outOggPath, tempFiles = []) {
-    const tracks = await searchYouTubeTracks(query, 1)
-    if (!tracks.length) {
-        throw new Error(`Lagu "${query}" tidak ditemukan.`)
+    let track = {
+        title: query,
+        url: null,
+        thumbnail: null,
+        uploader: '-',
+        duration: 0,
+        timestamp: '-'
     }
-    const track = tracks[0]
-    let rawAudioPath = null
 
     try {
-        const scriptPath = path.resolve('./moduls/downloader_lagu.py')
-        const { stdout } = await execFilePromise(
-            pythonCmd,
-            [scriptPath, '--url', track.url],
-            { maxBuffer: 50 * 1024 * 1024, timeout: 180_000 }
-        )
-        const mp3Match = stdout.match(/::SUCCESS::(.+)/)
-        if (mp3Match) {
-            const p = mp3Match[1].trim()
-            if (await fs.pathExists(p)) {
-                rawAudioPath = p
-                tempFiles.push(rawAudioPath)
-            }
+        const tracks = await searchYouTubeTracks(query, 1)
+        if (tracks.length) {
+            track = tracks[0]
         }
     } catch (err) {
-        console.warn('⚠️ yt-dlp gagal untuk stiker musik:', err.message)
+        console.warn('⚠️ yt-search gagal untuk stiker musik, lanjut ke SoundCloud:', err.message)
     }
 
-    if (!rawAudioPath) {
-        const res = await axios.get(
-            `https://ytdl-api.caliphdev.com/download/audio?url=${encodeURIComponent(track.url)}`,
-            { timeout: 30_000 }
-        )
-        const dlUrl = res.data?.result?.download_url
-        if (!dlUrl) {
-            throw new Error(`Gagal mengunduh audio lagu "${track.title}".`)
-        }
-        const audioRes = await axios.get(dlUrl, { responseType: 'arraybuffer', timeout: 45_000 })
-        rawAudioPath = path.join(tmpDir, `mus_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.mp3`)
-        tempFiles.push(rawAudioPath)
-        await fs.writeFile(rawAudioPath, Buffer.from(audioRes.data))
-    }
+    const dl = await downloadAudioSmart({ url: track.url, title: track.title || query })
+    const rawAudioPath = dl.filePath
+    tempFiles.push(rawAudioPath)
+    if (!track.thumbnail && dl.thumbnail) track.thumbnail = dl.thumbnail
+    if ((!track.title || track.title === query) && dl.title) track.title = dl.title
+    if (!track.url && dl.url) track.url = dl.url
 
     const soundBuffer = await encodeStickerSoundOpus(rawAudioPath, outOggPath, 28)
     return { soundBuffer, track }
