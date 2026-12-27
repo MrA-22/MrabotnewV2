@@ -19,7 +19,7 @@ import {
     isLocalAIOnline,
     getOllamaConfig
 } from '../lib/localAI.js';
-import { synthesizeVoiceNoteOpus, isVoiceNoteCached, getCachedContextVn, queueBackgroundVoiceNote, getTtsStatusLabel, getSpeakerPresetLabel, formatSpeakerPresetList, getOrCreateGreetingVn, isGreetingVnCached, getGreetingVnText, getOrCreateGroupJoinIntroVn, isGroupJoinIntroVnCached, getGroupJoinIntroText } from '../lib/tts.js';
+import { synthesizeVoiceNoteOpus, isVoiceNoteCached, getCachedContextVn, queueBackgroundVoiceNote, registerContextTextReply, pickCachedContextTextReply, getTtsStatusLabel, getSpeakerPresetLabel, formatSpeakerPresetList, getOrCreateGreetingVn, isGreetingVnCached, getGreetingVnText, getOrCreateGroupJoinIntroVn, isGroupJoinIntroVnCached, getGroupJoinIntroText } from '../lib/tts.js';
 import { transcribeVoiceNote, getSttStatus } from '../lib/stt.js';
 import {
     getUserMemory,
@@ -1278,21 +1278,78 @@ function startBriefRecordingPresence(sock, jid, maxMs = VN_RECORDING_PRESENCE_MS
     return stop;
 }
 
-async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fromIncomingVn, isLongForm = false, isIntro = false, ttsMaxChars = 700, stopRecordingPresence = null, simulateHumanTyping = false }) {
+function classifySteviaContext(prompt = '') {
+    const clean = String(prompt || '')
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (!clean) return { contextKey: '', maxVariants: 1, suspicious: false };
+
+    // Konteks rawan bikin curiga (dituduh bot/AI, ditanya pembuat, ditanya asli/bukan, tes repetisi) -> maks 5 variasi
+    if (/\b(?:bot|robot|ai|chatgpt|gpt|gemini|claude|ollama|llm|npc|auto\s*reply|balasan\s+otomatis|program\s+komputer|bukan\s+manusia|orang\s+beneran|manusia\s+asli|jawaban\s+template)\b/i.test(clean)) {
+        return { contextKey: 'intent:accusation_bot', maxVariants: 5, suspicious: true };
+    }
+    if (/\b(?:siapa\s+(?:yang\s+)?(?:buat|bikin|ciptain|nyiptain|program|koding|coding|dev(?:eloper)?)|pembuat(?:mu|\s+kamu)|creator(?:mu)?|pencipta(?:mu)?|developer(?:mu)?|owner(?:mu)?|yang\s+punya\s+kamu|dikembangin\s+siapa)\b/i.test(clean)) {
+        return { contextKey: 'intent:who_made_you', maxVariants: 5, suspicious: true };
+    }
+    if (/\b(?:kamu\s+(?:nyata|asli|beneran)|orang\s+asli|cewe(?:k)?\s+asli|cewe(?:k)?\s+beneran|beneran\s+cewe(?:k)?|beneran\s+manusia|suara\s+asli|suara\s+beneran|voice\s*note\s+asli|pap\b|foto\s+asli|palsu\s+ya|fake\s+ya)\b/i.test(clean)) {
+        return { contextKey: 'intent:are_you_real', maxVariants: 5, suspicious: true };
+    }
+    if (/\b(?:kok\s+(?:jawab(?:nya|annya)?|balas(?:nya|annya)?)\s+(?:gitu|sama|aneh|kaku|cepet)|ulang\s+(?:terus|mulu|lagi)|jawaban\s+sama|kayak\s+(?:mesin|cs)|customer\s+service|cepet\s+banget\s+(?:balas|bls|jawab)|kok\s+cepet\s+banget)\b/i.test(clean)) {
+        return { contextKey: 'intent:repeat_test', maxVariants: 5, suspicious: true };
+    }
+
+    // Sapaan/basa-basi pendek yang sering diulang -> maks 5 (greeting utama tetap 8 di GREETING_VARIANTS)
+    if (/^(?:(?:selamat|met)\s+)?pagi\b/.test(clean)) {
+        return { contextKey: 'intent:morning', maxVariants: 5, suspicious: false };
+    }
+    if (/^(?:(?:selamat|met)\s+)?siang\b/.test(clean)) {
+        return { contextKey: 'intent:afternoon', maxVariants: 5, suspicious: false };
+    }
+    if (/^(?:(?:selamat|met)\s+)?sore\b/.test(clean)) {
+        return { contextKey: 'intent:evening', maxVariants: 5, suspicious: false };
+    }
+    if (/^(?:(?:selamat|met)\s+)?(?:malam|malem)\b/.test(clean)) {
+        return { contextKey: 'intent:night', maxVariants: 5, suspicious: false };
+    }
+    if (/\b(?:apa\s*kabar|g(?:i)?m(?:a)?na\s*kabar(?:nya)?|kabar\s*(?:g(?:i)?m(?:a)?na|nya)|how\s*are\s*you)\b/i.test(clean)) {
+        return { contextKey: 'intent:how_are_you', maxVariants: 5, suspicious: false };
+    }
+    if (/\b(?:lagi\s*(?:apa|ngapain)|lg\s*(?:apa|ngapain)|ngapain\s*(?:nih|aja|skrg|sekarang)?)\b/i.test(clean)) {
+        return { contextKey: 'intent:what_doing', maxVariants: 5, suspicious: false };
+    }
+    if (/\b(?:makasi(?:h)?|terima\s*kasih|thank(?:s|\s*you)|tengkyu|thx)\b/i.test(clean)) {
+        return { contextKey: 'intent:thanks', maxVariants: 5, suspicious: false };
+    }
+    if (/\b(?:mau\s+tidur|duluan\s+ya|pamit|good\s*night|met\s+tidur|dadah|bye)\b/i.test(clean)) {
+        return { contextKey: 'intent:bye_sleep', maxVariants: 5, suspicious: false };
+    }
+
+    // Konteks lain yang tidak bikin orang curiga -> cukup 1 saja, tidak perlu generate lagi
+    return { contextKey: clean.slice(0, 80), maxVariants: 1, suspicious: false };
+}
+
+async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fromIncomingVn, isLongForm = false, isIntro = false, ttsMaxChars = 700, stopRecordingPresence = null, simulateHumanTyping = false, skipTextPoolSave = false }) {
     const prefs = getChatAiPrefs(from);
+    const ctxInfo = !isLongForm ? classifySteviaContext(prompt) : { contextKey: '', maxVariants: 1, suspicious: false };
+    if (!skipTextPoolSave && ctxInfo.suspicious && replyText && replyText.length <= 400) {
+        registerContextTextReply(ctxInfo.contextKey, replyText, ctxInfo.maxVariants);
+    }
     const ttsOpts = {
         sid: prefs.speakerId,
         speed: prefs.speechSpeed,
         maxChars: isLongForm ? Math.max(ttsMaxChars, 1800) : (isIntro ? 950 : 700),
         pauseMs: isLongForm ? 120 : 0,
         isLongForm,
-        contextKey: !isLongForm ? prompt : ''
+        contextKey: !isLongForm ? ctxInfo.contextKey : '',
+        maxContextVariants: ctxInfo.maxVariants
     };
     const isAutoMode = channel === 'default' && !fromIncomingVn && prefs.replyMode === 'auto';
     const suitableForBgVn = !isLongForm && isTextSuitableForVn(replyText, { isLongForm, isIntro });
     const cachedAvailable = suitableForBgVn && isVoiceNoteCached(replyText, ttsOpts);
-    const pooledContextVn = (!cachedAvailable && isAutoMode && !isLongForm && prompt)
-        ? getCachedContextVn(prompt, from)
+    const pooledContextVn = (!cachedAvailable && isAutoMode && !isLongForm && ctxInfo.contextKey)
+        ? getCachedContextVn(ctxInfo.contextKey, from, { minPoolSize: ctxInfo.maxVariants, maxVariants: ctxInfo.maxVariants })
         : null;
 
     const sendVn = shouldSendAsVoiceNote({
@@ -1512,6 +1569,31 @@ export async function steviaCommand({
     // Reuse cached intro VN/text immediately when asked "kamu siapa" / "perkenalkan dirimu"
     if (!longReq && detectIntroRequest(cleanPrompt)) {
         return sendCachedIntroReply({ sock, msg, from, cleanPrompt, channel, fromIncomingVn });
+    }
+
+    // Jika konteks rawan curiga (mis. dituduh bot/AI) sudah terkumpul 5 variasi, pakai ulang 5 itu saja tanpa generate baru
+    const cmdCtxInfo = !longReq ? classifySteviaContext(cleanPrompt) : null;
+    if (cmdCtxInfo?.suspicious) {
+        const pooledText = pickCachedContextTextReply(cmdCtxInfo.contextKey, from, cmdCtxInfo.maxVariants);
+        if (pooledText) {
+            recordLocalAIExchange(from, cleanPrompt, pooledText);
+            const state = groupNimbrungState.get(from) || { lastAiAt: 0, msgCount: 0 };
+            state.lastAiAt = Date.now();
+            state.msgCount = 0;
+            groupNimbrungState.set(from, state);
+            sendSteviaReply({
+                sock,
+                msg,
+                from,
+                prompt: cleanPrompt,
+                replyText: pooledText,
+                channel,
+                fromIncomingVn,
+                simulateHumanTyping: true,
+                skipTextPoolSave: true
+            }).catch(err => console.error('❌ Error pooled suspicious reply Stevia:', err?.message || err));
+            return true;
+        }
     }
 
     if (!expectVoice) {
@@ -1789,6 +1871,25 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         if (!longReq && detectIntroRequest(cleanPrompt)) {
             return sendCachedIntroReply({ sock, msg, from, cleanPrompt, channel, fromIncomingVn: false });
         }
+        const pcCtxInfo = !longReq ? classifySteviaContext(cleanPrompt) : null;
+        if (pcCtxInfo?.suspicious) {
+            const pooledText = pickCachedContextTextReply(pcCtxInfo.contextKey, from, pcCtxInfo.maxVariants);
+            if (pooledText) {
+                recordLocalAIExchange(from, cleanPrompt, pooledText);
+                sendSteviaReply({
+                    sock,
+                    msg,
+                    from,
+                    prompt: cleanPrompt,
+                    replyText: pooledText,
+                    channel,
+                    fromIncomingVn: false,
+                    simulateHumanTyping: true,
+                    skipTextPoolSave: true
+                }).catch(err => console.error('❌ Error pooled suspicious reply Stevia PC:', err?.message || err));
+                return true;
+            }
+        }
         const quotedText = getQuotedText(contextInfo);
         let finalPrompt = quotedText
             ? `User membalas pesan: "${quotedText}"\nBalasan user: ${cleanPrompt}`
@@ -1873,6 +1974,28 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         }
         if (!longReq && detectIntroRequest(cleanPrompt)) {
             return sendCachedIntroReply({ sock, msg, from, cleanPrompt, channel, fromIncomingVn: false });
+        }
+        const grpCtxInfo = !longReq ? classifySteviaContext(cleanPrompt) : null;
+        if (grpCtxInfo?.suspicious) {
+            const pooledText = pickCachedContextTextReply(grpCtxInfo.contextKey, from, grpCtxInfo.maxVariants);
+            if (pooledText) {
+                recordLocalAIExchange(from, cleanPrompt, pooledText);
+                state.lastAiAt = Date.now();
+                state.msgCount = 0;
+                groupNimbrungState.set(from, state);
+                sendSteviaReply({
+                    sock,
+                    msg,
+                    from,
+                    prompt: cleanPrompt,
+                    replyText: pooledText,
+                    channel,
+                    fromIncomingVn: false,
+                    simulateHumanTyping: true,
+                    skipTextPoolSave: true
+                }).catch(err => console.error('❌ Error pooled suspicious reply Stevia Grup:', err?.message || err));
+                return true;
+            }
         }
         const quotedText = getQuotedText(contextInfo);
         const expectVoice = channel === 'vn' || (channel === 'default' && prefs.replyMode === 'vn');
