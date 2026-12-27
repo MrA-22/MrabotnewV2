@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pusat Kontrol MR.A BOT</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      background-color: #F8FAFC;
+      color: #0F172A;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="min-h-screen flex bg-[#F8FAFC] text-[#0F172A] antialiased">
+
+  <!-- Mobile Backdrop -->
+  <div id="mobileBackdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 bg-slate-900/40 z-30 hidden lg:hidden"></div>
+
+  <!-- Sidebar -->
+  <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-64 shrink-0 bg-white border-r border-[#E2E8F0] flex flex-col justify-between transition-transform duration-200 -translate-x-full lg:translate-x-0">
+    <div>
+      <div class="h-16 px-5 flex items-center justify-between border-b border-[#E2E8F0]">
+        <span class="text-base font-bold tracking-tight text-[#0F172A] whitespace-nowrap">MR.A BOT</span>
+        <button onclick="toggleMobileSidebar(false)" class="lg:hidden p-1.5 text-slate-500 hover:text-slate-900" aria-label="Tutup menu">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <nav class="p-3 space-y-1" id="navMenu">
+        <button data-tab="ringkasan" onclick="switchTab('ringkasan')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap bg-[#0F172A] text-white">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          <span>Ringkasan</span>
+        </button>
+        <button data-tab="grup" onclick="switchTab('grup')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-[#475569] hover:bg-slate-100 hover:text-[#0F172A]">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          <span>Grup & Pengaturan</span>
+        </button>
+        <button data-tab="broadcast" onclick="switchTab('broadcast')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-[#475569] hover:bg-slate-100 hover:text-[#0F172A]">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"/></svg>
+          <span>Broadcast</span>
+        </button>
+        <button data-tab="log" onclick="switchTab('log')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-[#475569] hover:bg-slate-100 hover:text-[#0F172A]">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+          <span>Log Aktivitas</span>
+        </button>
+        <button data-tab="perintah" onclick="switchTab('perintah')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-[#475569] hover:bg-slate-100 hover:text-[#0F172A]">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+          <span>Daftar Perintah</span>
+        </button>
+      </nav>
+    </div>
+
+    <div class="p-4 border-t border-[#E2E8F0] text-xs text-[#64748B] space-y-1">
+      <div class="font-medium text-[#475569] tabular-nums">Waktu aktif: <span id="sidebarUptime">0d</span></div>
+      <div>MR.A Dev · Multi-prefix ! . / #</div>
+    </div>
+  </aside>
+
+  <!-- Main Column -->
+  <div class="flex-1 min-w-0 flex flex-col">
+    <!-- Top Header -->
+    <header class="h-16 bg-white border-b border-[#E2E8F0] px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
+      <div class="flex items-center gap-3 min-w-0">
+        <button onclick="toggleMobileSidebar(true)" class="lg:hidden p-2 rounded-lg border border-[#E2E8F0] text-slate-600 hover:bg-slate-50" aria-label="Buka navigasi">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <div class="text-sm text-[#64748B] truncate">
+          <span>MR.A BOT</span>
+          <span class="mx-1.5 text-slate-300">/</span>
+          <span id="breadcrumbCurrent" class="font-medium text-[#0F172A]">Ringkasan</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5 shrink-0">
+        <button onclick="refreshAll()" class="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0">
+          <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          <span>Muat Ulang</span>
+        </button>
+        <button id="toggleBotBtn" onclick="toggleBot()" class="inline-flex items-center px-4 py-2 text-xs font-semibold text-white bg-[#DC2626] hover:bg-[#B91C1C] rounded-lg transition-colors whitespace-nowrap shrink-0">
+          Hentikan Bot
+        </button>
+      </div>
+    </header>
+
+    <!-- Content Area -->
+    <main class="flex-1 px-4 sm:px-8 py-6 max-w-[1320px] w-full mx-auto">
+
+      <!-- TAB 1: RINGKASAN -->
+      <section id="tab-ringkasan" class="space-y-6">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Pusat Kontrol MR.A BOT</h1>
+          <p class="mt-1 text-sm text-[#64748B] max-w-3xl">
+            Pantau koneksi WhatsApp, pindai kode QR, atur perlindungan grup, kirim broadcast, dan salin perintah bot dengan cepat dari satu layar.
+          </p>
+        </div>
+
+        <!-- 4 KPI Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div class="bg-white border border-[#E2E8F0] rounded-xl p-5">
+            <div class="text-xs font-medium text-[#64748B]">Status Bot</div>
+            <div id="kpiBotStatus" class="mt-2 text-2xl font-bold text-[#16A34A]">Aktif</div>
+            <div class="mt-1.5 text-xs text-[#64748B] tabular-nums">Uptime: <span id="kpiUptime">0d</span></div>
+          </div>
+
+          <div class="bg-white border border-[#E2E8F0] rounded-xl p-5">
+            <div class="text-xs font-medium text-[#64748B]">Koneksi WhatsApp</div>
+            <div id="kpiWaStatus" class="mt-2 text-2xl font-bold text-[#D97706]">Menunggu</div>
+            <div class="mt-1.5 text-xs text-[#64748B] truncate">Akun: <span id="kpiAccount">-</span></div>
+          </div>
+
+          <div class="bg-white border border-[#E2E8F0] rounded-xl p-5">
+            <div class="text-xs font-medium text-[#64748B]">Total Grup</div>
+            <div id="kpiGroups" class="mt-2 text-2xl font-bold text-[#0F172A] tabular-nums">0</div>
+            <div class="mt-1.5 text-xs text-[#64748B]">Tercatat di daftar grup</div>
+          </div>
+
+          <div class="bg-white border border-[#E2E8F0] rounded-xl p-5">
+            <div class="text-xs font-medium text-[#64748B]">Total Anggota</div>
+            <div id="kpiUsers" class="mt-2 text-2xl font-bold text-[#0F172A] tabular-nums">0</div>
+            <div class="mt-1.5 text-xs text-[#64748B] tabular-nums"><span id="kpiCmdCount">45</span> perintah tersedia</div>
+          </div>
+        </div>
+
+        <!-- Middle 2-Column Split -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <!-- Left: QR Card -->
+          <div class="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-col">
+            <div class="flex items-center justify-between gap-3 mb-4">
+              <h2 class="text-base font-semibold text-[#0F172A]">Tautkan WhatsApp (QR)</h2>
+              <div class="flex items-center gap-2 shrink-0">
+                <a href="/get-qr" target="_blank" rel="noopener" class="px-3 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap">
+                  Buka Halaman QR
+                </a>
+              </div>
+            </div>
+
+            <div id="qrPanelBox" class="flex-1 min-h-[260px] rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col items-center justify-center p-6 text-center">
+              <div class="w-11 h-11 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-[#16A34A] mb-3">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+              </div>
+              <div class="text-sm font-semibold text-[#0F172A]">Memuat status koneksi...</div>
+              <p class="mt-1 text-xs text-[#64748B] max-w-xs">Mengambil status sesi lokal di ./session</p>
+            </div>
+
+            <div class="mt-3 flex items-center justify-between text-xs text-[#64748B]">
+              <span>Penyimpanan sesi: <code class="font-mono text-[#0F172A]">./session</code> (Disk VPS)</span>
+              <button onclick="resetSession()" class="text-[#DC2626] hover:underline font-medium whitespace-nowrap">Reset Sesi</button>
+            </div>
+          </div>
+
+          <!-- Right: Service Readiness & Broadcast Progress -->
+          <div class="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between gap-3 mb-4">
+                <h2 class="text-base font-semibold text-[#0F172A]">Kesiapan Layanan</h2>
+                <span class="text-xs text-[#64748B]">Variabel lingkungan server</span>
+              </div>
+
+              <div id="servicesList" class="divide-y divide-[#F1F5F9]">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+
+            <div class="mt-5 pt-4 border-t border-[#E2E8F0]">
+              <div class="flex items-center justify-between gap-3 mb-2.5">
+                <span class="text-xs font-semibold text-[#0F172A]">Status Broadcast Terakhir</span>
+                <button onclick="switchTab('broadcast')" class="px-3 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap">
+                  Kelola Broadcast
+                </button>
+              </div>
+              <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div id="overviewBcBar" class="h-full bg-[#0F172A] transition-all duration-300" style="width: 0%"></div>
+              </div>
+              <div class="mt-2 flex items-center justify-between text-xs text-[#64748B] tabular-nums">
+                <span id="overviewBcLabel">Belum ada broadcast · 0/0 grup</span>
+                <span id="overviewBcPct">0%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom: Recent Activity Log -->
+        <div class="bg-white border border-[#E2E8F0] rounded-xl p-5">
+          <div class="flex items-center justify-between gap-3 mb-3">
+            <h2 class="text-base font-semibold text-[#0F172A]">Aktivitas Terbaru</h2>
+            <button onclick="switchTab('log')" class="px-3 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap">
+              Lihat Semua Log
+            </button>
+          </div>
+          <div id="overviewLogs" class="bg-[#0B1120] text-slate-200 font-mono text-xs leading-6 rounded-xl p-4 h-64 overflow-y-auto space-y-0.5">
+            <div class="text-slate-400">Memuat log bot...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: GRUP & PENGATURAN -->
+      <section id="tab-grup" class="hidden space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Grup & Pengaturan</h1>
+            <p class="mt-1 text-sm text-[#64748B]">Atur proteksi otomatis dan notifikasi untuk setiap grup WhatsApp.</p>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <input id="groupSearch" type="text" oninput="renderGroups()" placeholder="Cari nama grup..." class="px-3.5 py-2 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10 w-full sm:w-64" />
+            <button onclick="loadGroups()" class="px-3.5 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0">
+              Segarkan
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#64748B]">
+                  <th class="py-3 px-4">Nama Grup</th>
+                  <th class="py-3 px-4 text-right">Anggota</th>
+                  <th class="py-3 px-3 text-center">Notif</th>
+                  <th class="py-3 px-3 text-center">Antilink</th>
+                  <th class="py-3 px-3 text-center">Antistatus</th>
+                  <th class="py-3 px-3 text-center">Badword</th>
+                  <th class="py-3 px-3 text-center">Antibot</th>
+                  <th class="py-3 px-3 text-center">Gambar</th>
+                </tr>
+              </thead>
+              <tbody id="groupsTableBody" class="divide-y divide-[#F1F5F9] text-sm">
+                <tr><td colspan="8" class="py-8 text-center text-[#64748B]">Memuat daftar grup...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: BROADCAST -->
+      <section id="tab-broadcast" class="hidden space-y-5">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Broadcast Grup</h1>
+          <p class="mt-1 text-sm text-[#64748B]">Kirim pengumuman ke seluruh grup atau pilih satu grup target dengan jeda aman.</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-xl p-5 space-y-4">
+            <div>
+              <label for="bcTarget" class="block text-xs font-semibold text-[#475569] mb-1.5">Target Pengiriman</label>
+              <select id="bcTarget" class="w-full px-3.5 py-2 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10">
+                <option value="ALL">Semua Grup Terdaftar</option>
+              </select>
+            </div>
+            <div>
+              <label for="bcMessage" class="block text-xs font-semibold text-[#475569] mb-1.5">Isi Pesan Broadcast</label>
+              <textarea id="bcMessage" rows="6" placeholder="Tulis pengumuman yang akan dikirim ke grup..." class="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10"></textarea>
+            </div>
+            <div class="flex items-center gap-3">
+              <button onclick="sendBroadcast()" class="px-4 py-2 text-xs font-semibold text-white bg-[#0F172A] hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap">
+                Kirim Broadcast
+              </button>
+              <button onclick="stopBroadcast()" class="px-4 py-2 text-xs font-semibold text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg transition-colors whitespace-nowrap">
+                Hentikan Broadcast
+              </button>
+            </div>
+            <div id="bcNotice" class="text-xs text-[#64748B] hidden"></div>
+          </div>
+
+          <div class="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-xl p-5 space-y-4">
+            <h2 class="text-base font-semibold text-[#0F172A]">Progres Pengiriman</h2>
+            <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+              <div id="bcPageBar" class="h-full bg-[#16A34A] transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <div class="flex items-center justify-between text-sm font-medium text-[#0F172A] tabular-nums">
+              <span id="bcPageLabel">0 dari 0 grup</span>
+              <span id="bcPagePct">0%</span>
+            </div>
+            <p class="text-xs text-[#64748B] leading-relaxed">
+              Setiap pesan dikirim dengan jeda 2,5 detik antar grup untuk mencegah pembatasan akun WhatsApp.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: LOG AKTIVITAS -->
+      <section id="tab-log" class="hidden space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Log Aktivitas</h1>
+            <p class="mt-1 text-sm text-[#64748B]">Pantau log real-time dari proses bot dan handler pesan.</p>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <input id="logSearch" type="text" oninput="renderFullLogs()" placeholder="Filter kata di log..." class="px-3.5 py-2 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10 w-full sm:w-64" />
+            <button onclick="loadLogs()" class="px-3.5 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0">
+              Muat Log
+            </button>
+          </div>
+        </div>
+
+        <div id="fullLogsBox" class="bg-[#0B1120] text-slate-200 font-mono text-xs leading-6 rounded-xl p-5 h-[540px] overflow-y-auto space-y-0.5 border border-slate-800">
+          <div class="text-slate-400">Memuat log...</div>
+        </div>
+      </section>
+
+      <!-- TAB 5: DAFTAR PERINTAH -->
+      <section id="tab-perintah" class="hidden space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Daftar Perintah Bot</h1>
+            <p class="mt-1 text-sm text-[#64748B]">Klik salin untuk menyalin perintah ke clipboard dan tempel di WhatsApp.</p>
+          </div>
+          <input id="cmdSearch" type="text" oninput="renderCommands()" placeholder="Cari perintah atau kategori..." class="px-3.5 py-2 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10 w-full sm:w-72" />
+        </div>
+
+        <div id="cmdCategoryTabs" class="flex flex-wrap gap-1.5"></div>
+
+        <div id="commandsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+          <!-- Populated dynamically -->
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    const TAB_TITLES = {
+      ringkasan: 'Ringkasan',
+      grup: 'Grup & Pengaturan',
+      broadcast: 'Broadcast',
+      log: 'Log Aktivitas',
+      perintah: 'Daftar Perintah'
+    };
+
+    let currentTab = 'ringkasan';
+    let botActiveState = false;
+    let cachedGroups = [];
+    let cachedLogs = [];
+    let cachedCommands = [];
+    let selectedCmdCategory = 'Semua';
+
+    function formatUptime(sec) {
+      sec = Number(sec) || 0;
+      const d = Math.floor(sec / 86400);
+      const h = Math.floor((sec % 86400) / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      if (d > 0) return `${d}h ${h}j ${m}m`;
+      if (h > 0) return `${h}j ${m}m ${s}d`;
+      return `${m}m ${s}d`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function toggleMobileSidebar(open) {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('mobileBackdrop');
+      if (open) {
+        sb.classList.remove('-translate-x-full');
+        bd.classList.remove('hidden');
+      } else {
+        sb.classList.add('-translate-x-full');
+        bd.classList.add('hidden');
+      }
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      document.getElementById('breadcrumbCurrent').textContent = TAB_TITLES[tab] || 'Ringkasan';
+
+      document.querySelectorAll('main > section').forEach(sec => sec.classList.add('hidden'));
+      document.getElementById(`tab-${tab}`).classList.remove('hidden');
+
+      document.querySelectorAll('#navMenu .nav-item').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = `nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+          active ? 'bg-[#0F172A] text-white' : 'text-[#475569] hover:bg-slate-100 hover:text-[#0F172A]'
+        }`;
+      });
+
+      toggleMobileSidebar(false);
+
+      if (tab === 'grup') loadGroups();
+      if (tab === 'broadcast') loadGroups();
+      if (tab === 'log') loadLogs();
+      if (tab === 'perintah') loadCommands();
+    }
+
+    async function loadDashboard() {
+      try {
+        const res = await fetch('/api/dashboard');
+        const data = await res.json();
+
+        botActiveState = Boolean(data.botActive);
+        const uptimeStr = formatUptime(data.uptimeSeconds);
+        document.getElementById('sidebarUptime').textContent = uptimeStr;
+        document.getElementById('kpiUptime').textContent = uptimeStr;
+
+        const botStatusEl = document.getElementById('kpiBotStatus');
+        const toggleBtn = document.getElementById('toggleBotBtn');
+        if (data.botActive) {
+          botStatusEl.textContent = 'Aktif';
+          botStatusEl.className = 'mt-2 text-2xl font-bold text-[#16A34A]';
+          toggleBtn.textContent = 'Hentikan Bot';
+          toggleBtn.className = 'inline-flex items-center px-4 py-2 text-xs font-semibold text-white bg-[#DC2626] hover:bg-[#B91C1C] rounded-lg transition-colors whitespace-nowrap shrink-0';
+        } else {
+          botStatusEl.textContent = 'Nonaktif';
+          botStatusEl.className = 'mt-2 text-2xl font-bold text-[#DC2626]';
+          toggleBtn.textContent = 'Jalankan Bot';
+          toggleBtn.className = 'inline-flex items-center px-4 py-2 text-xs font-semibold text-white bg-[#16A34A] hover:bg-[#15803D] rounded-lg transition-colors whitespace-nowrap shrink-0';
+        }
+
+        const waEl = document.getElementById('kpiWaStatus');
+        if (data.whatsappConnected) {
+          waEl.textContent = 'Terhubung';
+          waEl.className = 'mt-2 text-2xl font-bold text-[#16A34A]';
+        } else if (data.qrDataUrl) {
+          waEl.textContent = 'Siap Scan QR';
+          waEl.className = 'mt-2 text-2xl font-bold text-[#D97706]';
+        } else {
+          waEl.textContent = 'Terputus';
+          waEl.className = 'mt-2 text-2xl font-bold text-[#64748B]';
+        }
+        document.getElementById('kpiAccount').textContent = data.accountName || '-';
+        document.getElementById('kpiGroups').textContent = Number(data.totalGroups || 0).toLocaleString('id-ID');
+        document.getElementById('kpiUsers').textContent = Number(data.totalUsers || 0).toLocaleString('id-ID');
+        document.getElementById('kpiCmdCount').textContent = data.commandCount || 0;
+
+        // QR Panel
+        const qrPanel = document.getElementById('qrPanelBox');
+        if (data.whatsappConnected) {
+          qrPanel.innerHTML = `
+            <div class="w-11 h-11 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-[#16A34A] mb-3">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+            </div>
+            <div class="text-sm font-semibold text-[#0F172A]">WhatsApp sudah terhubung</div>
+            <p class="mt-1 text-xs text-[#64748B] max-w-xs">Bot siap menerima pesan dan perintah di grup maupun chat pribadi.</p>
+          `;
+        } else if (data.qrDataUrl) {
+          qrPanel.innerHTML = `
+            <img src="${data.qrDataUrl}" alt="QR Code WhatsApp" class="w-48 h-48 bg-white p-2 rounded-xl border border-[#E2E8F0] mb-3" />
+            <div class="text-sm font-semibold text-[#0F172A]">Pindai QR WhatsApp</div>
+            <p class="mt-1 text-xs text-[#64748B] max-w-xs">Buka WhatsApp di HP → Perangkat Tertaut → Tautkan Perangkat.</p>
+          `;
+        } else {
+          qrPanel.innerHTML = `
+            <div class="w-11 h-11 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center text-[#D97706] mb-3">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            </div>
+            <div class="text-sm font-semibold text-[#0F172A]">${data.botActive ? 'Menunggu QR dari WhatsApp...' : 'Bot sedang nonaktif'}</div>
+            <p class="mt-1 text-xs text-[#64748B] max-w-xs">${data.botActive ? 'QR akan muncul otomatis dalam beberapa detik.' : 'Klik tombol Jalankan Bot di kanan atas untuk memulai koneksi.'}</p>
+          `;
+        }
+
+        // Services list
+        const servicesEl = document.getElementById('servicesList');
+        servicesEl.innerHTML = (data.services || []).map(s => `
+          <div class="py-3 flex items-center justify-between gap-4">
+            <div class="min-w-0">
+              <div class="text-sm font-medium text-[#0F172A]">${escapeHtml(s.name)}</div>
+              <div class="text-xs text-[#64748B]">${escapeHtml(s.description)}</div>
+            </div>
+            <span class="text-xs font-semibold whitespace-nowrap shrink-0 ${s.ready ? 'text-[#16A34A]' : 'text-[#D97706]'}">
+              ${s.ready ? 'Siap' : 'Belum diatur'}
+            </span>
+          </div>
+        `).join('');
+
+        // Broadcast progress
+        const bp = data.broadcastProgress || { sent: 0, total: 0, running: false };
+        const pct = bp.total > 0 ? Math.min(100, Math.round((bp.sent / bp.total) * 100)) : 0;
+        const bcText = `${bp.running ? 'Mengirim' : 'Selesai'} · ${bp.sent || 0}/${bp.total || 0} grup`;
+        document.getElementById('overviewBcBar').style.width = `${pct}%`;
+        document.getElementById('overviewBcLabel').textContent = bcText;
+        document.getElementById('overviewBcPct').textContent = `${pct}%`;
+
+        document.getElementById('bcPageBar').style.width = `${pct}%`;
+        document.getElementById('bcPageLabel').textContent = `${bp.sent || 0} dari ${bp.total || 0} grup`;
+        document.getElementById('bcPagePct').textContent = `${pct}%`;
+
+        // Logs
+        const logLines = data.logs || [];
+        const logsContainer = document.getElementById('overviewLogs');
+        logsContainer.innerHTML = logLines.length
+          ? logLines.map(line => `<div class="break-all">${escapeHtml(line)}</div>`).join('')
+          : '<div class="text-slate-400">Belum ada aktivitas tercatat.</div>';
+        logsContainer.scrollTop = logsContainer.scrollHeight;
+
+      } catch (err) {
+        console.error('Gagal memuat dashboard:', err);
+      }
+    }
+
+    async function toggleBot() {
+      const action = botActiveState ? 'stop' : 'start';
+      await fetch('/api/bot/toggle', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action })
+      });
+      await loadDashboard();
+    }
+
+    async function resetSession() {
+      await fetch('/api/bot/reset-session', { method: 'POST' });
+      setTimeout(loadDashboard, 1500);
+    }
+
+    async function loadGroups() {
+      try {
+        const res = await fetch('/api/groups');
+        const data = await res.json();
+        cachedGroups = data.groups || [];
+        renderGroups();
+        populateBroadcastTargets();
+      } catch (err) {
+        console.error('Gagal memuat grup:', err);
+      }
+    }
+
+    function renderGroups() {
+      const q = (document.getElementById('groupSearch')?.value || '').toLowerCase();
+      const filtered = cachedGroups.filter(g => (g.name || '').toLowerCase().includes(q) || g.id.toLowerCase().includes(q));
+      const tbody = document.getElementById('groupsTableBody');
+
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-[#64748B]">Tidak ada grup yang cocok.</td></tr>`;
+        return;
+      }
+
+      const keys = ['notif', 'antilink', 'antistatus', 'badword', 'antibot', 'allowImage'];
+      tbody.innerHTML = filtered.map(g => {
+        const toggles = keys.map(k => {
+          const checked = Boolean(g.settings?.[k]);
+          return `
+            <td class="py-3 px-3 text-center">
+              <button onclick="toggleGroupSetting('${g.id}', '${k}', ${!checked})"
+                class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${checked ? 'bg-[#16A34A]' : 'bg-slate-200'}"
+                title="${k}">
+                <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5' : 'translate-x-0'}"></span>
+              </button>
+            </td>
+          `;
+        }).join('');
+        return `
+          <tr class="hover:bg-slate-50/70">
+            <td class="py-3 px-4">
+              <div class="font-medium text-[#0F172A]">${escapeHtml(g.name || '(Tanpa Nama)')}</div>
+              <div class="text-xs font-mono text-[#64748B]">${escapeHtml(g.id)}</div>
+            </td>
+            <td class="py-3 px-4 text-right font-mono tabular-nums text-[#0F172A]">${g.size}</td>
+            ${toggles}
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function toggleGroupSetting(groupId, key, value) {
+      await fetch('/api/group-config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ groupId, key, value })
+      });
+      const target = cachedGroups.find(g => g.id === groupId);
+      if (target) target.settings[key] = value;
+      renderGroups();
+    }
+
+    function populateBroadcastTargets() {
+      const sel = document.getElementById('bcTarget');
+      if (!sel) return;
+      const currentVal = sel.value;
+      sel.innerHTML = `<option value="ALL">Semua Grup Terdaftar (${cachedGroups.length})</option>` +
+        cachedGroups.map(g => `<option value="${escapeHtml(g.id)}">${escapeHtml(g.name || g.id)} (${g.size} anggota)</option>`).join('');
+      if ([...sel.options].some(o => o.value === currentVal)) sel.value = currentVal;
+    }
+
+    async function sendBroadcast() {
+      const message = document.getElementById('bcMessage').value.trim();
+      const groupId = document.getElementById('bcTarget').value;
+      const notice = document.getElementById('bcNotice');
+      notice.classList.remove('hidden');
+
+      if (!message) {
+        notice.textContent = 'Masukkan pesan broadcast terlebih dahulu.';
+        notice.className = 'text-xs text-[#D97706]';
+        return;
+      }
+
+      const res = await fetch('/api/broadcast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message, groupId })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        notice.textContent = 'Broadcast dimulai!';
+        notice.className = 'text-xs text-[#16A34A]';
+        document.getElementById('bcMessage').value = '';
+        loadDashboard();
+      } else {
+        notice.textContent = data.error || 'Gagal mengirim broadcast.';
+        notice.className = 'text-xs text-[#DC2626]';
+      }
+    }
+
+    async function stopBroadcast() {
+      await fetch('/api/broadcast/stop', { method: 'POST' });
+      const notice = document.getElementById('bcNotice');
+      notice.classList.remove('hidden');
+      notice.textContent = 'Broadcast dihentikan.';
+      notice.className = 'text-xs text-[#64748B]';
+      loadDashboard();
+    }
+
+    async function loadLogs() {
+      try {
+        const res = await fetch('/api/logs');
+        const data = await res.json();
+        cachedLogs = data.logs || [];
+        renderFullLogs();
+      } catch (err) {
+        console.error('Gagal memuat log:', err);
+      }
+    }
+
+    function renderFullLogs() {
+      const q = (document.getElementById('logSearch')?.value || '').toLowerCase();
+      const lines = cachedLogs.filter(l => l.toLowerCase().includes(q));
+      const box = document.getElementById('fullLogsBox');
+      box.innerHTML = lines.length
+        ? lines.map(l => `<div class="break-all">${escapeHtml(l)}</div>`).join('')
+        : '<div class="text-slate-400">Tidak ada log yang cocok.</div>';
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function loadCommands() {
+      if (!cachedCommands.length) {
+        const res = await fetch('/api/commands');
+        const data = await res.json();
+        cachedCommands = data.commands || [];
+      }
+      renderCommands();
+    }
+
+    function selectCmdCategory(cat) {
+      selectedCmdCategory = cat;
+      renderCommands();
+    }
+
+    function copyCmd(text, btnEl) {
+      navigator.clipboard.writeText(text);
+      const orig = btnEl.textContent;
+      btnEl.textContent = 'Disalin';
+      setTimeout(() => { btnEl.textContent = orig; }, 1200);
+    }
+
+    function renderCommands() {
+      const cats = ['Semua', ...new Set(cachedCommands.map(c => c.cat))];
+      document.getElementById('cmdCategoryTabs').innerHTML = cats.map(c => `
+        <button onclick="selectCmdCategory('${c}')" class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+          selectedCmdCategory === c ? 'bg-[#0F172A] text-white' : 'bg-white border border-[#E2E8F0] text-[#475569] hover:bg-slate-50'
+        }">${escapeHtml(c)}</button>
+      `).join('');
+
+      const q = (document.getElementById('cmdSearch')?.value || '').toLowerCase();
+      const filtered = cachedCommands.filter(c => {
+        const matchCat = selectedCmdCategory === 'Semua' || c.cat === selectedCmdCategory;
+        const matchQ = !q || c.cmd.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q) || c.cat.toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+
+      const grid = document.getElementById('commandsGrid');
+      if (!filtered.length) {
+        grid.innerHTML = `<div class="col-span-full py-10 text-center text-sm text-[#64748B] bg-white border border-[#E2E8F0] rounded-xl">Perintah tidak ditemukan.</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(c => `
+        <div class="bg-white border border-[#E2E8F0] rounded-xl p-4 flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <code class="font-mono text-sm font-semibold text-[#0F172A]">${escapeHtml(c.cmd)}</code>
+              <span class="text-[11px] font-medium text-[#64748B]">${escapeHtml(c.cat)}</span>
+            </div>
+            <p class="mt-1.5 text-xs text-[#64748B] leading-relaxed">${escapeHtml(c.desc)}</p>
+          </div>
+          <div class="flex justify-end">
+            <button onclick="copyCmd('${escapeHtml(c.cmd.split(' ')[0])}', this)" class="px-3 py-1 text-xs font-medium text-[#0F172A] bg-[#F8FAFC] border border-[#E2E8F0] rounded-md hover:bg-slate-100 transition-colors">
+              Salin
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function refreshAll() {
+      await loadDashboard();
+      if (currentTab === 'grup' || currentTab === 'broadcast') await loadGroups();
+      if (currentTab === 'log') await loadLogs();
+      if (currentTab === 'perintah') await loadCommands();
+    }
+
+    loadDashboard();
+    setInterval(loadDashboard, 5000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+baileys_auth
+session
+tmp
+bot.log
+.env
+node_modules
