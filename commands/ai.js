@@ -279,19 +279,25 @@ export async function omCommand({ sock, msg, from, text, unwrappedMsg = null }) 
         }, { quoted: msg });
     }
 
-    if (/^(auto|ai)\s+(on|off)$/i.test(userMessage)) {
-        const enable = /on$/i.test(userMessage);
-        updateChatAiPrefs(from, { autoReply: enable });
+    const lowerUserMsg = userMessage.toLowerCase();
+
+    if (lowerUserMsg.includes('auto') && (lowerUserMsg.includes('on') || lowerUserMsg.includes('off') || lowerUserMsg.includes('mati') || lowerUserMsg.includes('aktif') || lowerUserMsg.includes('hidup'))) {
+        const isOff = /\b(off|mati|nonaktif|disable|tutup)\b/i.test(lowerUserMsg);
+        const isOn = /\b(on|hidup|aktif|enable|buka)\b/i.test(lowerUserMsg);
+        const enableAuto = isOn ? true : (isOff ? false : !lowerUserMsg.includes('off') && !lowerUserMsg.includes('mati'));
+        updateChatAiPrefs(from, { autoReply: enableAuto });
         return sock.sendMessage(from, {
-            text: `✅ Balas otomatis AI di chat ini sekarang *${enable ? 'AKTIF' : 'NONAKTIF'}*.`
+            text: `✅ Balas otomatis AI di chat ini sekarang *${enableAuto ? 'AKTIF' : 'NONAKTIF'}*.`
         }, { quoted: msg });
     }
 
-    if (/^nimbrung\s+(on|off)$/i.test(userMessage)) {
-        const enable = /on$/i.test(userMessage);
-        updateChatAiPrefs(from, { nimbrung: enable });
+    if (lowerUserMsg.includes('nimbrung') && (lowerUserMsg.includes('on') || lowerUserMsg.includes('off') || lowerUserMsg.includes('mati') || lowerUserMsg.includes('aktif') || lowerUserMsg.includes('hidup'))) {
+        const isOff = /\b(off|mati|nonaktif|disable|tutup)\b/i.test(lowerUserMsg);
+        const isOn = /\b(on|hidup|aktif|enable|buka)\b/i.test(lowerUserMsg);
+        const enableNimbrung = isOn ? true : (isOff ? false : !lowerUserMsg.includes('off') && !lowerUserMsg.includes('mati'));
+        updateChatAiPrefs(from, { nimbrung: enableNimbrung });
         return sock.sendMessage(from, {
-            text: `✅ AI nimbrung otomatis di grup ini sekarang *${enable ? 'AKTIF' : 'NONAKTIF'}*.`
+            text: `✅ AI nimbrung otomatis di grup ini sekarang *${enableNimbrung ? 'AKTIF' : 'NONAKTIF'}*.`
         }, { quoted: msg });
     }
 
@@ -517,7 +523,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
             const { reply } = await askLocalAI({
                 chatId: from,
                 prompt: `${senderName}: ${cleanText}`,
-                system: 'Kamu adalah MR.A Bot yang ramah di chat pribadi WhatsApp. Balas pesan user dengan santai, hangat, dan ringkas dalam Bahasa Indonesia (maksimal 2-3 kalimat, jangan kaku seperti robot).',
+                system: 'Kamu adalah teman ngobrol AI yang asyik, santai, dan natural seperti manusia di chat pribadi WhatsApp. Balas pesan user dengan bahasa gaul/sehari-hari yang luwes, ramah, hangat, dan ringkas (1-3 kalimat saja, tanpa awalan robotik atau kaku).',
                 maxTokens: 220,
                 temperature: 0.75,
                 keepHistory: true,
