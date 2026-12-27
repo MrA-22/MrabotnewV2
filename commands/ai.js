@@ -83,44 +83,55 @@ export function parseSendDmCommand(prompt = '', mentionedJids = []) {
     const clean = String(prompt || '').trim();
     if (!clean) return null;
 
-    // 1. Explicit pattern with phone number:
-    // "kirim pesan pribadi ke nomor 081344195326 isi pesan hai gantn=eng"
-    // "kirim wa ke 6281344195326: hai ganteng"
-    // "chat ke nomor 081344195326 pesannya halo"
-    const phoneIntentRegex = /(?:tolong\s+)?(?:kirim(?:kan)?(?:\s+pesan(?:\s+pribadi)?)?|chat|wa|pc|dm|bilang(?:in)?)\s+(?:pesan\s+(?:pribadi\s+)?)?(?:ke\s+)?(?:nomor|no\.?|wa)?\s*(\+?[0-9][0-9\s\-]{7,18}[0-9])(?:\s*(?:,|;|:|-|\bdengan\b|\bisi(?:nya)?(?:\s+pesan)?\b|\bpesan(?:nya)?\b|\bteks(?:nya)?\b|\btext\b|\bbilang\b|\bkalau\b)\s*)*([\s\S]+)$/i;
+    const cleanBodyPrefix = (raw = '') => String(raw || '')
+        .replace(/^[,;:\-\s]+/, '')
+        .replace(/^(?:dengan\s+)?(?:isi(?:\s+(?:pesan|chat|teks|text))?|pesan(?:nya)?|chat(?:nya)?|teks(?:nya)?|text|bilang(?:in)?|yaitu)\s*[:=\-]?\s*/i, '')
+        .replace(/^["']|["']$/g, '')
+        .trim();
 
-    const m = clean.match(phoneIntentRegex);
-    if (m) {
-        const digits = normalizePhoneDigits(m[1]);
-        const message = String(m[2] || '')
-            .replace(/^(?:isi(?:\s+pesan)?|pesan(?:nya)?|teks(?:nya)?|text)\s*[:=\-]?\s*/i, '')
-            .replace(/^["']|["']$/g, '')
-            .trim();
-        if (digits && message) {
-            return { targetDigits: digits, targetJid: `${digits}@s.whatsapp.net`, message };
-        }
-    }
-
-    // 2. Alternative order: "kirim pesan hai ganteng ke nomor 081344195326"
-    const altOrderRegex = /(?:tolong\s+)?(?:kirim(?:kan)?(?:\s+pesan(?:\s+pribadi)?)?)\s+(?:isi(?:nya)?\s+)?["']?([\s\S]+?)["']?\s+ke\s+(?:nomor|no\.?|wa)\s*(\+?[0-9][0-9\s\-]{7,18}[0-9])\s*$/i;
-    const mAlt = clean.match(altOrderRegex);
-    if (mAlt) {
-        const digits = normalizePhoneDigits(mAlt[2]);
-        const message = String(mAlt[1] || '').trim();
-        if (digits && message) {
-            return { targetDigits: digits, targetJid: `${digits}@s.whatsapp.net`, message };
-        }
-    }
-
-    // 3. Mentioned @user: "kirim pesan pribadi ke @user isi pesan halo"
+    // 1. Mentioned @user: "kirim pesan pribadi ke @user isi pesan halo" / "chat pribadi @user isi chat halo"
     if (Array.isArray(mentionedJids) && mentionedJids.length > 0) {
-        const mentionIntentRegex = /(?:tolong\s+)?(?:kirim(?:kan)?(?:\s+pesan(?:\s+pribadi)?)?|chat|pc|dm)\s+(?:ke\s+)?@\S+\s*(?:(?:isi(?:\s+pesan)?|pesan(?:nya)?|teks|[:\-])\s*)?([\s\S]+)$/i;
+        const mentionIntentRegex = /(?:tolong\s+)?(?:kirim(?:kan)?(?:\s+(?:pesan|chat)(?:\s+pribadi)?)?|chat(?:\s+pribadi)?|pc|dm|wa)\s+(?:(?:ke|untuk)\s+)?@\S+\s*([\s\S]+)$/i;
         const mTag = clean.match(mentionIntentRegex);
         if (mTag) {
-            const message = String(mTag[1] || '').trim();
+            const message = cleanBodyPrefix(mTag[1]);
             if (message) {
                 return { targetDigits: '', targetJid: mentionedJids[0], message };
             }
+        }
+    }
+
+    // 2. Flexible intent before phone number (ignoring @mentions):
+    // e.g. "kirim pesan pribadi ke nomor 0813... isi pesan ...",
+    //      "chat pribadi 0813... isi chat ...",
+    //      "chat pribadi nomor ini 0813... isi pesan ...",
+    //      "pc ke 0813...: halo"
+    const hasSendAction = /\b(?:kirim(?:kan)?|chat|wa|pc|dm|bilang(?:in)?|sampaikan|sampein)\b/i.test(clean);
+    if (hasSendAction) {
+        const numMatch = clean.match(/(?:^|[\s:,(])(\+?(?:62|08|8)[0-9\s\-]{6,17}[0-9])(?=$|[\s:,.)])/);
+        if (numMatch && typeof numMatch.index === 'number') {
+            const numStart = numMatch.index + (numMatch[0].length - numMatch[1].length);
+            const beforeNum = clean.slice(0, numStart).trim();
+            const afterNum = clean.slice(numStart + numMatch[1].length).trim();
+            const digits = normalizePhoneDigits(numMatch[1]);
+
+            if (digits && /\b(?:kirim(?:kan)?|chat|wa|pc|dm|bilang(?:in)?|sampaikan|sampein)\b/i.test(beforeNum)) {
+                const body = cleanBodyPrefix(afterNum);
+                if (body) {
+                    return { targetDigits: digits, targetJid: `${digits}@s.whatsapp.net`, message: body };
+                }
+            }
+        }
+    }
+
+    // 3. Alternative order: "kirim pesan hai ganteng ke nomor 081344195326"
+    const altOrderRegex = /(?:tolong\s+)?(?:kirim(?:kan)?(?:\s+(?:pesan|chat)(?:\s+pribadi)?)?|chat|pc|dm)\s+(?:isi(?:\s+(?:pesan|chat))?\s+)?["']?([\s\S]+?)["']?\s+(?:ke|untuk)\s+(?:nomor|no\.?|wa)(?:\s+ini)?\s*(\+?[0-9][0-9\s\-]{7,18}[0-9])\s*$/i;
+    const mAlt = clean.match(altOrderRegex);
+    if (mAlt) {
+        const digits = normalizePhoneDigits(mAlt[2]);
+        const message = cleanBodyPrefix(mAlt[1]);
+        if (digits && message) {
+            return { targetDigits: digits, targetJid: `${digits}@s.whatsapp.net`, message };
         }
     }
 
