@@ -146,9 +146,40 @@ def write_wav_file(out_path: str, samples, sample_rate: int):
         wf.writeframes(bytes(frames))
 
 
+def patch_torchaudio_load_soundfile():
+    """Avoid torchaudio >=2.9 torchcodec backend requiring CUDA libnvrtc.so on CPU VPS."""
+    try:
+        import numpy as np
+        import soundfile as sf
+        import torch
+        import torchaudio
+
+        if getattr(torchaudio, "_mrabot_sf_patched", False):
+            return
+
+        orig_load = torchaudio.load
+
+        def _soundfile_load(uri, *args, **kwargs):
+            try:
+                data, sr = sf.read(str(uri), dtype="float32", always_2d=True)
+                # soundfile gives [frames, channels]; torchaudio expects [channels, frames]
+                tensor = torch.from_numpy(np.ascontiguousarray(data.T))
+                return tensor, int(sr)
+            except Exception:
+                return orig_load(uri, *args, **kwargs)
+
+        torchaudio.load = _soundfile_load
+        torchaudio._mrabot_sf_patched = True
+        log_err("torchaudio.load memakai backend soundfile (aman untuk CPU tanpa CUDA)")
+    except Exception as exc:
+        log_err(f"Catatan patch torchaudio: {exc}")
+
+
 class F5IndoEngine:
     def __init__(self, model_dir: str, ckpt_file: str = "", vocab_file: str = "", threads: int = 2, device: str = ""):
         import torch
+
+        patch_torchaudio_load_soundfile()
 
         self.model_dir = Path(model_dir).expanduser().resolve()
         self.ckpt_path = find_checkpoint(self.model_dir, ckpt_file or os.environ.get("F5TTS_CKPT_FILE", ""))
