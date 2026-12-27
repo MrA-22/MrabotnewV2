@@ -6,6 +6,7 @@ import figlet from "figlet";
 import moment from "moment";
 import fs from "fs";
 import path from "path";
+import os from "os";
 import { startDashboardBridge } from "./dashboard_bridge.js"
 import messageHandler from "./handlers/messageHandler.js";
 import { getGroupConfig, saveGroupConfig } from './moduls/config.js';
@@ -954,6 +955,73 @@ app.get("/", (req, res) => {
     res.send("✅ Stevia API RUNNING 🚀");
 });
 
+let lastCpuTimes = null;
+
+function readCpuUsagePercent() {
+    const cpus = os.cpus() || [];
+    let idle = 0;
+    let total = 0;
+    for (const cpu of cpus) {
+        const t = cpu.times || {};
+        idle += t.idle || 0;
+        total += (t.user || 0) + (t.nice || 0) + (t.sys || 0) + (t.idle || 0) + (t.irq || 0);
+    }
+    const prev = lastCpuTimes;
+    lastCpuTimes = { idle, total };
+    if (!prev || total <= prev.total) {
+        const load1 = os.loadavg?.()[0] || 0;
+        return cpus.length ? Math.min(100, Math.max(0, Math.round((load1 / cpus.length) * 100))) : 0;
+    }
+    const diffIdle = idle - prev.idle;
+    const diffTotal = total - prev.total;
+    if (diffTotal <= 0) return 0;
+    return Math.min(100, Math.max(0, Math.round((1 - diffIdle / diffTotal) * 100)));
+}
+
+function getSystemMetrics() {
+    const totalMem = os.totalmem() || 0;
+    const freeMem = os.freemem() || 0;
+    const usedMem = Math.max(0, totalMem - freeMem);
+    const memPct = totalMem > 0 ? Math.min(100, Math.round((usedMem / totalMem) * 100)) : 0;
+
+    const cpus = os.cpus() || [];
+    const cpuPct = readCpuUsagePercent();
+    const loadAvg1m = Number((os.loadavg?.()[0] || 0).toFixed(2));
+
+    let disk = null;
+    try {
+        if (typeof fs.statfsSync === "function") {
+            const st = fs.statfsSync(path.resolve("."));
+            const bsize = Number(st.bsize) || 0;
+            const totalDisk = bsize * (Number(st.blocks) || 0);
+            const freeDisk = bsize * (Number(st.bavail ?? st.bfree) || 0);
+            const usedDisk = Math.max(0, totalDisk - freeDisk);
+            const diskPct = totalDisk > 0 ? Math.min(100, Math.round((usedDisk / totalDisk) * 100)) : 0;
+            disk = {
+                totalBytes: totalDisk,
+                freeBytes: freeDisk,
+                usedBytes: usedDisk,
+                usedPercent: diskPct
+            };
+        }
+    } catch {}
+
+    return {
+        cpu: {
+            percent: cpuPct,
+            cores: cpus.length || 1,
+            loadAvg1m
+        },
+        ram: {
+            totalBytes: totalMem,
+            freeBytes: freeMem,
+            usedBytes: usedMem,
+            usedPercent: memPct
+        },
+        disk
+    };
+}
+
 // DASHBOARD DATA API
 app.get("/api/dashboard", async (req, res) => {
     try {
@@ -1003,6 +1071,7 @@ app.get("/api/dashboard", async (req, res) => {
                 }
             ],
             broadcastProgress: progress,
+            system: getSystemMetrics(),
             logs: readLogsSafe(45)
         });
     } catch (err) {

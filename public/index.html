@@ -139,6 +139,48 @@
           </div>
         </div>
 
+        <!-- VPS Resources Card -->
+        <div class="bg-white border border-[#E2E8F0] rounded-xl p-5">
+          <div class="flex items-center justify-between gap-3 mb-4">
+            <h2 class="text-base font-semibold text-[#0F172A]">Sumber Daya VPS</h2>
+            <span class="text-xs text-[#64748B]">RAM, CPU &amp; sisa penyimpanan</span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div>
+              <div class="flex items-center justify-between text-xs mb-1.5">
+                <span class="font-medium text-[#64748B]">Penggunaan RAM</span>
+                <span id="vpsRamPct" class="font-semibold text-[#0F172A] tabular-nums">0%</span>
+              </div>
+              <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div id="vpsRamBar" class="h-full bg-[#0F172A] transition-all duration-300" style="width: 0%"></div>
+              </div>
+              <div id="vpsRamDetail" class="mt-1.5 text-xs text-[#64748B] tabular-nums">Memuat...</div>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between text-xs mb-1.5">
+                <span class="font-medium text-[#64748B]">Penggunaan CPU</span>
+                <span id="vpsCpuPct" class="font-semibold text-[#0F172A] tabular-nums">0%</span>
+              </div>
+              <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div id="vpsCpuBar" class="h-full bg-[#0F172A] transition-all duration-300" style="width: 0%"></div>
+              </div>
+              <div id="vpsCpuDetail" class="mt-1.5 text-xs text-[#64748B] tabular-nums">Memuat...</div>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between text-xs mb-1.5">
+                <span class="font-medium text-[#64748B]">Sisa Storage VPS</span>
+                <span id="vpsDiskFree" class="font-semibold text-[#0F172A] tabular-nums">-</span>
+              </div>
+              <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                <div id="vpsDiskBar" class="h-full bg-[#0F172A] transition-all duration-300" style="width: 0%"></div>
+              </div>
+              <div id="vpsDiskDetail" class="mt-1.5 text-xs text-[#64748B] tabular-nums">Memuat...</div>
+            </div>
+          </div>
+        </div>
+
         <!-- Middle 2-Column Split -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
           <!-- Left: QR Card -->
@@ -458,6 +500,49 @@
         document.getElementById('kpiGroups').textContent = Number(data.totalGroups || 0).toLocaleString('id-ID');
         document.getElementById('kpiUsers').textContent = Number(data.totalUsers || 0).toLocaleString('id-ID');
         document.getElementById('kpiCmdCount').textContent = data.commandCount || 0;
+
+        // VPS Resources Card
+        if (data.system) {
+          const fmtBytes = (bytes) => {
+            const b = Number(bytes) || 0;
+            if (b >= 1024 ** 3) return `${(b / 1024 ** 3).toFixed(1)} GB`;
+            if (b >= 1024 ** 2) return `${Math.round(b / 1024 ** 2)} MB`;
+            return `${Math.round(b / 1024)} KB`;
+          };
+          const barColor = (pct) => (pct >= 90 ? 'bg-[#DC2626]' : (pct >= 70 ? 'bg-[#D97706]' : 'bg-[#0F172A]'));
+
+          const ram = data.system.ram || {};
+          const ramPct = Number(ram.usedPercent) || 0;
+          document.getElementById('vpsRamPct').textContent = `${ramPct}%`;
+          const ramBar = document.getElementById('vpsRamBar');
+          ramBar.style.width = `${ramPct}%`;
+          ramBar.className = `h-full ${barColor(ramPct)} transition-all duration-300`;
+          document.getElementById('vpsRamDetail').textContent = `${fmtBytes(ram.usedBytes)} / ${fmtBytes(ram.totalBytes)} terpakai`;
+
+          const cpu = data.system.cpu || {};
+          const cpuPct = Number(cpu.percent) || 0;
+          document.getElementById('vpsCpuPct').textContent = `${cpuPct}%`;
+          const cpuBar = document.getElementById('vpsCpuBar');
+          cpuBar.style.width = `${cpuPct}%`;
+          cpuBar.className = `h-full ${barColor(cpuPct)} transition-all duration-300`;
+          document.getElementById('vpsCpuDetail').textContent = `${cpu.cores || 1} core · Load ${cpu.loadAvg1m ?? 0}`;
+
+          const disk = data.system.disk;
+          const diskFreeEl = document.getElementById('vpsDiskFree');
+          const diskBar = document.getElementById('vpsDiskBar');
+          const diskDetailEl = document.getElementById('vpsDiskDetail');
+          if (disk && disk.totalBytes > 0) {
+            const diskPct = Number(disk.usedPercent) || 0;
+            diskFreeEl.textContent = `${fmtBytes(disk.freeBytes)} tersisa`;
+            diskBar.style.width = `${diskPct}%`;
+            diskBar.className = `h-full ${barColor(diskPct)} transition-all duration-300`;
+            diskDetailEl.textContent = `${fmtBytes(disk.usedBytes)} / ${fmtBytes(disk.totalBytes)} terpakai (${diskPct}%)`;
+          } else {
+            diskFreeEl.textContent = '-';
+            diskBar.style.width = '0%';
+            diskDetailEl.textContent = 'Info storage tidak tersedia';
+          }
+        }
 
         // QR Panel
         const qrPanel = document.getElementById('qrPanelBox');
