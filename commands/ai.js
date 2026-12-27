@@ -7,7 +7,7 @@ import path from 'path';
 import yts from 'yt-search';
 import { execFile } from 'child_process';
 import { getSenderRawId, resolveToMainId } from '../moduls/user.js';
-import { areJidsSameUser } from '@whiskeysockets/baileys';
+import { areJidsSameUser, downloadMediaMessage } from '@whiskeysockets/baileys';
 import { isOwner } from './user.js';
 import {
     askLocalAI,
@@ -18,6 +18,8 @@ import {
     isLocalAIOnline,
     getOllamaConfig
 } from '../lib/localAI.js';
+import { synthesizeVoiceNoteOpus } from '../lib/tts.js';
+import { transcribeVoiceNote, getSttStatus } from '../lib/stt.js';
 
 const AI_CONFIG_FILE = path.join('./database/aichat_config.json');
 const NIMBRUNG_COOLDOWN_MS = 120_000; // 2 menit antar nimbrung otomatis di grup
@@ -49,9 +51,11 @@ function saveAiChatConfig(cfg) {
 function getChatAiPrefs(from) {
     const cfg = loadAiChatConfig();
     const entry = cfg[from] || {};
+    const mode = ['chat', 'vn', 'auto'].includes(entry.replyMode) ? entry.replyMode : 'auto';
     return {
         autoReply: entry.autoReply !== false,   // default ON (PC & reply/mention di grup)
-        nimbrung: entry.nimbrung !== false      // default ON (nimbrung di grup)
+        nimbrung: entry.nimbrung !== false,     // default ON (nimbrung di grup)
+        replyMode: mode                         // 'auto' (bebas chat/vn) | 'chat' | 'vn'
     };
 }
 
@@ -181,7 +185,7 @@ async function executeSendDm({ sock, msg, from, intent }) {
         const remain = Math.ceil((DM_SEND_COOLDOWN_MS - (Date.now() - last)) / 1000);
         if (remain > 0) {
             await sock.sendMessage(from, {
-                text: `⏳ Tunggu *${remain} detik* sebelum mengirim pesan pribadi lagi lewat *.om*.`
+                text: `⏳ Tunggu *${remain} detik* sebelum mengirim pesan pribadi lagi lewat *Stevia*.`
             }, { quoted: msg });
             return true;
         }
@@ -268,136 +272,235 @@ function saveBlacklist() {
     fs.writeFileSync(blacklistPath, JSON.stringify(imageUrlBlacklist, null, 2));
 }
 
-// ─── 🔮 AI Lokal Standalone (Ollama, tanpa API key): .om ─────────────────────────
-export async function omCommand({ sock, msg, from, text, unwrappedMsg = null }) {
-    const userMessage = String(text || '').replace(/^[!.\/]om\b/i, '').trim();
+// ─── 🌸 Stevia AI Lokal (Tanpa prefix cukup panggil "Stevia" / "Stevi" atau .stevia) ───
+const STEVIA_CHAT_SYSTEM =
+    'Kamu adalah Stevia, cewek Indonesia yang asyik, ramah, santai, cerdas, dan natural seperti teman ngobrol di WhatsApp. Jawab singkat (1-3 kalimat) memakai Bahasa Indonesia sehari-hari yang luwes dan nyambung dengan konteks. Jangan kaku seperti robot dan jangan pakai bingkai/awalan berlebihan.';
 
-    if (/^(reset|clear|hapus)$/i.test(userMessage)) {
-        resetLocalAIChat(from);
-        return sock.sendMessage(from, {
-            text: '✅ Riwayat obrolan *.om* berhasil direset!'
-        }, { quoted: msg });
+const STEVIA_VOICE_SYSTEM =
+    'Kamu adalah Stevia, cewek Indonesia yang ramah, santai, ceria, dan natural seperti manusia saat kirim voice note WhatsApp. Jawab singkat dan enak didengar (1 sampai 3 kalimat saja, maksimal 50 kata). Jangan pakai markdown, bintang, simbol, bullet list, link, atau emoji karena jawabanmu akan langsung dibacakan menjadi suara.';
+
+const TOGGLE_OFF_RE = /\b(off|mati|matiin|matikan|nonaktif|nonaktifkan|disable|tutup|stop|berhenti)\b/i;
+const TOGGLE_ON_RE = /\b(on|hidup|hidupin|aktif|aktifkan|nyala|nyalain|enable|buka|jalan)\b/i;
+const NIMBRUNG_WORD_RE = /\bnimb?r?u?n?g\b|\bnimbrng\b/i;
+const AUTO_WORD_RE = /\b(auto(?:\s*balas)?|autobalas|balas\s*otomatis)\b/i;
+
+export function extractSteviaCall(text = '') {
+    const raw = String(text || '').trim();
+    if (!raw) return null;
+
+    // 1. With command prefix: .stevia / !stevia / /stevi / #stevia / .steviavn
+    const prefixedVn = raw.match(/^[!.\/#]stevi?a?vn\b[\s,:;\-]*(.*)$/is);
+    if (prefixedVn) {
+        return { hasPrefix: true, body: prefixedVn[1].trim(), forcedChannel: 'vn' };
+    }
+    const prefixed = raw.match(/^[!.\/#](?:stevia|stevi)\b[\s,:;\-]*(.*)$/is);
+    if (prefixed) {
+        return { hasPrefix: true, body: prefixed[1].trim(), forcedChannel: null };
     }
 
-    const lowerUserMsg = userMessage.toLowerCase();
-
-    if (lowerUserMsg.includes('auto') && (lowerUserMsg.includes('on') || lowerUserMsg.includes('off') || lowerUserMsg.includes('mati') || lowerUserMsg.includes('aktif') || lowerUserMsg.includes('hidup'))) {
-        const isOff = /\b(off|mati|nonaktif|disable|tutup)\b/i.test(lowerUserMsg);
-        const isOn = /\b(on|hidup|aktif|enable|buka)\b/i.test(lowerUserMsg);
-        const enableAuto = isOn ? true : (isOff ? false : !lowerUserMsg.includes('off') && !lowerUserMsg.includes('mati'));
-        updateChatAiPrefs(from, { autoReply: enableAuto });
-        return sock.sendMessage(from, {
-            text: `✅ Balas otomatis AI di chat ini sekarang *${enableAuto ? 'AKTIF' : 'NONAKTIF'}*.`
-        }, { quoted: msg });
+    // 2. Prefixless call at start of message (optional casual greeting before name)
+    const direct = raw.match(/^(?:(?:hai+|halo+|hallo+|hi+|hey+|hei+|eh|oi+|woy+|p+|yah|ok(?:e|ey)?)\s+)?(?:stevia|stevi)\b[\s,:;!?.~-]*(.*)$/is);
+    if (direct) {
+        return { hasPrefix: false, body: direct[1].trim(), forcedChannel: null };
     }
 
-    if (lowerUserMsg.includes('nimbrung') && (lowerUserMsg.includes('on') || lowerUserMsg.includes('off') || lowerUserMsg.includes('mati') || lowerUserMsg.includes('aktif') || lowerUserMsg.includes('hidup'))) {
-        const isOff = /\b(off|mati|nonaktif|disable|tutup)\b/i.test(lowerUserMsg);
-        const isOn = /\b(on|hidup|aktif|enable|buka)\b/i.test(lowerUserMsg);
-        const enableNimbrung = isOn ? true : (isOff ? false : !lowerUserMsg.includes('off') && !lowerUserMsg.includes('mati'));
-        updateChatAiPrefs(from, { nimbrung: enableNimbrung });
-        return sock.sendMessage(from, {
-            text: `✅ AI nimbrung otomatis di grup ini sekarang *${enableNimbrung ? 'AKTIF' : 'NONAKTIF'}*.`
-        }, { quoted: msg });
-    }
+    return null;
+}
 
-    if (/^status$/i.test(userMessage)) {
-        const online = await isLocalAIOnline(1500);
-        const prefs = getChatAiPrefs(from);
-        const cfg = getOllamaConfig();
-        return sock.sendMessage(from, {
-            text: `╭──🧠 *STATUS AI LOKAL* ──⬣
-│ ⚙️ Status    : ${online ? '🟢 Online' : '🔴 Offline'}
-│ 🤖 Model     : ${cfg.model}
-│ 💬 Auto Balas: ${prefs.autoReply ? 'ON' : 'OFF'}
-│ 👥 Nimbrung  : ${prefs.nimbrung ? 'ON' : 'OFF'}
-╰⬣`
-        }, { quoted: msg });
-    }
+function parseSteviaControl(rawBody = '', { strictBare = false } = {}) {
+    const body = String(rawBody || '').trim();
+    if (!body) return null;
+    const lower = body.toLowerCase().replace(/\s+/g, ' ');
 
-    if (!userMessage) {
-        return sock.sendMessage(from, {
-            text:
-`╭──🧠 *PERINTAH AI (.om)* ──⬣
-│ • *.om <pertanyaan>* — Tanya AI lokal
-│ • *.om kirim pesan pribadi ke nomor 08xx isi pesan ...*
-│ • *.om auto on/off* — Aktif/matikan balas chat
-│ • *.om nimbrung on/off* — Aktif/matikan nimbrung grup
-│ • *.om status* — Cek status Ollama & mode AI
-│ • *.om reset* — Hapus memori chat
-╰⬣`
-        }, { quoted: msg });
-    }
-
-    if (msg?.key) {
-        await sock.sendMessage(from, {
-            react: { text: '⏳', key: msg.key }
-        }).catch(() => {});
-    }
-
-    // 0. Cek perintah kirim pesan pribadi ke nomor WA (regex cepat -> fallback ekstraksi Ollama)
-    const mentionedJids =
-        unwrappedMsg?.extendedTextMessage?.contextInfo?.mentionedJid ||
-        msg?.message?.extendedTextMessage?.contextInfo?.mentionedJid ||
-        [];
-
-    let dmIntent = parseSendDmCommand(userMessage, mentionedJids);
-
-    if (!dmIntent && /\b(kirim|chat|wa|pc|dm|bilang)\b/i.test(userMessage) && /\+?[0-9][0-9\s\-]{7,18}[0-9]/.test(userMessage)) {
-        try {
-            const { reply: jsonRaw } = await askLocalAI({
-                prompt: `Ekstrak nomor WA dan isi pesan dari kalimat berikut. Balas HANYA JSON valid format {"phone":"...","message":"..."} tanpa penjelasan lain:\n"${userMessage}"`,
-                system: 'Return strictly valid JSON with keys "phone" and "message".',
-                maxTokens: 120,
-                temperature: 0,
-                keepHistory: false,
-                timeoutMs: 15_000
-            });
-            const jsonMatch = jsonRaw.match(/\{[\s\S]*\}/);
-            if (jsonMatch) {
-                const parsed = JSON.parse(jsonMatch[0]);
-                const digits = normalizePhoneDigits(parsed.phone || '');
-                const body = String(parsed.message || '').trim();
-                if (digits && body) {
-                    dmIntent = { targetDigits: digits, targetJid: `${digits}@s.whatsapp.net`, message: body };
-                }
-            }
-        } catch {}
-    }
-
-    if (dmIntent) {
-        try {
-            await executeSendDm({ sock, msg, from, intent: dmIntent });
-            return;
-        } catch (dmErr) {
-            await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {});
-            await sock.sendMessage(from, {
-                text: `❌ Gagal mengirim pesan pribadi: ${dmErr.message || 'Terjadi kesalahan.'}`
-            }, { quoted: msg });
-            return;
+    if (!strictBare) {
+        if (/^(?:reset|clear|hapus(?:\s+(?:memori|chat|riwayat|ingatan))?)(?:\s+(?:dong|ya|plis|nih))?$/i.test(lower)) {
+            return { type: 'reset' };
+        }
+        if (/^(?:status|cek\s*status|info)(?:\s+(?:stevia|stevi|ai))?$/i.test(lower)) {
+            return { type: 'status' };
+        }
+        if (/^(?:help|bantuan|perintah|cmd|command)$/i.test(lower)) {
+            return { type: 'help' };
         }
     }
 
-    // 1. Utamakan AI Lokal Standalone (Ollama di VPS, tanpa API key)
-    try {
-        const { reply, model } = await askLocalAI({
-            chatId: from,
-            prompt: userMessage,
-            keepHistory: true
-        });
+    // Check strict toggle words so normal sentences like "aku mau nimbrung" are never hijacked
+    const hasOff = TOGGLE_OFF_RE.test(lower);
+    const hasOn = TOGGLE_ON_RE.test(lower);
+    const wordCount = lower.split(' ').length;
 
+    if ((hasOn || hasOff) && wordCount <= (strictBare ? 4 : 7)) {
+        if (NIMBRUNG_WORD_RE.test(lower)) {
+            return { type: 'nimbrung', enable: hasOn && !hasOff ? true : !hasOff };
+        }
+        if (AUTO_WORD_RE.test(lower) || (!strictBare && /\bai\b/i.test(lower))) {
+            return { type: 'auto', enable: hasOn && !hasOff ? true : !hasOff };
+        }
+        if (!strictBare && /\b(?:vn|voice\s*note|suara)\b/i.test(lower)) {
+            return { type: 'mode', mode: hasOff ? 'chat' : 'vn' };
+        }
+    }
+
+    if (wordCount <= (strictBare ? 3 : 5)) {
+        if (/^(?:mode\s+)?(?:vn|voice\s*note|suara)$/i.test(lower) || /^(?:balas|jawab)\s+(?:pake|pakai|via|di)?\s*vn$/i.test(lower)) {
+            return { type: 'mode', mode: 'vn' };
+        }
+        if (/^(?:mode\s+)?(?:chat|teks|text)$/i.test(lower) || /^(?:balas|jawab)\s+(?:pake|pakai|via|di)?\s*(?:chat|teks|text)$/i.test(lower)) {
+            return { type: 'mode', mode: 'chat' };
+        }
+        if (/^(?:mode\s+)?(?:auto|bebas|campur|normal)$/i.test(lower)) {
+            return { type: 'mode', mode: 'auto' };
+        }
+    }
+
+    return null;
+}
+
+function parseReplyChannel(body = '', forcedChannel = null) {
+    let prompt = String(body || '').trim();
+    if (forcedChannel) return { channel: forcedChannel, prompt };
+
+    // Explicit VN prefix: "vn <msg>", "divn <msg>", "di vn <msg>", "suara <msg>", "voicenote <msg>"
+    const vnLead = prompt.match(/^(?:di\s*vn|vn|voice\s*note|voicenote|suara)\b[\s,:;\-]*(.+)$/is);
+    if (vnLead && vnLead[1].trim()) {
+        return { channel: 'vn', prompt: vnLead[1].trim() };
+    }
+
+    // Explicit chat prefix: "chat <msg>", "teks <msg>", "text <msg>"
+    const chatLead = prompt.match(/^(?:di\s*chat|chat|teks|text)\b[\s,:;\-]*(.+)$/is);
+    if (chatLead && chatLead[1].trim()) {
+        return { channel: 'chat', prompt: chatLead[1].trim() };
+    }
+
+    // Inline phrasing: "balas pakai vn ...", "jawab di vn ...", "ceritain pakai suara ..."
+    if (/\b(?:balas|jawab|kirim|ngomong|bicara|sebut|jelasin|ceritain|bacain)\s+(?:(?:di|pake|pakai|via|lewat|dengan)\s+)?(?:vn|voice\s*note|suara)\b/i.test(prompt) ||
+        /\b(?:pake|pakai|via|di)\s+vn\b/i.test(prompt)) {
+        const cleaned = prompt
+            .replace(/\b(?:balas|jawab|kirim)\s+(?:(?:di|pake|pakai|via|lewat|dengan)\s+)?(?:vn|voice\s*note|suara)\b/ig, '')
+            .replace(/\b(?:pake|pakai|via|di)\s+vn\b/ig, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        return { channel: 'vn', prompt: cleaned || prompt };
+    }
+
+    if (/\b(?:balas|jawab|kirim)\s+(?:(?:di|pake|pakai|via|dengan)\s+)?(?:chat|teks|text|tulisan)\b/i.test(prompt)) {
+        const cleaned = prompt
+            .replace(/\b(?:balas|jawab|kirim)\s+(?:(?:di|pake|pakai|via|dengan)\s+)?(?:chat|teks|text|tulisan)\b/ig, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        return { channel: 'chat', prompt: cleaned || prompt };
+    }
+
+    return { channel: 'default', prompt };
+}
+
+function shouldSendAsVoiceNote({ channel, fromIncomingVn, replyMode, prompt, replyText }) {
+    if (channel === 'vn') return true;
+    if (channel === 'chat') return false;
+    if (fromIncomingVn) return true;
+    if (replyMode === 'vn') return true;
+    if (replyMode === 'chat') return false;
+
+    // 'auto' mode: naturally mixes text chat and female voice note replies
+    const cleanReply = String(replyText || '').trim();
+    if (!cleanReply || cleanReply.length > 260) return false;
+    if (/https?:\/\/|```|\n\s*[-*•\d]+\./i.test(cleanReply)) return false;
+
+    const voiceFriendly = /\b(sapa|halo|hai|pagi|siang|sore|malam|cerita|ceritain|lelucon|gombal|pantun|curhat|semangat|hibur|kangen|ngantuk|bosen|bosan|nyanyi|suara|vn)\b/i.test(String(prompt || ''));
+    return voiceFriendly || Math.random() < 0.35;
+}
+
+async function handleSteviaControlAction({ sock, msg, from, control }) {
+    if (control.type === 'reset') {
+        resetLocalAIChat(from);
         await sock.sendMessage(from, {
-            text: `╭──🧠 *AI Bot (${model})* ──⬣\n│ ${reply}\n╰⬣`
+            text: '✅ Oke, memori obrolan Stevia di chat ini udah direset ya!'
         }, { quoted: msg });
+        return true;
+    }
 
+    if (control.type === 'auto') {
+        updateChatAiPrefs(from, { autoReply: control.enable });
         await sock.sendMessage(from, {
-            react: { text: '✅', key: msg.key }
-        }).catch(() => {});
-        return;
-    } catch (localErr) {
-        console.warn('⚠️ Ollama lokal tidak tersedia:', localErr.message);
+            text: `✅ Auto-balas Stevia di chat ini sekarang *${control.enable ? 'AKTIF' : 'NONAKTIF'}*.`
+        }, { quoted: msg });
+        return true;
+    }
 
-        // 2. Fallback opsional ke OpenRouter HANYA jika OPENROUTER_API_KEY diisi
+    if (control.type === 'nimbrung') {
+        updateChatAiPrefs(from, { nimbrung: control.enable });
+        await sock.sendMessage(from, {
+            text: `✅ Nimbrung otomatis Stevia di grup ini sekarang *${control.enable ? 'AKTIF' : 'NONAKTIF'}*.`
+        }, { quoted: msg });
+        return true;
+    }
+
+    if (control.type === 'mode') {
+        updateChatAiPrefs(from, { replyMode: control.mode });
+        const label = control.mode === 'vn' ? 'Selalu Voice Note (suara cewek)' : (control.mode === 'chat' ? 'Selalu Chat Teks' : 'Bebas (Chat & VN)');
+        await sock.sendMessage(from, {
+            text: `✅ Mode balasan Stevia sekarang: *${label}*.`
+        }, { quoted: msg });
+        return true;
+    }
+
+    if (control.type === 'status') {
+        const online = await isLocalAIOnline(1500);
+        const prefs = getChatAiPrefs(from);
+        const cfg = getOllamaConfig();
+        const stt = await getSttStatus();
+        const modeLabel = prefs.replyMode === 'vn' ? 'VN' : (prefs.replyMode === 'chat' ? 'Chat' : 'Bebas (Chat/VN)');
+        await sock.sendMessage(from, {
+            text: `╭──🌸 *STATUS STEVIA* ──⬣
+│ ⚙️ AI Lokal  : ${online ? '🟢 Online' : '🔴 Offline'}
+│ 🤖 Model     : ${cfg.model}
+│ 💬 Auto Balas: ${prefs.autoReply ? 'ON' : 'OFF'}
+│ 👥 Nimbrung  : ${prefs.nimbrung ? 'ON' : 'OFF'}
+│ 🎙️ Mode Balas: ${modeLabel}
+│ 👂 Dengar VN : ${stt.available ? `🟢 ${stt.engine}` : '⚪ Belum aktif'}
+╰⬣`
+        }, { quoted: msg });
+        return true;
+    }
+
+    if (control.type === 'help') {
+        await sock.sendMessage(from, {
+            text:
+`╭──🌸 *STEVIA AI* ──⬣
+│ Tanpa titik pun bisa! Tinggal panggil:
+│ • *stevia <obrolan>* / *stevi <obrolan>*
+│ • *stevia vn <pesan>* — Balas pakai VN cewek
+│ • *stevia chat <pesan>* — Balas pakai teks
+│ • *stevia kirim pesan pribadi ke 08xx isi ...*
+│
+│ Pengaturan (pakai *.stevia* atau *stevia*):
+│ • *stevia auto on/off*
+│ • *stevia nimbrung on/off*
+│ • *stevia mode vn / chat / auto*
+│ • *stevia status* · *stevia reset*
+╰⬣`
+        }, { quoted: msg });
+        return true;
+    }
+
+    return false;
+}
+
+async function generateSteviaText({ from, prompt, system, maxTokens = 240, temperature = 0.78 }) {
+    try {
+        const { reply } = await askLocalAI({
+            chatId: from,
+            prompt,
+            system,
+            maxTokens,
+            temperature,
+            keepHistory: true,
+            timeoutMs: 90_000
+        });
+        return { reply, error: null };
+    } catch (localErr) {
+        console.warn('⚠️ Ollama lokal tidak tersedia (Stevia):', localErr.message);
+
         const apiKey = process.env.OPENROUTER_API_KEY;
         if (apiKey) {
             try {
@@ -406,13 +509,10 @@ export async function omCommand({ sock, msg, from, text, unwrappedMsg = null }) 
                     {
                         model: 'deepseek/deepseek-chat',
                         messages: [
-                            {
-                                role: 'system',
-                                content: 'Kamu adalah AI yang selalu menjawab dalam Bahasa Indonesia dengan jelas, sopan, dan mudah dipahami.'
-                            },
-                            { role: 'user', content: userMessage }
+                            { role: 'system', content: system },
+                            { role: 'user', content: prompt }
                         ],
-                        max_tokens: 350
+                        max_tokens: maxTokens
                     },
                     {
                         headers: {
@@ -423,27 +523,171 @@ export async function omCommand({ sock, msg, from, text, unwrappedMsg = null }) 
                     }
                 );
                 const aiResponse = response.data?.choices?.[0]?.message?.content?.trim();
-                if (aiResponse) {
-                    await sock.sendMessage(from, {
-                        text: `╭──🧠 *AI Bot* ──⬣\n│ ${aiResponse}\n╰⬣`
-                    }, { quoted: msg });
-                    return;
-                }
+                if (aiResponse) return { reply: aiResponse, error: null };
             } catch (err) {
-                console.error('OpenRouter fallback error:', err.response?.data || err.message);
+                console.error('OpenRouter fallback error (Stevia):', err.response?.data || err.message);
             }
         }
 
-        await sock.sendMessage(from, {
-            react: { text: '❌', key: msg.key }
-        }).catch(() => {});
-        await sock.sendMessage(from, {
-            text: `╭──🚫 *AI LOKAL BELUM SIAP* ──⬣\n│ ${localErr.message}\n╰⬣`.trim()
-        }, { quoted: msg });
+        return { reply: '', error: localErr };
     }
 }
 
-// ─── 💬 Auto-Reply Chat Pribadi & Nimbrung / Balas di Grup ─────────────────────────
+async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fromIncomingVn }) {
+    const prefs = getChatAiPrefs(from);
+    const sendVn = shouldSendAsVoiceNote({
+        channel,
+        fromIncomingVn,
+        replyMode: prefs.replyMode,
+        prompt,
+        replyText
+    });
+
+    if (sendVn) {
+        await sock.sendPresenceUpdate?.('recording', from)?.catch?.(() => {});
+        try {
+            const vn = await synthesizeVoiceNoteOpus(replyText);
+            await sock.sendMessage(from, {
+                audio: vn.buffer,
+                mimetype: vn.mimetype,
+                ptt: true
+            }, { quoted: msg });
+            await sock.sendMessage(from, { react: { text: '✅', key: msg.key } }).catch(() => {});
+            return;
+        } catch (ttsErr) {
+            console.error('❌ TTS Voice Note error (Stevia):', ttsErr.message);
+        } finally {
+            await sock.sendPresenceUpdate?.('paused', from)?.catch?.(() => {});
+        }
+    }
+
+    await sock.sendMessage(from, { text: replyText }, { quoted: msg });
+    await sock.sendMessage(from, { react: { text: '✅', key: msg.key } }).catch(() => {});
+}
+
+export async function steviaCommand({
+    sock,
+    msg,
+    from,
+    isGroup = false,
+    senderName = 'Teman',
+    text = '',
+    unwrappedMsg = null,
+    forcedChannel = null,
+    fromIncomingVn = false,
+    rawBodyOverride = null
+}) {
+    let body = rawBodyOverride;
+    let detectedForced = forcedChannel;
+    if (body === null || body === undefined) {
+        const call = extractSteviaCall(text);
+        body = call ? call.body : String(text || '').replace(/^[!.\/#](?:stevia|stevi)\b/i, '').trim();
+        if (!detectedForced && call?.forcedChannel) detectedForced = call.forcedChannel;
+    }
+
+    // 1. Check control commands FIRST (never forwarded to AI!)
+    const control = parseSteviaControl(body, { strictBare: false });
+    if (control) {
+        return handleSteviaControlAction({ sock, msg, from, control });
+    }
+
+    if (!body) {
+        return handleSteviaControlAction({ sock, msg, from, control: { type: 'help' } });
+    }
+
+    // 2. Check DM send intent: "stevia kirim pesan pribadi ke nomor 08xx isi ..."
+    const mentionedJids =
+        unwrappedMsg?.extendedTextMessage?.contextInfo?.mentionedJid ||
+        msg?.message?.extendedTextMessage?.contextInfo?.mentionedJid ||
+        [];
+
+    let dmIntent = parseSendDmCommand(body, mentionedJids);
+
+    if (!dmIntent && /\b(kirim|chat|wa|pc|dm|bilang)\b/i.test(body) && /\+?[0-9][0-9\s\-]{7,18}[0-9]/.test(body)) {
+        try {
+            const { reply: jsonRaw } = await askLocalAI({
+                prompt: `Ekstrak nomor WA dan isi pesan dari kalimat berikut. Balas HANYA JSON valid format {"phone":"...","message":"..."} tanpa penjelasan lain:\n"${body}"`,
+                system: 'Return strictly valid JSON with keys "phone" and "message".',
+                maxTokens: 120,
+                temperature: 0,
+                keepHistory: false,
+                timeoutMs: 15_000
+            });
+            const jsonMatch = jsonRaw.match(/\{[\s\S]*\}/);
+            if (jsonMatch) {
+                const parsed = JSON.parse(jsonMatch[0]);
+                const digits = normalizePhoneDigits(parsed.phone || '');
+                const dmBody = String(parsed.message || '').trim();
+                if (digits && dmBody) {
+                    dmIntent = { targetDigits: digits, targetJid: `${digits}@s.whatsapp.net`, message: dmBody };
+                }
+            }
+        } catch {}
+    }
+
+    if (dmIntent) {
+        try {
+            await executeSendDm({ sock, msg, from, intent: dmIntent });
+            return true;
+        } catch (dmErr) {
+            await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {});
+            await sock.sendMessage(from, {
+                text: `❌ Gagal mengirim pesan pribadi: ${dmErr.message || 'Terjadi kesalahan.'}`
+            }, { quoted: msg });
+            return true;
+        }
+    }
+
+    // 3. Parse channel preference (explicit VN / explicit Chat / default auto mode)
+    const { channel, prompt: cleanPrompt } = parseReplyChannel(body, detectedForced);
+    const prefs = getChatAiPrefs(from);
+    const expectVoice = channel === 'vn' || fromIncomingVn || (channel === 'default' && prefs.replyMode === 'vn');
+
+    if (msg?.key) {
+        await sock.sendMessage(from, {
+            react: { text: expectVoice ? '🎙️' : '💬', key: msg.key }
+        }).catch(() => {});
+    }
+
+    const recentCtx = isGroup ? (groupContextMap.get(from) || []).slice(-6).join('\n') : '';
+    const finalPrompt = isGroup && recentCtx
+        ? `Obrolan grup terbaru:\n${recentCtx}\n\n${senderName} bilang ke kamu: ${cleanPrompt}`
+        : `${senderName}: ${cleanPrompt}`;
+
+    const { reply, error } = await generateSteviaText({
+        from,
+        prompt: finalPrompt,
+        system: expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM,
+        maxTokens: expectVoice ? 200 : 260,
+        temperature: 0.78
+    });
+
+    if (!reply) {
+        await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {});
+        await sock.sendMessage(from, {
+            text: `╭──🚫 *STEVIA BELUM SIAP* ──⬣\n│ ${error?.message || 'AI lokal belum merespons.'}\n╰⬣`.trim()
+        }, { quoted: msg });
+        return true;
+    }
+
+    const state = groupNimbrungState.get(from) || { lastAiAt: 0, msgCount: 0 };
+    state.lastAiAt = Date.now();
+    state.msgCount = 0;
+    groupNimbrungState.set(from, state);
+
+    await sendSteviaReply({
+        sock,
+        msg,
+        from,
+        prompt: cleanPrompt,
+        replyText: reply,
+        channel,
+        fromIncomingVn
+    });
+    return true;
+}
+
+// ─── 💬 Auto-Reply Chat Pribadi, Incoming VN & Nimbrung / Balas di Grup ────────────
 function recordGroupContextLine(chatId, senderName, text) {
     if (!chatId || !text) return;
     if (!groupContextMap.has(chatId) && groupContextMap.size >= 200) {
@@ -478,16 +722,99 @@ function hasActiveTriviaGame(from, contextInfo) {
     return false;
 }
 
+export async function handleIncomingVoiceNote({ sock, msg, from, isGroup, senderName, unwrappedMsg }) {
+    const audioMsg = unwrappedMsg?.audioMessage;
+    if (!audioMsg) return false;
+
+    const seconds = Number(audioMsg.seconds || 0);
+    const fileLen = Number(audioMsg.fileLength || 0);
+    if (seconds > 45 || fileLen > 3 * 1024 * 1024) return false;
+
+    const contextInfo = getQuotedContextInfo(unwrappedMsg, msg);
+    if (hasActiveTriviaGame(from, contextInfo)) return false;
+
+    const botJid = sock?.user?.id;
+    const botLid = sock?.user?.lid;
+    const quotedParticipant = contextInfo?.participant || '';
+    const isReplyToBot = Boolean(
+        quotedParticipant &&
+        ((botJid && areJidsSameUser(quotedParticipant, botJid)) ||
+         (botLid && areJidsSameUser(quotedParticipant, botLid)))
+    );
+
+    const prefs = getChatAiPrefs(from);
+    if (!isGroup && !prefs.autoReply && !isReplyToBot) return false;
+
+    let audioBuf;
+    try {
+        audioBuf = await downloadMediaMessage(msg, 'buffer', {}, {
+            reuploadRequest: sock.updateMediaMessage
+        });
+    } catch {
+        return false;
+    }
+
+    const transcript = await transcribeVoiceNote(audioBuf);
+    if (!transcript) return false;
+
+    const mentionsStevia = /\b(?:stevia|stevi)\b/i.test(transcript);
+    if (isGroup && !mentionsStevia && !isReplyToBot) return false;
+
+    const stripped = transcript.replace(/^(?:(?:hai+|halo+|hi+|hey+|eh|oi+)\s+)?(?:stevia|stevi)\b[\s,:;!?.~-]*/i, '').trim() || transcript;
+
+    if (isGroup) {
+        recordGroupContextLine(from, senderName, `[VN] ${transcript}`);
+    }
+
+    return steviaCommand({
+        sock,
+        msg,
+        from,
+        isGroup,
+        senderName,
+        text: transcript,
+        unwrappedMsg,
+        forcedChannel: 'vn',
+        fromIncomingVn: true,
+        rawBodyOverride: stripped
+    });
+}
+
 export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, text, unwrappedMsg }) {
     const cleanText = String(text || '').trim();
     if (!cleanText || cleanText.length < 2) return false;
     if (/^https?:\/\/\S+$/i.test(cleanText)) return false;
 
-    const prefs = getChatAiPrefs(from);
-    if (!prefs.autoReply) return false;
-
     const contextInfo = getQuotedContextInfo(unwrappedMsg, msg);
     if (hasActiveTriviaGame(from, contextInfo)) return false;
+
+    // 1. Always intercept prefixless "stevia ..." / "stevi ..." FIRST (even if autoReply is OFF!)
+    const steviaCall = extractSteviaCall(cleanText);
+    if (steviaCall) {
+        if (isGroup) {
+            recordGroupContextLine(from, senderName, cleanText);
+        }
+        return steviaCommand({
+            sock,
+            msg,
+            from,
+            isGroup,
+            senderName,
+            text: cleanText,
+            unwrappedMsg,
+            forcedChannel: steviaCall.forcedChannel,
+            rawBodyOverride: steviaCall.body
+        });
+    }
+
+    // 2. Always intercept strict bare control phrases like "nimbrung off", "nimbung off", "auto balas off"
+    const bareControl = parseSteviaControl(cleanText, { strictBare: true });
+    if (bareControl) {
+        return handleSteviaControlAction({ sock, msg, from, control: bareControl });
+    }
+
+    const prefs = getChatAiPrefs(from);
+    if (!prefs.autoReply) return false;
 
     if (isGroup) {
         recordGroupContextLine(from, senderName, cleanText);
@@ -508,32 +835,37 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         (botJid && areJidsSameUser(jid, botJid)) || (botLid && areJidsSameUser(jid, botLid))
     );
 
-    const isCalledByName = isGroup && (
-        /^(?:mr\.?a|bot|om)\b[\s,!?]/i.test(cleanText) ||
-        /\b(?:mr\.?\s?a\s*bot)\b/i.test(cleanText)
-    );
-
-    const isDirect = !isGroup || isReplyToBot || isMentionBot || isCalledByName;
+    const isDirect = !isGroup || isReplyToBot || isMentionBot;
     const now = Date.now();
     const state = groupNimbrungState.get(from) || { lastAiAt: 0, msgCount: 0 };
 
     if (!isGroup) {
-        // Private chat: reply naturally to every normal message
+        // Private chat: Stevia replies naturally (chat or VN according to replyMode)
         try {
+            const { channel, prompt: cleanPrompt } = parseReplyChannel(cleanText);
+            const expectVoice = channel === 'vn' || (channel === 'default' && prefs.replyMode === 'vn');
             const { reply } = await askLocalAI({
                 chatId: from,
-                prompt: `${senderName}: ${cleanText}`,
-                system: 'Kamu adalah teman ngobrol AI yang asyik, santai, dan natural seperti manusia di chat pribadi WhatsApp. Balas pesan user dengan bahasa gaul/sehari-hari yang luwes, ramah, hangat, dan ringkas (1-3 kalimat saja, tanpa awalan robotik atau kaku).',
+                prompt: `${senderName}: ${cleanPrompt}`,
+                system: expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM,
                 maxTokens: 220,
-                temperature: 0.75,
+                temperature: 0.78,
                 keepHistory: true,
                 timeoutMs: 60_000
             });
-            await sock.sendMessage(from, { text: reply }, { quoted: msg });
+            await sendSteviaReply({
+                sock,
+                msg,
+                from,
+                prompt: cleanPrompt,
+                replyText: reply,
+                channel,
+                fromIncomingVn: false
+            });
             return true;
         } catch (err) {
             if (err.code !== 'LOCAL_AI_OFFLINE' && err.code !== 'LOCAL_AI_NO_MODEL' && err.code !== 'LOCAL_AI_BUSY') {
-                console.warn('⚠️ Auto-AI PC error:', err.message);
+                console.warn('⚠️ Stevia PC error:', err.message);
             }
             return false;
         }
@@ -543,26 +875,36 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
     if (isDirect) {
         if (now - state.lastAiAt < DIRECT_GROUP_COOLDOWN_MS) return false;
         const recentCtx = (groupContextMap.get(from) || []).slice(-6).join('\n');
-        const cleanedCall = cleanText.replace(/^(?:@\d+|mr\.?a|bot)\s*/i, '').trim() || cleanText;
+        const cleanedCall = cleanText.replace(/^@\d+\s*/i, '').trim() || cleanText;
 
         try {
+            const { channel, prompt: cleanPrompt } = parseReplyChannel(cleanedCall);
+            const expectVoice = channel === 'vn' || (channel === 'default' && prefs.replyMode === 'vn');
             const { reply } = await askLocalAI({
                 chatId: from,
-                prompt: `Percakapan grup terbaru:\n${recentCtx}\n\n${senderName} bilang ke kamu: ${cleanedCall}`,
-                system: 'Kamu adalah MR.A Bot, member yang asyik dan santai di grup WhatsApp. Balas langsung obrolan/pertanyaan mereka dengan singkat, nyambung, ramah, dan natural dalam Bahasa Indonesia (1-3 kalimat saja).',
+                prompt: `Percakapan grup terbaru:\n${recentCtx}\n\n${senderName} bilang ke kamu: ${cleanPrompt}`,
+                system: expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM,
                 maxTokens: 180,
-                temperature: 0.75,
+                temperature: 0.78,
                 keepHistory: true,
                 timeoutMs: 60_000
             });
             state.lastAiAt = Date.now();
             state.msgCount = 0;
             groupNimbrungState.set(from, state);
-            await sock.sendMessage(from, { text: reply }, { quoted: msg });
+            await sendSteviaReply({
+                sock,
+                msg,
+                from,
+                prompt: cleanPrompt,
+                replyText: reply,
+                channel,
+                fromIncomingVn: false
+            });
             return true;
         } catch (err) {
             if (err.code !== 'LOCAL_AI_OFFLINE' && err.code !== 'LOCAL_AI_NO_MODEL' && err.code !== 'LOCAL_AI_BUSY') {
-                console.warn('⚠️ Auto-AI Grup direct error:', err.message);
+                console.warn('⚠️ Stevia Grup direct error:', err.message);
             }
             return false;
         }
@@ -583,7 +925,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         const { reply } = await askLocalAI({
             chatId: from,
             prompt: `Obrolan grup barusan:\n${recentCtx}\n\nIkut nimbrung sebentar sesuai topik yang lagi dibahas.`,
-            system: 'Kamu adalah MR.A Bot yang ikut nimbrung santai di grup WhatsApp. Beri 1 komentar singkat (1-2 kalimat) yang nyambung, seru, atau membantu sesuai obrolan terbaru dalam Bahasa Indonesia sehari-hari. Jangan kepanjangan.',
+            system: 'Kamu adalah Stevia yang ikut nimbrung santai di grup WhatsApp. Beri 1 komentar singkat (1-2 kalimat) yang nyambung, seru, atau membantu sesuai obrolan terbaru dalam Bahasa Indonesia sehari-hari. Jangan kepanjangan.',
             maxTokens: 110,
             temperature: 0.8,
             keepHistory: false,

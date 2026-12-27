@@ -867,7 +867,8 @@ const BOT_COMMANDS_CATALOG = [
     { cmd: ".tutorial", cat: "Utama", desc: "Panduan lengkap penggunaan perintah bot" },
     { cmd: ".owner", cat: "Utama", desc: "Informasi & kontak developer MR.A Dev" },
     { cmd: "!adminmenu", cat: "Admin Grup", desc: "Daftar perintah khusus admin grup" },
-    { cmd: ".om <pertanyaan>", cat: "AI & Tools", desc: "AI lokal standalone (Ollama, tanpa API key) + .om reset" },
+    { cmd: "stevia / .stevia <pesan>", cat: "AI & Tools", desc: "Stevia AI lokal (tanpa titik, bisa chat atau VN cewek) + auto/nimbrung/status/reset" },
+    { cmd: "stevia vn <pesan>", cat: "AI & Tools", desc: "Minta Stevia balas langsung pakai voice note suara cewek (juga bisa sebut Stevia di VN)" },
     { cmd: ".gam <kata kunci>", cat: "AI & Tools", desc: "Pencarian gambar gratis tanpa API key" },
     { cmd: ".cuaca <kota>", cat: "AI & Tools", desc: "Info cuaca real-time gratis (Open-Meteo)" },
     { cmd: ".vid <kata kunci>", cat: "AI & Tools", desc: "Pencarian & unduh video tanpa API key (yt-search)" },
@@ -983,7 +984,7 @@ app.get("/api/dashboard", async (req, res) => {
             sessionPath: "./session",
             services: [
                 {
-                    name: `AI Lokal Ollama (.om · ${getOllamaConfig().model})`,
+                    name: `Stevia AI Lokal Ollama (.stevia · ${getOllamaConfig().model})`,
                     description: "Standalone di VPS tanpa API key",
                     ready: await isLocalAIOnline(800)
                 },

@@ -174,7 +174,8 @@ export function allMenu({ senderName }) {
 ╰──────────────⬣
 
 🧠 *AI & TOOLS*
-┣ 🤖 .om (AI lokal + .om reset)
+┣ 🌸 stevia / .stevia (AI lokal tanpa titik, chat & VN cewek)
+┣ 🎙️ stevia vn <pesan> / sebut Stevia di VN
 ┣ 🎨 .gam
 ┣ 🌦 .cuaca
 ╰──────────────⬣
@@ -258,9 +259,14 @@ export function tutorialMenu() {
 ╰──────────────⬣
 
 🧠 *AI & TOOLS*
-┣ 🤖 .om <pertanyaan / perintah>
-┃ ➜ Tanya AI, *.om kirim pesan pribadi ke nomor ... isi ...*,
-┃   *.om auto on/off*, *.om nimbrung on/off*, *.om reset*
+┣ 🌸 stevia / stevi <obrolan> (atau .stevia)
+┃ ➜ Tanpa titik! Bisa balas chat atau VN cewek:
+┃   *stevia vn <pesan>*, *stevia kirim pesan pribadi ke ...*,
+┃   *.stevia auto on/off*, *.stevia nimbrung on/off*,
+┃   *.stevia mode vn/chat/auto*, *.stevia status*, *.stevia reset*
+┃
+┣ 🎙️ Sebut "Stevia" di Voice Note
+┃ ➜ Stevia dengar & balas langsung pakai VN cewek
 ┃
 ┣ 🎨 .gam kata kunci
 ┃ ➜ Cari gambar gratis tanpa API key

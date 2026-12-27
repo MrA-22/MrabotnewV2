@@ -4,7 +4,7 @@ import { extractMessageContent, areJidsSameUser } from '@whiskeysockets/baileys'
 import { menuCommand, allMenu, menuStiker, tutorialMenu } from '../commands/menu.js';
 import { ownerCommand } from '../commands/owner.js';
 import { adminMenuCommand } from '../commands/admin.js';
-import { omCommand, gambarCommand, cuacaCommand, vidCommand, handleAutoAIChat } from '../commands/ai.js';
+import { steviaCommand, handleIncomingVoiceNote, gambarCommand, cuacaCommand, vidCommand, handleAutoAIChat } from '../commands/ai.js';
 import { downloaderCommand, play, handlePlaySelection, Apk } from '../commands/downloader.js';
 import { lirik } from '../commands/lirik_ai.js';
 import { userCommands, claimVidCommand, tflimitCommand, addLimitCommand, setLimitCommand, remLimitCommand, grantAutoXp } from "../commands/user.js";
@@ -329,9 +329,9 @@ export default async function messageHandler(m, sock,) {
         await toImg({ sock, msg, from })
     }
 
-    // COMMAND AI
-    if (cmd === "om") {
-        await omCommand({ sock, msg, from, text, unwrappedMsg });
+    // COMMAND AI (STEVIA)
+    if (["stevia", "stevi", "steviavn", "stevivn"].includes(cmd)) {
+        return await steviaCommand({ sock, msg, from, isGroup, senderName, text, unwrappedMsg });
     }
 
     if (cmd === "gam") {
@@ -468,8 +468,19 @@ export default async function messageHandler(m, sock,) {
         });
     }
 
-    // AI AUTO-BALAS CHAT PRIBADI & NIMBRUNG / BALAS DI GRUP
+    // STEVIA: VOICE NOTE MASUK & AUTO-BALAS / NIMBRUNG / PANGGIL TANPA PREFIX
     if (!isCommand && !handledByRule) {
+        if (unwrappedMsg?.audioMessage) {
+            await handleIncomingVoiceNote({
+                sock,
+                msg,
+                from,
+                isGroup,
+                senderName,
+                unwrappedMsg
+            });
+            return;
+        }
         await handleAutoAIChat({
             sock,
             msg,
