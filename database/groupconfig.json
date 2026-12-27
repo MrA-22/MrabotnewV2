@@ -1165,5 +1165,41 @@
     "introcard": "",
     "outcrad": "",
     "notif": ""
+  },
+  "628123456789@s.whatsapp.net": {
+    "antibot": false,
+    "antilink": false,
+    "antistatus": false,
+    "badword": false,
+    "introcard": "",
+    "outcrad": "",
+    "notif": ""
+  },
+  "12345@g.us": {
+    "antibot": false,
+    "antilink": false,
+    "antistatus": false,
+    "badword": false,
+    "introcard": "",
+    "outcrad": "",
+    "notif": ""
+  },
+  "62812345@s.whatsapp.net": {
+    "antibot": false,
+    "antilink": false,
+    "antistatus": false,
+    "badword": false,
+    "introcard": "",
+    "outcrad": "",
+    "notif": ""
+  },
+  "test_ok@g.us": {
+    "antibot": false,
+    "antilink": false,
+    "antistatus": false,
+    "badword": false,
+    "introcard": "",
+    "outcrad": "",
+    "notif": ""
   }
 }

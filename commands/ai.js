@@ -285,7 +285,7 @@ const NIMBRUNG_WORD_RE = /\bnimb?r?u?n?g\b|\bnimbrng\b/i;
 const AUTO_WORD_RE = /\b(auto(?:\s*balas)?|autobalas|balas\s*otomatis)\b/i;
 
 export function extractSteviaCall(text = '') {
-    const raw = String(text || '').trim();
+    const raw = String(text || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
     if (!raw) return null;
 
     // 1. With command prefix: .stevia / !stevia / /stevi / #stevia / .steviavn
@@ -495,7 +495,7 @@ async function generateSteviaText({ from, prompt, system, maxTokens = 240, tempe
             maxTokens,
             temperature,
             keepHistory: true,
-            timeoutMs: 90_000
+            timeoutMs: 45_000
         });
         return { reply, error: null };
     } catch (localErr) {
@@ -654,36 +654,46 @@ export async function steviaCommand({
         ? `Obrolan grup terbaru:\n${recentCtx}\n\n${senderName} bilang ke kamu: ${cleanPrompt}`
         : `${senderName}: ${cleanPrompt}`;
 
-    const { reply, error } = await generateSteviaText({
-        from,
-        prompt: finalPrompt,
-        system: expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM,
-        maxTokens: expectVoice ? 200 : 260,
-        temperature: 0.78
-    });
+    // Jalankan AI & TTS tanpa memblokir antrean perintah bot lainnya
+    // (lib/localAI.js tetap mengantrekan panggilan Ollama satu per satu)
+    const runReply = async () => {
+        try {
+            const { reply, error } = await generateSteviaText({
+                from,
+                prompt: finalPrompt,
+                system: expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM,
+                maxTokens: expectVoice ? 200 : 260,
+                temperature: 0.78
+            });
 
-    if (!reply) {
-        await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {});
-        await sock.sendMessage(from, {
-            text: `╭──🚫 *STEVIA BELUM SIAP* ──⬣\n│ ${error?.message || 'AI lokal belum merespons.'}\n╰⬣`.trim()
-        }, { quoted: msg });
-        return true;
-    }
+            if (!reply) {
+                await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {});
+                await sock.sendMessage(from, {
+                    text: `╭──🚫 *STEVIA BELUM SIAP* ──⬣\n│ ${error?.message || 'AI lokal belum merespons.'}\n╰⬣`.trim()
+                }, { quoted: msg });
+                return;
+            }
 
-    const state = groupNimbrungState.get(from) || { lastAiAt: 0, msgCount: 0 };
-    state.lastAiAt = Date.now();
-    state.msgCount = 0;
-    groupNimbrungState.set(from, state);
+            const state = groupNimbrungState.get(from) || { lastAiAt: 0, msgCount: 0 };
+            state.lastAiAt = Date.now();
+            state.msgCount = 0;
+            groupNimbrungState.set(from, state);
 
-    await sendSteviaReply({
-        sock,
-        msg,
-        from,
-        prompt: cleanPrompt,
-        replyText: reply,
-        channel,
-        fromIncomingVn
-    });
+            await sendSteviaReply({
+                sock,
+                msg,
+                from,
+                prompt: cleanPrompt,
+                replyText: reply,
+                channel,
+                fromIncomingVn
+            });
+        } catch (err) {
+            console.error('❌ Error Stevia reply:', err.message);
+        }
+    };
+
+    runReply();
     return true;
 }
 
@@ -781,7 +791,7 @@ export async function handleIncomingVoiceNote({ sock, msg, from, isGroup, sender
 }
 
 export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, text, unwrappedMsg }) {
-    const cleanText = String(text || '').trim();
+    const cleanText = String(text || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
     if (!cleanText || cleanText.length < 2) return false;
     if (/^https?:\/\/\S+$/i.test(cleanText)) return false;
 
@@ -840,35 +850,36 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
     const state = groupNimbrungState.get(from) || { lastAiAt: 0, msgCount: 0 };
 
     if (!isGroup) {
-        // Private chat: Stevia replies naturally (chat or VN according to replyMode)
-        try {
-            const { channel, prompt: cleanPrompt } = parseReplyChannel(cleanText);
-            const expectVoice = channel === 'vn' || (channel === 'default' && prefs.replyMode === 'vn');
-            const { reply } = await askLocalAI({
-                chatId: from,
-                prompt: `${senderName}: ${cleanPrompt}`,
-                system: expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM,
-                maxTokens: 220,
-                temperature: 0.78,
-                keepHistory: true,
-                timeoutMs: 60_000
-            });
-            await sendSteviaReply({
-                sock,
-                msg,
-                from,
-                prompt: cleanPrompt,
-                replyText: reply,
-                channel,
-                fromIncomingVn: false
-            });
-            return true;
-        } catch (err) {
-            if (err.code !== 'LOCAL_AI_OFFLINE' && err.code !== 'LOCAL_AI_NO_MODEL' && err.code !== 'LOCAL_AI_BUSY') {
-                console.warn('⚠️ Stevia PC error:', err.message);
+        // Private chat: Stevia replies naturally without blocking other messages
+        const { channel, prompt: cleanPrompt } = parseReplyChannel(cleanText);
+        const expectVoice = channel === 'vn' || (channel === 'default' && prefs.replyMode === 'vn');
+        (async () => {
+            try {
+                const { reply } = await askLocalAI({
+                    chatId: from,
+                    prompt: `${senderName}: ${cleanPrompt}`,
+                    system: expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM,
+                    maxTokens: 220,
+                    temperature: 0.78,
+                    keepHistory: true,
+                    timeoutMs: 45_000
+                });
+                await sendSteviaReply({
+                    sock,
+                    msg,
+                    from,
+                    prompt: cleanPrompt,
+                    replyText: reply,
+                    channel,
+                    fromIncomingVn: false
+                });
+            } catch (err) {
+                if (err.code !== 'LOCAL_AI_OFFLINE' && err.code !== 'LOCAL_AI_NO_MODEL' && err.code !== 'LOCAL_AI_BUSY') {
+                    console.warn('⚠️ Stevia PC error:', err.message);
+                }
             }
-            return false;
-        }
+        })();
+        return true;
     }
 
     // Group chat: direct mention/reply OR periodic proactive nimbrung
@@ -876,38 +887,39 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         if (now - state.lastAiAt < DIRECT_GROUP_COOLDOWN_MS) return false;
         const recentCtx = (groupContextMap.get(from) || []).slice(-6).join('\n');
         const cleanedCall = cleanText.replace(/^@\d+\s*/i, '').trim() || cleanText;
+        const { channel, prompt: cleanPrompt } = parseReplyChannel(cleanedCall);
+        const expectVoice = channel === 'vn' || (channel === 'default' && prefs.replyMode === 'vn');
+        state.lastAiAt = Date.now();
+        state.msgCount = 0;
+        groupNimbrungState.set(from, state);
 
-        try {
-            const { channel, prompt: cleanPrompt } = parseReplyChannel(cleanedCall);
-            const expectVoice = channel === 'vn' || (channel === 'default' && prefs.replyMode === 'vn');
-            const { reply } = await askLocalAI({
-                chatId: from,
-                prompt: `Percakapan grup terbaru:\n${recentCtx}\n\n${senderName} bilang ke kamu: ${cleanPrompt}`,
-                system: expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM,
-                maxTokens: 180,
-                temperature: 0.78,
-                keepHistory: true,
-                timeoutMs: 60_000
-            });
-            state.lastAiAt = Date.now();
-            state.msgCount = 0;
-            groupNimbrungState.set(from, state);
-            await sendSteviaReply({
-                sock,
-                msg,
-                from,
-                prompt: cleanPrompt,
-                replyText: reply,
-                channel,
-                fromIncomingVn: false
-            });
-            return true;
-        } catch (err) {
-            if (err.code !== 'LOCAL_AI_OFFLINE' && err.code !== 'LOCAL_AI_NO_MODEL' && err.code !== 'LOCAL_AI_BUSY') {
-                console.warn('⚠️ Stevia Grup direct error:', err.message);
+        (async () => {
+            try {
+                const { reply } = await askLocalAI({
+                    chatId: from,
+                    prompt: `Percakapan grup terbaru:\n${recentCtx}\n\n${senderName} bilang ke kamu: ${cleanPrompt}`,
+                    system: expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM,
+                    maxTokens: 180,
+                    temperature: 0.78,
+                    keepHistory: true,
+                    timeoutMs: 45_000
+                });
+                await sendSteviaReply({
+                    sock,
+                    msg,
+                    from,
+                    prompt: cleanPrompt,
+                    replyText: reply,
+                    channel,
+                    fromIncomingVn: false
+                });
+            } catch (err) {
+                if (err.code !== 'LOCAL_AI_OFFLINE' && err.code !== 'LOCAL_AI_NO_MODEL' && err.code !== 'LOCAL_AI_BUSY') {
+                    console.warn('⚠️ Stevia Grup direct error:', err.message);
+                }
             }
-            return false;
-        }
+        })();
+        return true;
     }
 
     // Proactive nimbrung in group
@@ -921,25 +933,26 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
     if (isLocalAIBusy()) return false;
 
     const recentCtx = (groupContextMap.get(from) || []).slice(-6).join('\n');
-    try {
-        const { reply } = await askLocalAI({
-            chatId: from,
-            prompt: `Obrolan grup barusan:\n${recentCtx}\n\nIkut nimbrung sebentar sesuai topik yang lagi dibahas.`,
-            system: 'Kamu adalah Stevia yang ikut nimbrung santai di grup WhatsApp. Beri 1 komentar singkat (1-2 kalimat) yang nyambung, seru, atau membantu sesuai obrolan terbaru dalam Bahasa Indonesia sehari-hari. Jangan kepanjangan.',
-            maxTokens: 110,
-            temperature: 0.8,
-            keepHistory: false,
-            timeoutMs: 45_000,
-            skipIfBusy: true
-        });
-        state.lastAiAt = Date.now();
-        state.msgCount = 0;
-        groupNimbrungState.set(from, state);
-        await sock.sendMessage(from, { text: reply }, { quoted: msg });
-        return true;
-    } catch {
-        return false;
-    }
+    state.lastAiAt = Date.now();
+    state.msgCount = 0;
+    groupNimbrungState.set(from, state);
+
+    (async () => {
+        try {
+            const { reply } = await askLocalAI({
+                chatId: from,
+                prompt: `Obrolan grup barusan:\n${recentCtx}\n\nIkut nimbrung sebentar sesuai topik yang lagi dibahas.`,
+                system: 'Kamu adalah Stevia yang ikut nimbrung santai di grup WhatsApp. Beri 1 komentar singkat (1-2 kalimat) yang nyambung, seru, atau membantu sesuai obrolan terbaru dalam Bahasa Indonesia sehari-hari. Jangan kepanjangan.',
+                maxTokens: 110,
+                temperature: 0.8,
+                keepHistory: false,
+                timeoutMs: 35_000,
+                skipIfBusy: true
+            });
+            await sock.sendMessage(from, { text: reply }, { quoted: msg });
+        } catch {}
+    })();
+    return true;
 }
 
 // ─── 🖼️ Pencarian Gambar Tanpa API Key: .gam / !gam ─────────────────────────

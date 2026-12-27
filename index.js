@@ -1491,35 +1491,37 @@ async function startBot() {
         if (processing) return
         processing = true
 
-        while (queue.length) {
-            const m = queue.shift()
-            try {
-                // jalankan anti status dulu
-                await antiStatusMention({
-                    sock,
-                    msg: m,
-                    groupConfig: getGroupConfig()
-                })
+        try {
+            while (queue.length) {
+                const m = queue.shift()
+                try {
+                    // jalankan anti status dulu
+                    await antiStatusMention({
+                        sock,
+                        msg: m,
+                        groupConfig: getGroupConfig()
+                    })
 
-                // ❌ CEK BOT ACTIVE SEBELUM HANDLER
-                const rawMsgContent = extractMessageContent(m.message) || m.message;
-                const rawBody = rawMsgContent?.conversation || rawMsgContent?.extendedTextMessage?.text || rawMsgContent?.imageMessage?.caption || rawMsgContent?.videoMessage?.caption || "";
-                const isCommand = ['!', '.', '/', '#'].includes(rawBody[0]);
-                if (!global.BOT_ACTIVE && isCommand) {
-                    await sock.sendMessage(m.key.remoteJid, {
-                        text: '⚠️ Bot sedang OFF. Tidak bisa menerima command.'
-                    });
-                    continue;
+                    // ❌ CEK BOT ACTIVE SEBELUM HANDLER
+                    const rawMsgContent = extractMessageContent(m.message) || m.message;
+                    const rawBody = rawMsgContent?.conversation || rawMsgContent?.extendedTextMessage?.text || rawMsgContent?.imageMessage?.caption || rawMsgContent?.videoMessage?.caption || "";
+                    const isCommand = ['!', '.', '/', '#'].includes(rawBody[0]);
+                    if (!global.BOT_ACTIVE && isCommand) {
+                        await sock.sendMessage(m.key.remoteJid, {
+                            text: '⚠️ Bot sedang OFF. Tidak bisa menerima command.'
+                        });
+                        continue;
+                    }
+
+                    // baru handler utama
+                    await messageHandler(m, sock)
+                } catch (e) {
+                    console.log("Handler error:", e)
                 }
-
-                // baru handler utama
-                await messageHandler(m, sock)
-            } catch (e) {
-                console.log("Handler error:", e)
             }
+        } finally {
+            processing = false
         }
-
-        processing = false
     })
 }
 
