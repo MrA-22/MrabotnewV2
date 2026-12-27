@@ -19,7 +19,7 @@ import {
     isLocalAIOnline,
     getOllamaConfig
 } from '../lib/localAI.js';
-import { synthesizeVoiceNoteOpus, getTtsStatusLabel, getSpeakerPresetLabel, formatSpeakerPresetList, getOrCreateGroupJoinIntroVn, isGroupJoinIntroVnCached, getGroupJoinIntroText } from '../lib/tts.js';
+import { synthesizeVoiceNoteOpus, getTtsStatusLabel, getSpeakerPresetLabel, formatSpeakerPresetList, getOrCreateGroupJoinIntroVn, isGroupJoinIntroVnCached, getGroupJoinIntroText, getOrCreateGreetingVn, isGreetingVnCached, getGreetingVnText } from '../lib/tts.js';
 import { transcribeVoiceNote, getSttStatus } from '../lib/stt.js';
 import {
     getUserMemory,
@@ -1312,24 +1312,40 @@ export async function steviaCommand({
         return handleSteviaControlAction({ sock, msg, from, control, senderName });
     }
 
-    // Bare "stevia" / "stevi" (no prefix dot) -> varied natural human greeting!
+    // Bare "stevia" / "stevi" (no prefix dot) or simple greeting -> use cached persistent greeting!
     if (!body) {
         if (hasPrefix && detectedForced !== 'vn') {
             return handleSteviaControlAction({ sock, msg, from, control: { type: 'help' } });
         }
-        const greeting = getSteviaNameGreeting(from);
-        recordLocalAIExchange(from, text || 'stevia', greeting);
-        const wantVn = detectedForced === 'vn' || fromIncomingVn;
-        await sendSteviaReply({
-            sock,
-            msg,
-            from,
-            prompt: '',
-            replyText: greeting,
-            channel: wantVn ? 'vn' : 'default',
-            fromIncomingVn,
-            simulateHumanTyping: true
-        });
+        const wantVn = detectedForced === 'vn' || fromIncomingVn || prefs.replyMode === 'vn';
+        const greetingText = getGreetingVnText();
+        recordLocalAIExchange(from, text || 'stevia', greetingText);
+        const state = groupNimbrungState.get(from) || { lastAiAt: 0, msgCount: 0 };
+        state.lastAiAt = Date.now();
+        state.msgCount = 0;
+        groupNimbrungState.set(from, state);
+
+        if (wantVn) {
+            const stopRecording = !isGreetingVnCached() ? startBriefRecordingPresence(sock, from) : null;
+            try {
+                const vn = await getOrCreateGreetingVn();
+                stopRecording?.();
+                await sock.sendMessage(from, {
+                    audio: vn.buffer,
+                    mimetype: vn.mimetype,
+                    ptt: true
+                }, { quoted: msg });
+                return true;
+            } catch (err) {
+                stopRecording?.();
+                console.warn('⚠️ Gagal kirim cache VN greeting:', err.message);
+            }
+        }
+
+        await sock.sendPresenceUpdate?.('composing', from)?.catch?.(() => {});
+        await new Promise(r => setTimeout(r, 600));
+        await sock.sendPresenceUpdate?.('paused', from)?.catch?.(() => {});
+        await sock.sendMessage(from, { text: greetingText }, { quoted: msg });
         return true;
     }
 
