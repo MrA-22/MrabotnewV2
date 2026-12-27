@@ -45,6 +45,9 @@ const OWNER = [
     "98321163149341"   // id dari bot
 ];
 
+export const OWNER_NAME = "Mr. A";
+export const OWNER_AGE = 24;
+
 const xpCooldownMap = new Map();
 const XP_COOLDOWN_MS = 30_000;
 
@@ -236,25 +239,38 @@ export const userCommands = async (sock, msg, from, _, cmd, args) => {
             ppBuffer = null;
         }
 
+        const profileData = isOwnerTarget
+            ? { ...data, name: OWNER_NAME, umur: OWNER_AGE }
+            : data;
+
+        if (isOwnerTarget && (data.name !== OWNER_NAME || Number(data.umur) !== OWNER_AGE)) {
+            userDB[targetKey] = {
+                ...data,
+                name: OWNER_NAME,
+                umur: OWNER_AGE
+            };
+            setAllUserData(userDB);
+        }
+
         let cardImage = ppBuffer;
         try {
-            cardImage = await generateProfileCard({ data, ppBuffer, isOwner: isOwnerTarget });
+            cardImage = await generateProfileCard({ data: profileData, ppBuffer, isOwner: isOwnerTarget });
         } catch (cardErr) {
             console.error("Gagal render profile card:", cardErr.message);
         }
 
-        const xpVal = Number(data.xp || 0);
+        const xpVal = Number(profileData.xp || 0);
         const levelVal = Math.floor(xpVal / 50) + 1;
 
         const profileText = `
 ╭──🪪 *${isOwnerTarget ? 'PROFIL OWNER' : 'PROFIL PENGGUNA'}* ──⬣
-│ 👤 Nama        : *${data.name || data.pushName}*
-${isOwnerTarget ? '│ 👑 Title       : *Owner*\n' : ''}│ 🎂 Umur        : *${data.umur || "-"}*
-│ 💰 Saldo       : *Rp ${(data.saldo || 0).toLocaleString('id-ID')}*
+│ 👤 Nama        : *${profileData.name || profileData.pushName}*
+${isOwnerTarget ? '│ 👑 Title       : *Owner*\n' : ''}│ 🎂 Umur        : *${profileData.umur || "-"}*
+│ 💰 Saldo       : *Rp ${(profileData.saldo || 0).toLocaleString('id-ID')}*
 │ ⭐ XP          : *${isOwnerTarget ? 'MAX' : `${xpVal} (Lv. ${levelVal})`}*
-│ 📩 Limit Video : *${isOwnerTarget || data.Vidlimit >= 999999 ? '∞ Unlimited' : (data.Vidlimit || 0)}*
-│ 💘 Pasangan    : *${data.pasangan || "Belum ada"}*
-│ 📅 Jadian      : *${data.tanggalJadian || "Belum ada"}*
+│ 📩 Limit Video : *${isOwnerTarget || profileData.Vidlimit >= 999999 ? '∞ Unlimited' : (profileData.Vidlimit || 0)}*
+│ 💘 Pasangan    : *${profileData.pasangan || "Belum ada"}*
+│ 📅 Jadian      : *${profileData.tanggalJadian || "Belum ada"}*
 ╰⬣${isOwnerTarget ? '' : '\n\n💡 _Cara naik XP: aktif chat (+3 XP), pakai command (+5 XP), !mancing & !lmclaim (+15 XP)._'}`;
 
         return sock.sendMessage(from, {

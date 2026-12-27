@@ -90,10 +90,54 @@ const STEVIA_MOOD_PRESETS = {
     }
 };
 
+function getJakartaTimeInfo() {
+    const now = new Date();
+    const tz = 'Asia/Jakarta';
+    const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: tz,
+        weekday: 'long',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+    }).formatToParts(now);
+
+    const map = Object.fromEntries(parts.map(p => [p.type, p.value]));
+    const hour = Number(map.hour) % 24;
+    const minute = String(map.minute || '00').padStart(2, '0');
+    const timeStr = `${String(hour).padStart(2, '0')}:${minute}`;
+
+    const dayId = new Intl.DateTimeFormat('id-ID', { timeZone: tz, weekday: 'long' }).format(now);
+    const dateId = new Intl.DateTimeFormat('id-ID', {
+        timeZone: tz,
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+    }).format(now);
+
+    let periodLabel = 'malam';
+    if (hour >= 0 && hour < 4) periodLabel = 'dini hari, sudah larut sekali dan waktunya tidur';
+    else if (hour >= 4 && hour < 11) periodLabel = 'pagi';
+    else if (hour >= 11 && hour < 15) periodLabel = 'siang';
+    else if (hour >= 15 && hour < 18) periodLabel = 'sore';
+    else if (hour >= 18 && hour < 22) periodLabel = 'malam';
+    else periodLabel = 'larut malam, sudah waktunya istirahat atau tidur';
+
+    return { hour, minute, timeStr, dayId, dateId, periodLabel };
+}
+
+function buildJakartaTimePromptHint() {
+    const { dayId, dateId, timeStr, periodLabel } = getJakartaTimeInfo();
+    return `Waktu sistem saat ini (Jakarta/WIB): ${dayId}, ${dateId}, pukul ${timeStr} WIB (${periodLabel}). Jadikan waktu ini acuan nyata kalau user tanya jam, hari, tanggal, udah tidur atau belum, udah makan, atau sapaan waktu. Jangan menyebut jam/suasana waktu yang bertentangan dengan waktu ini.`;
+}
+
 function buildSteviaSystemPrompt(baseSystem, { mood = 'santai', senderJid = '' } = {}) {
+    const timeHint = buildJakartaTimePromptHint();
     const moodHint = STEVIA_MOOD_PRESETS[mood]?.hint || STEVIA_MOOD_PRESETS.santai.hint;
     const memHint = senderJid ? buildMemoryPromptHint(senderJid) : '';
-    return [baseSystem, moodHint, memHint].filter(Boolean).join('\n');
+    return [baseSystem, timeHint, moodHint, memHint].filter(Boolean).join('\n');
 }
 
 function getSenderIdFromMsg(msg, fallback = '') {
@@ -1104,7 +1148,8 @@ async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fr
                 sid: prefs.speakerId,
                 speed: prefs.speechSpeed,
                 maxChars: isLongForm ? Math.max(ttsMaxChars, 1800) : 700,
-                pauseMs: isLongForm ? 320 : 0
+                pauseMs: isLongForm ? 320 : 0,
+                isLongForm
             });
             await sock.sendMessage(from, {
                 audio: vn.buffer,
