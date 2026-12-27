@@ -1,7 +1,64 @@
 import fs from "fs";
+import axios from "axios";
 import { generateWAMessageFromContent, prepareWAMessageMedia, WAProto, jidNormalizedUser } from "@whiskeysockets/baileys";
 import { makeUniqueThumbnail } from "../moduls/unik.js";
 import { getGroupConfig } from "../moduls/config.js";
+import { getOrCreateMenuGreetingVn, isMenuGreetingVnCached } from "../lib/tts.js";
+
+let cachedBotPp = { buffer: null, fetchedAt: 0 };
+const BOT_PP_TTL_MS = 10 * 60 * 1000;
+
+async function getMenuThumbnail(sock) {
+        const thumbPath = './bot/menu.jpg';
+        const now = Date.now();
+        try {
+                if (cachedBotPp.buffer && (now - cachedBotPp.fetchedAt) < BOT_PP_TTL_MS) {
+                        return await makeUniqueThumbnail(cachedBotPp.buffer);
+                }
+                const botJid = sock?.user?.id ? jidNormalizedUser(sock.user.id) : '';
+                if (botJid) {
+                        const ppUrl = await sock.profilePictureUrl(botJid, 'image').catch(() => null);
+                        if (ppUrl) {
+                                const res = await axios.get(ppUrl, { responseType: 'arraybuffer', timeout: 8_000 });
+                                const buf = Buffer.from(res.data);
+                                if (buf.length > 500) {
+                                        cachedBotPp = { buffer: buf, fetchedAt: now };
+                                        return await makeUniqueThumbnail(buf);
+                                }
+                        }
+                }
+        } catch {}
+
+        if (fs.existsSync(thumbPath)) {
+                try {
+                        return await makeUniqueThumbnail(thumbPath);
+                } catch (err) {
+                        console.error("❌ Gagal buat thumbnail unik:", err);
+                }
+        }
+        return null;
+}
+
+async function sendMenuGreetingVn({ sock, msg, from }) {
+        const needGenerate = !isMenuGreetingVnCached();
+        if (needGenerate) {
+                await sock.sendPresenceUpdate?.('recording', from)?.catch?.(() => {});
+        }
+        try {
+                const vn = await getOrCreateMenuGreetingVn();
+                await sock.sendMessage(from, {
+                        audio: vn.buffer,
+                        mimetype: vn.mimetype,
+                        ptt: true
+                }, { quoted: msg });
+        } catch (err) {
+                console.warn("⚠️ Gagal kirim VN .menu:", err.message);
+        } finally {
+                if (needGenerate) {
+                        await sock.sendPresenceUpdate?.('paused', from)?.catch?.(() => {});
+                }
+        }
+}
 
 export async function menuCommand({ sock, msg, from, senderName, mentionJid }) {
         await sock.sendMessage(from, {
@@ -43,15 +100,9 @@ export async function menuCommand({ sock, msg, from, senderName, mentionJid }) {
         const groupConfig = getGroupConfig();
         const allowImage = groupConfig[from]?.allowImage !== false;
 
-        const thumbPath = './bot/menu.jpg';
         let thumbnail = null;
-
-        if (allowImage && fs.existsSync(thumbPath)) {
-                try {
-                        thumbnail = await makeUniqueThumbnail(thumbPath);
-                } catch (err) {
-                        console.error("❌ Gagal buat thumbnail unik:", err);
-                }
+        if (allowImage) {
+                thumbnail = await getMenuThumbnail(sock);
         }
 
         const quickButtons = [
@@ -132,6 +183,7 @@ export async function menuCommand({ sock, msg, from, senderName, mentionJid }) {
                                 }
                         ]
                 });
+                sendMenuGreetingVn({ sock, msg, from }).catch(() => {});
                 return;
         } catch (err) {
                 console.warn("⚠️ Interactive button menu fallback:", err.message);
@@ -157,6 +209,7 @@ export async function menuCommand({ sock, msg, from, senderName, mentionJid }) {
         } catch {
                 await sock.sendMessage(from, { text: menuText }, { quoted: msg });
         }
+        sendMenuGreetingVn({ sock, msg, from }).catch(() => {});
 }
 // MENU LENGKAP (Command: !allmenu)
 export function allMenu({ senderName }) {
