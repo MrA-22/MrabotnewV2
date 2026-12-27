@@ -18,7 +18,7 @@ import {
     isLocalAIOnline,
     getOllamaConfig
 } from '../lib/localAI.js';
-import { synthesizeVoiceNoteOpus } from '../lib/tts.js';
+import { synthesizeVoiceNoteOpus, getTtsStatusLabel } from '../lib/tts.js';
 import { transcribeVoiceNote, getSttStatus } from '../lib/stt.js';
 
 const AI_CONFIG_FILE = path.join('./database/aichat_config.json');
@@ -273,11 +273,25 @@ function saveBlacklist() {
 }
 
 // ─── 🌸 Stevia AI Lokal (Tanpa prefix cukup panggil "Stevia" / "Stevi" atau .stevia) ───
-const STEVIA_CHAT_SYSTEM =
-    'Kamu adalah Stevia, cewek Indonesia yang asyik, ramah, santai, cerdas, dan natural seperti teman ngobrol di WhatsApp. Jawab singkat (1-3 kalimat) memakai Bahasa Indonesia sehari-hari yang luwes dan nyambung dengan konteks. Jangan kaku seperti robot dan jangan pakai bingkai/awalan berlebihan.';
+const STEVIA_CHAT_SYSTEM = [
+    'Kamu adalah Stevia, cewek Indonesia yang santai, ramah, akrab, dan nyambung diajak ngobrol di WhatsApp.',
+    'Aturan wajib:',
+    '- Jawab HANYA apa yang ditanya atau dibahas user saat ini. Jangan mengarang topik lain yang tidak nyambung (seperti tiba-tiba bahas lagu, teman fiktif, atau hal random).',
+    '- Gunakan Bahasa Indonesia sehari-hari yang natural dan hangat (aku/kamu), maksimal 1 sampai 2 kalimat singkat.',
+    '- Jangan kaku seperti robot, jangan pakai bullet/nomor, dan jangan awali jawaban dengan "Stevia:".',
+    'Contoh gaya:',
+    'User: "kamu udah mandi?" -> "Belum nih, masih mager banget. Kamu udah?"',
+    'User: "kamu lagi apa?" -> "Lagi santai aja nih sambil nungguin chat kamu. Lagi ngapain?"',
+    'User: "kamu sayang aku ga?" -> "Hehe sayang dong, kan kamu temen ngobrol favoritku."'
+].join('\n');
 
-const STEVIA_VOICE_SYSTEM =
-    'Kamu adalah Stevia, cewek Indonesia yang ramah, santai, ceria, dan natural seperti manusia saat kirim voice note WhatsApp. Jawab singkat dan enak didengar (1 sampai 3 kalimat saja, maksimal 50 kata). Jangan pakai markdown, bintang, simbol, bullet list, link, atau emoji karena jawabanmu akan langsung dibacakan menjadi suara.';
+const STEVIA_VOICE_SYSTEM = [
+    'Kamu adalah Stevia, cewek Indonesia yang santai, ceria, ramah, dan natural saat kirim voice note WhatsApp.',
+    'Aturan wajib:',
+    '- Jawab HANYA apa yang ditanya atau dibahas user saat ini. Jangan mengarang topik random yang tidak nyambung.',
+    '- Jawab singkat dan enak didengar (1 sampai 2 kalimat saja, maksimal 35 kata).',
+    '- Tulis dengan kata utuh tanpa singkatan (pakai yang, nggak, banget, gimana, sudah), tanpa emoji, tanpa markdown, tanpa link, dan jangan tulis wkwk (ganti hehe atau haha).'
+].join('\n');
 
 const TOGGLE_OFF_RE = /\b(off|mati|matiin|matikan|nonaktif|nonaktifkan|disable|tutup|stop|berhenti)\b/i;
 const TOGGLE_ON_RE = /\b(on|hidup|hidupin|aktif|aktifkan|nyala|nyalain|enable|buka|jalan)\b/i;
@@ -361,9 +375,14 @@ function parseReplyChannel(body = '', forcedChannel = null) {
     if (forcedChannel) return { channel: forcedChannel, prompt };
 
     // Explicit VN prefix: "vn <msg>", "divn <msg>", "di vn <msg>", "suara <msg>", "voicenote <msg>"
-    const vnLead = prompt.match(/^(?:di\s*vn|vn|voice\s*note|voicenote|suara)\b[\s,:;\-]*(.+)$/is);
-    if (vnLead && vnLead[1].trim()) {
-        return { channel: 'vn', prompt: vnLead[1].trim() };
+    const vnLead = prompt.match(/^(?:di\s*vn|vn|voice\s*note|voicenote|suara)\b[\s,:;\-]*(.*)$/is);
+    if (vnLead) {
+        const rest = String(vnLead[1] || '').trim();
+        const isFillerOnly = !rest || /^(?:dong|ya|yah|nih|aja|plis|please|coba|deh|sini|sih|dunk|kek|bentar)+$/i.test(rest.replace(/\s+/g, ''));
+        return {
+            channel: 'vn',
+            prompt: isFillerOnly ? 'Sapa aku dengan singkat, ceria, dan santai lewat voice note.' : rest
+        };
     }
 
     // Explicit chat prefix: "chat <msg>", "teks <msg>", "text <msg>"
@@ -457,6 +476,7 @@ async function handleSteviaControlAction({ sock, msg, from, control }) {
 │ 💬 Auto Balas: ${prefs.autoReply ? 'ON' : 'OFF'}
 │ 👥 Nimbrung  : ${prefs.nimbrung ? 'ON' : 'OFF'}
 │ 🎙️ Mode Balas: ${modeLabel}
+│ 🔊 Suara VN  : ${getTtsStatusLabel()}
 │ 👂 Dengar VN : ${stt.available ? `🟢 ${stt.engine}` : '⚪ Belum aktif'}
 ╰⬣`
         }, { quoted: msg });
@@ -486,11 +506,12 @@ async function handleSteviaControlAction({ sock, msg, from, control }) {
     return false;
 }
 
-async function generateSteviaText({ from, prompt, system, maxTokens = 240, temperature = 0.78 }) {
+async function generateSteviaText({ from, prompt, historyPrompt = null, system, maxTokens = 200, temperature = 0.45 }) {
     try {
         const { reply } = await askLocalAI({
             chatId: from,
             prompt,
+            historyPrompt,
             system,
             maxTokens,
             temperature,
@@ -649,10 +670,11 @@ export async function steviaCommand({
         }).catch(() => {});
     }
 
-    const recentCtx = isGroup ? (groupContextMap.get(from) || []).slice(-6).join('\n') : '';
-    const finalPrompt = isGroup && recentCtx
-        ? `Obrolan grup terbaru:\n${recentCtx}\n\n${senderName} bilang ke kamu: ${cleanPrompt}`
-        : `${senderName}: ${cleanPrompt}`;
+    const needsGroupContext = isGroup && /\b(itu|tadi|dia|mereka|maksudnya|barusan|yang\s+mana|siapa\s+itu|apa\s+itu)\b/i.test(cleanPrompt);
+    const recentCtx = needsGroupContext ? (groupContextMap.get(from) || []).slice(-3).join('\n') : '';
+    const finalPrompt = recentCtx
+        ? `Konteks singkat barusan:\n${recentCtx}\n\nPertanyaan ${senderName} untukmu: ${cleanPrompt}`
+        : cleanPrompt;
 
     // Jalankan AI & TTS tanpa memblokir antrean perintah bot lainnya
     // (lib/localAI.js tetap mengantrekan panggilan Ollama satu per satu)
@@ -661,9 +683,10 @@ export async function steviaCommand({
             const { reply, error } = await generateSteviaText({
                 from,
                 prompt: finalPrompt,
+                historyPrompt: cleanPrompt,
                 system: expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM,
-                maxTokens: expectVoice ? 200 : 260,
-                temperature: 0.78
+                maxTokens: expectVoice ? 120 : 160,
+                temperature: 0.45
             });
 
             if (!reply) {
@@ -857,10 +880,11 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
             try {
                 const { reply } = await askLocalAI({
                     chatId: from,
-                    prompt: `${senderName}: ${cleanPrompt}`,
+                    prompt: cleanPrompt,
+                    historyPrompt: cleanPrompt,
                     system: expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM,
-                    maxTokens: 220,
-                    temperature: 0.78,
+                    maxTokens: expectVoice ? 120 : 160,
+                    temperature: 0.45,
                     keepHistory: true,
                     timeoutMs: 45_000
                 });
@@ -885,10 +909,11 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
     // Group chat: direct mention/reply OR periodic proactive nimbrung
     if (isDirect) {
         if (now - state.lastAiAt < DIRECT_GROUP_COOLDOWN_MS) return false;
-        const recentCtx = (groupContextMap.get(from) || []).slice(-6).join('\n');
         const cleanedCall = cleanText.replace(/^@\d+\s*/i, '').trim() || cleanText;
         const { channel, prompt: cleanPrompt } = parseReplyChannel(cleanedCall);
         const expectVoice = channel === 'vn' || (channel === 'default' && prefs.replyMode === 'vn');
+        const needsCtx = /\b(itu|tadi|dia|mereka|maksudnya|barusan|yang\s+mana|siapa\s+itu|apa\s+itu)\b/i.test(cleanPrompt);
+        const recentCtx = needsCtx ? (groupContextMap.get(from) || []).slice(-3).join('\n') : '';
         state.lastAiAt = Date.now();
         state.msgCount = 0;
         groupNimbrungState.set(from, state);
@@ -897,10 +922,11 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
             try {
                 const { reply } = await askLocalAI({
                     chatId: from,
-                    prompt: `Percakapan grup terbaru:\n${recentCtx}\n\n${senderName} bilang ke kamu: ${cleanPrompt}`,
+                    prompt: recentCtx ? `Konteks singkat:\n${recentCtx}\n\nPertanyaan: ${cleanPrompt}` : cleanPrompt,
+                    historyPrompt: cleanPrompt,
                     system: expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM,
-                    maxTokens: 180,
-                    temperature: 0.78,
+                    maxTokens: expectVoice ? 120 : 150,
+                    temperature: 0.45,
                     keepHistory: true,
                     timeoutMs: 45_000
                 });
