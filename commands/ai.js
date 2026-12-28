@@ -3459,21 +3459,21 @@ const callVnCooldownMap = new Map();
 const callSpamCountMap = new Map();
 const CALL_DEDUPE_TTL_MS = 2 * 60 * 1000;
 const CALL_VN_COOLDOWN_MS = 15 * 1000;
-const CALL_SPAM_RESET_MS = 10 * 60 * 1000;
+const CALL_SPAM_RESET_MS = 2 * 60 * 1000; // Jeda 2 menit, jika lewat maka hitungan spam direset
 
 function trackIncomingCallCount(callerKey) {
     const now = Date.now();
-    const entry = callSpamCountMap.get(callerKey) || { count: 0, firstAt: now };
-    if (now - entry.firstAt > CALL_SPAM_RESET_MS) {
+    const entry = callSpamCountMap.get(callerKey) || { count: 0, lastAt: now };
+    if (now - entry.lastAt > CALL_SPAM_RESET_MS) {
         entry.count = 1;
-        entry.firstAt = now;
     } else {
         entry.count += 1;
     }
+    entry.lastAt = now;
     callSpamCountMap.set(callerKey, entry);
     if (callSpamCountMap.size > 300) {
         for (const [k, v] of callSpamCountMap.entries()) {
-            if (now - v.firstAt > CALL_SPAM_RESET_MS) callSpamCountMap.delete(k);
+            if (now - v.lastAt > CALL_SPAM_RESET_MS) callSpamCountMap.delete(k);
         }
     }
     return entry.count;
@@ -3511,8 +3511,8 @@ export async function handleIncomingCallRejection({ sock, call }) {
 
     const callCount = trackIncomingCallCount(callerKey);
 
-    // If call spam count > 3, block number automatically if supported by socket
-    if (callCount > 3) {
+    // If call spam count > 4 (i.e. call #5 onwards), block number automatically
+    if (callCount > 4) {
         console.warn(`🚨 SPAM CALL BERUNTUN (${callCount}x) dari ${callerName || callerKey} -> Auto-Block nomor!`);
         try {
             if (typeof sock.updateBlockStatus === 'function' && call.from) {
