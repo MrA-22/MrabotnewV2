@@ -20,6 +20,7 @@ import { getSttStatus } from './lib/stt.js'
 import { startSteviaReminderScheduler } from './lib/steviaReminder.js'
 import { listBlockedCallers, removeBlockedCaller, isUserInAngryMode } from './lib/steviaTemper.js'
 import { startSteviaProactiveScheduler, getProactiveContactsCount } from './lib/steviaProactive.js'
+import { startGroupAutoScheduleScheduler, recordRecentGroupJoin } from './lib/groupModeration.js'
 import { sendGroupJoinIntroVn, STEVIA_MOOD_PRESETS, ALL_PRIVATE_CHATS_KEY, getChatAiPrefs, updateChatAiPrefs, loadAiChatConfig, handleIncomingCallReject } from './commands/ai.js'
 const origLog = console.log
 import express from "express";
@@ -933,7 +934,13 @@ const BOT_COMMANDS_CATALOG = [
     { cmd: "!gruppic on/off", cat: "Admin Grup", desc: "Izinkan/nonaktifkan gambar sistem di grup" },
     { cmd: "!clg / !opg", cat: "Admin Grup", desc: "Tutup atau buka izin kirim pesan grup" },
     { cmd: "!kick @user", cat: "Admin Grup", desc: "Keluarkan anggota dari grup" },
-    { cmd: "!setqc <HH:MM>|<judul>|<isi>", cat: "Admin Grup", desc: "Jadwalkan pesan pengingat otomatis" }
+    { cmd: "!setqc <HH:MM>|<judul>|<isi>", cat: "Admin Grup", desc: "Jadwalkan pesan pengingat otomatis" },
+    { cmd: "!autoclose / !autoopen <HH:MM>", cat: "Admin Grup", desc: "Jadwal kunci & buka grup otomatis harian (WIB)" },
+    { cmd: "!antispam / !antiforward on|off", cat: "Admin Grup", desc: "Hapus spam beruntun & pesan forward/promosi otomatis" },
+    { cmd: "!warn / !unwarn / !cekwarn", cat: "Admin Grup", desc: "Sistem peringatan pelanggar grup (3x warn otomatis kick)" },
+    { cmd: "!verifikasi / !shield on|off", cat: "Admin Grup", desc: "Verifikasi soal pertambahan/perkalian simpel (5 menit) khusus suspek bot/tukang rusuh + Anti-Bot Shield" },
+    { cmd: "!setrules / !rules / !setcatatan / !catatan", cat: "Admin Grup", desc: "Aturan & catatan resmi grup yang otomatis dipahami Stevia" },
+    { cmd: "!lapor / !tagadmin", cat: "Admin Grup", desc: "Laporkan pesan atau panggil semua admin grup otomatis" }
 ];
 
 function readJsonSafe(filePath, fallback) {
@@ -1460,58 +1467,119 @@ app.listen(PORT, "0.0.0.0", () => {
     console.log(`🌐 Server jalan di port ${PORT}`);
 });
 
+let isStartingBot = false;
+let manualStopRequested = false;
+let reconnectTimeout = null;
+let qcSchedulerInterval = null;
+
+function clearReconnectTimer() {
+    if (reconnectTimeout) {
+        clearTimeout(reconnectTimeout);
+        reconnectTimeout = null;
+    }
+}
+
+function scheduleReconnect(delayMs = 5000) {
+    if (manualStopRequested || reconnectTimeout) return;
+    reconnectTimeout = setTimeout(() => {
+        reconnectTimeout = null;
+        startBot().catch(err => console.warn("⚠️ Gagal reconnect WhatsApp:", err?.message || err));
+    }, delayMs);
+    if (typeof reconnectTimeout.unref === "function") reconnectTimeout.unref();
+}
+
 function stopBot() {
+    manualStopRequested = true;
     global.BOT_ACTIVE = false;
     qrGlobal = "";
+    clearReconnectTimer();
+    if (qcSchedulerInterval) {
+        clearInterval(qcSchedulerInterval);
+        qcSchedulerInterval = null;
+    }
+    if (global.qrResetTimeout) {
+        clearTimeout(global.qrResetTimeout);
+        global.qrResetTimeout = null;
+    }
     fs.writeFileSync("bot_status.txt", "OFFLINE");
     if (sock) {
-        try {
-            sock.end(new Error("Stopped via dashboard"));
-        } catch {}
+        const oldSock = sock;
         sock = null;
+        try {
+            oldSock.ev.removeAllListeners();
+        } catch {}
+        try {
+            oldSock.end(new Error("Stopped via dashboard"));
+        } catch {}
     }
 }
 
 async function startBot() {
-    await new Promise(r => setTimeout(r, 1500))
-    const sessionDir = path.resolve("./session");
-    fs.mkdirSync(sessionDir, { recursive: true });
-    console.log("💾 Menggunakan sesi lokal disk di ./session");
-
-    const { state, saveCreds } = await useMultiFileAuthState(sessionDir);
-    const { version } = await fetchLatestBaileysVersion();
+    if (isStartingBot) return;
     if (global.BOT_ACTIVE && sock) {
-        console.log("⚠️ Bot sudah aktif")
-        return
+        console.log("⚠️ Bot sudah aktif");
+        return;
     }
 
-    global.BOT_ACTIVE = true
-    fs.writeFileSync("bot_status.txt", "RUNNING")
-    sock = makeWASocket({
-        version,
-        logger: customLogger,
-        auth: state,
+    manualStopRequested = false;
+    clearReconnectTimer();
+    isStartingBot = true;
 
-        browser: ['Windows', 'Chrome', '120.0'],
+    try {
+        await new Promise(r => setTimeout(r, 1500));
+        if (manualStopRequested) return;
 
-        // koneksi stabil
-        connectTimeoutMs: 60000,
-        defaultQueryTimeoutMs: 60000,
-        keepAliveIntervalMs: 15000,
+        const sessionDir = path.resolve("./session");
+        fs.mkdirSync(sessionDir, { recursive: true });
+        console.log("💾 Menggunakan sesi lokal disk di ./session");
 
-        // performa
-        markOnlineOnConnect: true,
-        syncFullHistory: false,
-        emitOwnEvents: false,
-        cachedGroupMetadata: async (jid) => groupMetaCache[jid],
-
-        // anti crash
-        generateHighQualityLinkPreview: false,
-
-        patchMessageBeforeSending: (message) => {
-            return message
+        const { state, saveCreds } = await useMultiFileAuthState(sessionDir);
+        let version;
+        try {
+            const latest = await fetchLatestBaileysVersion();
+            version = latest?.version;
+        } catch (verErr) {
+            console.warn("⚠️ Gagal mengambil versi terbaru Baileys, lanjut pakai default:", verErr?.message || verErr);
         }
-    });
+
+        if (manualStopRequested) return;
+        if (sock) {
+            const staleSock = sock;
+            sock = null;
+            try { staleSock.ev.removeAllListeners(); } catch {}
+            try { staleSock.end(new Error("Replaced by new socket")); } catch {}
+        }
+
+        global.BOT_ACTIVE = true;
+        fs.writeFileSync("bot_status.txt", "RUNNING");
+        const currentSock = makeWASocket({
+            ...(version ? { version } : {}),
+            logger: customLogger,
+            auth: state,
+
+            browser: ['Windows', 'Chrome', '120.0'],
+
+            // koneksi stabil (hindari timeout keep-alive agresif)
+            connectTimeoutMs: 60000,
+            defaultQueryTimeoutMs: 60000,
+            keepAliveIntervalMs: 30000,
+            retryRequestDelayMs: 500,
+
+            // performa
+            markOnlineOnConnect: true,
+            syncFullHistory: false,
+            emitOwnEvents: false,
+            cachedGroupMetadata: async (jid) => groupMetaCache[jid],
+
+            // anti crash
+            generateHighQualityLinkPreview: false,
+
+            patchMessageBeforeSending: (message) => {
+                return message
+            }
+        });
+        sock = currentSock;
+        isStartingBot = false;
 
 
     
@@ -1561,6 +1629,14 @@ async function startBot() {
         // ======================
 
         if (connection === "close") {
+            if (sock !== currentSock) return;
+            sock = null;
+
+            if (global.qrResetTimeout) {
+                clearTimeout(global.qrResetTimeout);
+                global.qrResetTimeout = null;
+            }
+
             const statusCode =
                 lastDisconnect?.error?.output?.statusCode || lastDisconnect?.error?.message || "closed";
 
@@ -1569,13 +1645,11 @@ async function startBot() {
             global.BOT_ACTIVE = false;
             fs.writeFileSync("bot_status.txt", "OFFLINE");
 
-            if (statusCode !== DisconnectReason.loggedOut) {
+            if (manualStopRequested || statusCode === "Stopped via dashboard") {
+                console.log("🛑 Bot dihentikan manual.");
+            } else if (statusCode !== DisconnectReason.loggedOut) {
                 console.log("🔄 Mencoba menghubungkan ulang...");
-
-                setTimeout(() => {
-                    startBot();
-                }, 5000);
-
+                scheduleReconnect(5000);
             } else {
                 console.log(
                     "⚠️ WhatsApp logout. Silakan scan QR kembali."
@@ -1607,6 +1681,7 @@ async function startBot() {
                 getPrivatePrefs: () => getChatAiPrefs(ALL_PRIVATE_CHATS_KEY),
                 isAngryUser: (cid) => isUserInAngryMode(cid, cid)
             });
+            startGroupAutoScheduleScheduler(sock);
         }
     });
 
@@ -1639,8 +1714,9 @@ async function startBot() {
     // ======================
     // QC scheduler
     // ======================
-    setInterval(async () => {
-        if (!global.BOT_ACTIVE) return;;
+    if (qcSchedulerInterval) clearInterval(qcSchedulerInterval);
+    qcSchedulerInterval = setInterval(async () => {
+        if (!global.BOT_ACTIVE || !sock) return;
         if (!fs.existsSync('./database/qc.json')) return;
         const qcData = JSON.parse(fs.readFileSync('./database/qc.json'));
         const now = new Date();
@@ -1663,6 +1739,7 @@ async function startBot() {
             } catch (err) { console.error(`❌ Gagal kirim QC ke grup ${groupId}:`, err.message); }
         }
     }, 60 * 1000);
+    if (typeof qcSchedulerInterval.unref === 'function') qcSchedulerInterval.unref();
 
     function isSelfBotParticipant(entry) {
         const botTargets = [sock?.user?.id, sock?.user?.lid].filter(Boolean);
@@ -1726,6 +1803,16 @@ async function startBot() {
                     sendGroupJoinIntroVn({ sock, groupId: id }).catch(() => {});
                 }, 2500);
                 if (typeof introTimer.unref === "function") introTimer.unref();
+            }
+
+            if (action === "add" && Array.isArray(participants)) {
+                for (const p of participants) {
+                    if (isSelfBotParticipant(p)) continue;
+                    const participantObj = typeof p === "object" ? p : null;
+                    const participant = typeof p === "string" ? p : (p?.id || p?.phoneNumber || p?.lid || "");
+                    if (!participant) continue;
+                    recordRecentGroupJoin(id, participant, participantObj?.phoneNumber || "");
+                }
             }
 
             const groupConfig = getGroupConfig()
@@ -1885,6 +1972,14 @@ async function startBot() {
 
         drainQueue()
     })
+    } catch (startErr) {
+        global.BOT_ACTIVE = false;
+        fs.writeFileSync("bot_status.txt", "OFFLINE");
+        console.error("❌ Gagal memulai koneksi WhatsApp:", startErr?.message || startErr);
+        scheduleReconnect(5000);
+    } finally {
+        isStartingBot = false;
+    }
 }
 
 function updateStatusFile(status) {

@@ -14,6 +14,8 @@ database/stevia_blocked_calls.json
 database/stevia_private_contacts.json
 database/stevia_learned_knowledge.json
 database/aichat_config.json
+database/group_moderation.json
+database/stevia_group_context.json
 bot/menu_greeting.ogg
 bot/menu_greeting.json
 bot/group_join_intro.ogg

@@ -28,24 +28,22 @@ export async function adminMenuCommand({ sock, msg, from, mentionJid }) {
 │ • !unadmin @user
 ╰────────────────⭓
 
-╭─👥 *ANGGOTA GRUP* ─⬣
-│ • !tagall
-│ • !hidetag
-│ • !infogrup
-│ • !linkgrup
-│ • !setqc
+╭─👥 *ANGGOTA & INFO GRUP* ─⬣
+│ • !tagall · !hidetag
+│ • !rules · !catatan [judul]
+│ • !lapor [alasan] · !tagadmin
+│ • !infogrup · !linkgrup
+│ • !setqc · !setrules · !setcatatan <kunci>|<isi>
 ╰────────────────⭓
 
-╭─🔧 *KONTROL GRUP* ─⬣
-│ • !clg | !opg
-│ • !antibot
-│ • !antistatus on/off
-│ • !antilink on/off
-│ • !kick
-│ • !notif on/off
-│ • !del
-│ • !invt
-│ • !badword on/off
+╭─🔧 *KONTROL & KEAMANAN GRUP* ─⬣
+│ • !clg | !opg · !autoclose / !autoopen <HH:MM>
+│ • !autoschedule on/off/status
+│ • !antispam on/off · !antiforward on/off
+│ • !warn @user · !unwarn @user · !cekwarn
+│ • !verifikasi on/off · !shield on/off · !setverif <menit> · !lolos @user
+│ • !antibot · !antistatus · !antilink · !badword on/off
+│ • !kick · !notif on/off · !del · !invt
 ╰────────────────⭓
 
 ╭─🚫 *KATA TERLARANG* ─⬣

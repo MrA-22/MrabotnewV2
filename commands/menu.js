@@ -425,11 +425,13 @@ export function tutorialMenu() {
 ┃ ➜ Klaim & transfer limit media harian
 ╰──────────────⬣
 
-🔧 *ADMIN TOOLS*
+🔧 *ADMIN & GRUP TOOLS*
 ┣ 🚪 !kick @user · 📣 !tagall · 👻 !hidetag <pesan>
-┣ 🔒 !clg / 🔓 !opg · ⏰ !setqc <HH:MM>|<judul>|<isi>
-┣ 🎴 !setintrocard / !setoutcard · 🔔 !notif on/off
-┣ 🖼️ !gruppic on/off · 🛡️ !antilink / !antistatus / !badword / !antibot on/off
+┣ 🔒 !clg / 🔓 !opg · ⏰ !setqc · 🕒 !autoclose / !autoopen <HH:MM>
+┣ 🛡️ !antispam / !antiforward / !verifikasi / !shield on/off · ⚠️ !warn / !cekwarn
+┣ 📜 !setrules / !rules · 📌 !setcatatan / !catatan · 🚨 !lapor / !tagadmin
+┣ 🎴 !setintrocard / !setoutcard · 🔔 !notif / !gruppic on/off
+┣ 🤖 !antilink / !antistatus / !badword / !antibot on/off
 ╰──────────────⬣
 
 ✨ *TIPS PENGGUNAAN*

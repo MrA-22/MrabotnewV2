@@ -28,6 +28,7 @@ import {
 import { stickerFromImage, stickerFromText, memeSticker, stickerAnimasi, stickerReply, toImg, stikerAudio, stikerMusik, replyStickerAudio, handlePendingRstAudio } from '../commands/tools.js'
 import { vidsCommand } from "../commands/vids.js";
 import { handleGroupFeatures, groupTagHandler } from '../commands/fiturgrup.js';
+import { handleVerificationMessage } from '../lib/groupModeration.js';
 const groupCache = new Map();
 
 async function getGroupMetadataCached(jid, sock) {
@@ -122,6 +123,20 @@ export default async function messageHandler(m, sock,) {
     }
     // ANTI SPAM — Jangan balas pesan bot sendiri
     if (msg.key.fromMe) return;
+
+    // VERIFIKASI MEMBER BARU GRUP + ANTI-BOT SHIELD (cek sebelum aturan sapaan/AI/command)
+    if (isGroup) {
+        const verifAction = await handleVerificationMessage({
+            sock,
+            msg,
+            from,
+            sender: msg.key.participant || msg.key.remoteJid || '',
+            senderAlt: msg.key.participantAlt || '',
+            text,
+            isBotAdmin
+        });
+        if (verifAction) return;
+    }
 
     // VN PERKENALAN OTOMATIS SAAT CHAT PRIBADI PERTAMA KALI (sebelum rule sapaan / AI)
     const multiPrefixEarly = ['!', '.', '/', '#'];
@@ -347,7 +362,7 @@ export default async function messageHandler(m, sock,) {
         isBotAdmin,
         reply
     });
-    if (groupResult === 'ANTIBOT_KICKED') return;
+    if (['ANTIBOT_KICKED', 'MOD_KICKED', 'MOD_WARNED', 'MOD_DELETED_SILENT', 'MOD_HANDLED'].includes(groupResult)) return;
 
     // Auto EXP untuk user terdaftar (cooldown 30 detik)
     grantAutoXp(msg, isCommand ? 5 : 3);
