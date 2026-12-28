@@ -22,7 +22,7 @@ import {
     detectAvailableOllamaModel,
     getOllamaConfig
 } from '../lib/localAI.js';
-import { synthesizeVoiceNoteOpus, isVoiceNoteCached, getCachedContextVn, queueBackgroundVoiceNote, registerContextTextReply, pickCachedContextTextReply, getTtsStatusLabel, getSpeakerPresetLabel, formatSpeakerPresetList, getOrCreateGreetingVn, isGreetingVnCached, getGreetingVnText, getOrCreateGroupJoinIntroVn, isGroupJoinIntroVnCached, getGroupJoinIntroText, detectVoiceEmotionProfile } from '../lib/tts.js';
+import { synthesizeVoiceNoteOpus, isVoiceNoteCached, getCachedContextVn, queueBackgroundVoiceNote, registerContextTextReply, pickCachedContextTextReply, getTtsStatusLabel, getSpeakerPresetLabel, formatSpeakerPresetList, getOrCreateGreetingVn, isGreetingVnCached, getGreetingVnText, getOrCreateGroupJoinIntroVn, isGroupJoinIntroVnCached, getGroupJoinIntroText, getOrCreateCallRejectVn, isCallRejectVnCached, getOrCreateVideoCallRejectVn, isVideoCallRejectVnCached, getOrCreateBlockCallThreatVn, isBlockCallThreatVnCached, detectVoiceEmotionProfile } from '../lib/tts.js';
 import { transcribeVoiceNote, getSttStatus } from '../lib/stt.js';
 import {
     getUserMemory,
@@ -451,32 +451,27 @@ export async function sendTemperReply({ sock, msg, from, temper }) {
     if (!text) return true;
 
     const isForgive = Boolean(temper.isForgive);
-    const isAngry = !isForgive && (temper.emotion || 'angry') === 'angry';
+    const isCmd = temper.kind === 'cmd';
 
     if (temper.useVn) {
-        const prefs = getChatAiPrefs(from);
-        const stopRecording = startBriefRecordingPresence(sock, from);
-        const variantSpeed = temper.speed || (isForgive
-            ? 0.98
-            : Math.min(1.15, Math.max(1.06, 1.07 + ((temper.variantIdx || 0) % 5) * 0.02)));
-        const useSpeed = prefs.speechSpeed
-            ? (isAngry ? Math.min(1.28, prefs.speechSpeed * 1.08) : prefs.speechSpeed)
-            : variantSpeed;
-        const ttsEmotion = isForgive ? 'playful' : (isAngry ? 'angry' : 'neutral');
-        if (isForgive) {
-            console.log(`🥹 Stevia Forgive VN [varian ${(temper.variantIdx >= 0 ? temper.variantIdx : 0) + 1}/8] ke ${from}`);
-        } else {
-            console.log(`😡 Stevia Angry VN [varian ${(temper.variantIdx >= 0 ? temper.variantIdx : 0) + 1}/10 · call #${temper.count || '-'}] ke ${from}`);
-        }
+        const prefIdx = Number.isInteger(temper.variantIdx) && temper.variantIdx >= 0 ? temper.variantIdx : null;
+        const alreadyCached = isForgive
+            ? isForgiveVnCached()
+            : (isCmd ? isAngryCmdVnCached() : isAngryCallVnCached());
+        const stopRecording = alreadyCached ? null : startBriefRecordingPresence(sock, from);
         try {
-            const vn = await synthesizeVoiceNoteOpus(text, {
-                sid: prefs.speakerId,
-                speed: useSpeed,
-                emotion: ttsEmotion,
-                cfgStrength: isAngry ? 2.55 : null,
-                maxChars: 550
-            });
+            const vn = isForgive
+                ? await getOrCreateForgiveVn(from, prefIdx)
+                : (isCmd ? await getOrCreateAngryCmdVn(from, prefIdx) : await getOrCreateAngryCallVn(from, prefIdx));
             stopRecording?.();
+            const slotNum = Number.isInteger(vn.index) ? vn.index + 1 : 1;
+            const totalSlots = isForgive ? 8 : 10;
+            const cacheTag = vn.cached ? 'cached' : 'disimpan';
+            if (isForgive) {
+                console.log(`🥹 Stevia Forgive VN [varian ${slotNum}/${totalSlots} · ${cacheTag}] ke ${from}`);
+            } else {
+                console.log(`😡 Stevia Angry VN [varian ${slotNum}/${totalSlots} · ${cacheTag} · call #${temper.count || '-'}] ke ${from}`);
+            }
             await sock.sendMessage(from, {
                 audio: vn.buffer,
                 mimetype: vn.mimetype,
@@ -3461,22 +3456,28 @@ export async function sendGroupJoinIntroVn({ sock, groupId }) {
 
 const handledCallIds = new Map();
 const callVnCooldownMap = new Map();
+const callSpamCountMap = new Map();
 const CALL_DEDUPE_TTL_MS = 2 * 60 * 1000;
 const CALL_VN_COOLDOWN_MS = 15 * 1000;
+const CALL_SPAM_RESET_MS = 10 * 60 * 1000;
 
-const VOICE_CALL_REJECT_SCRIPTS = [
-    'Maaf ya, teleponnya aku matiin dulu soalnya aku lagi nggak bisa angkat call sekarang. Chat atau kirim voice note aja ya!',
-    'Eh, sori banget ya aku lagi nggak bisa terima call dulu nih. Ketik aja di chat atau kirim VN biar langsung aku sahutin!',
-    'Waduh maaf ya, aku lagi nggak bisa angkat telepon dulu. Ngobrol lewat chat atau VN aja yuk!',
-    'Jangan di-call dulu ya, aku lagi nggak bisa terima telepon sekarang. Chat aja langsung biar cepet aku bales!'
-];
-
-const VIDEO_CALL_REJECT_SCRIPTS = [
-    'Maaf ya, video call-nya aku matiin dulu soalnya aku lagi nggak bisa angkat video call sekarang. Chat atau kirim voice note aja ya!',
-    'Eh, sori banget ya aku lagi nggak bisa terima video call dulu nih. Ketik aja di chat atau kirim VN biar langsung aku bales!',
-    'Waduh maaf ya, aku lagi nggak bisa video call sekarang. Kita ngobrol lewat chat atau VN aja ya!',
-    'Jangan di-video call dulu ya, aku lagi nggak bisa VC sekarang. Chat aja langsung nanti langsung aku respon kok!'
-];
+function trackIncomingCallCount(callerKey) {
+    const now = Date.now();
+    const entry = callSpamCountMap.get(callerKey) || { count: 0, firstAt: now };
+    if (now - entry.firstAt > CALL_SPAM_RESET_MS) {
+        entry.count = 1;
+        entry.firstAt = now;
+    } else {
+        entry.count += 1;
+    }
+    callSpamCountMap.set(callerKey, entry);
+    if (callSpamCountMap.size > 300) {
+        for (const [k, v] of callSpamCountMap.entries()) {
+            if (now - v.firstAt > CALL_SPAM_RESET_MS) callSpamCountMap.delete(k);
+        }
+    }
+    return entry.count;
+}
 
 export async function handleIncomingCallRejection({ sock, call }) {
     if (!sock || !call || !call.id || !call.from) return false;
@@ -3508,9 +3509,23 @@ export async function handleIncomingCallRejection({ sock, call }) {
         console.warn(`⚠️ Gagal reject ${isVideo ? 'video call' : 'call'} (${call.id}):`, rejErr?.message || rejErr);
     }
 
+    const callCount = trackIncomingCallCount(callerKey);
+
+    // If call spam count > 3, block number automatically if supported by socket
+    if (callCount > 3) {
+        console.warn(`🚨 SPAM CALL BERUNTUN (${callCount}x) dari ${callerName || callerKey} -> Auto-Block nomor!`);
+        try {
+            if (typeof sock.updateBlockStatus === 'function' && call.from) {
+                await sock.updateBlockStatus(call.from, 'block');
+            }
+        } catch (blockErr) {
+            console.warn('⚠️ Gagal memblokir nomor di WhatsApp:', blockErr?.message || blockErr);
+        }
+    }
+
     const lastVnAt = callVnCooldownMap.get(callerKey) || 0;
     if (now - lastVnAt < CALL_VN_COOLDOWN_MS) {
-        console.log(`📵 Stevia Auto-Reject ${isVideo ? 'Video Call' : 'Call'} dari ${callerName || callerKey} (cooldown VN)`);
+        console.log(`📵 Stevia Auto-Reject ${isVideo ? 'Video Call' : 'Call'} ke-${callCount} dari ${callerName || callerKey} (cooldown VN)`);
         return true;
     }
     callVnCooldownMap.set(callerKey, now);
@@ -3520,27 +3535,21 @@ export async function handleIncomingCallRejection({ sock, call }) {
         }
     }
 
-    const pool = isVideo ? VIDEO_CALL_REJECT_SCRIPTS : VOICE_CALL_REJECT_SCRIPTS;
-    const rawScript = pool[Math.floor(Math.random() * pool.length)];
-    const script = withCallerName(rawScript, callerName);
-    const prefs = getChatAiPrefs(targetChat);
-    const voiceEmo = detectVoiceEmotionProfile({
-        prompt: isVideo ? 'video call' : 'call telepon',
-        replyText: script,
-        mood: prefs.mood
-    });
-
-    console.log(`📵 Stevia Auto-Reject ${isVideo ? 'Video Call' : 'Call'} dari ${callerName || targetChat} -> kirim VN`);
-    const stopRecording = startBriefRecordingPresence(sock, targetChat);
+    const isThreat = callCount >= 3;
+    const alreadyCached = isThreat ? isBlockCallThreatVnCached() : (isVideo ? isVideoCallRejectVnCached() : isCallRejectVnCached());
+    const stopRecording = alreadyCached ? null : startBriefRecordingPresence(sock, targetChat);
     try {
-        const vn = await synthesizeVoiceNoteOpus(script, {
-            sid: prefs.speakerId,
-            speed: prefs.speechSpeed || voiceEmo.speed,
-            emotion: voiceEmo.emotion !== 'neutral' ? voiceEmo.emotion : 'playful',
-            cfgStrength: voiceEmo.cfgStrength,
-            maxChars: 420
-        });
+        const vn = isThreat
+            ? await getOrCreateBlockCallThreatVn(targetChat, (callCount - 3) % 3)
+            : (isVideo ? await getOrCreateVideoCallRejectVn(targetChat) : await getOrCreateCallRejectVn(targetChat));
         stopRecording?.();
+        const slotNum = Number.isInteger(vn.index) ? vn.index + 1 : 1;
+        const cacheTag = vn.cached ? 'cached' : 'disimpan';
+        if (isThreat) {
+            console.log(`🚨 Stevia Block Call Threat VN [call #${callCount} · varian ${slotNum}/3 · ${cacheTag}] ke ${targetChat}`);
+        } else {
+            console.log(`📵 Stevia Auto-Reject ${isVideo ? 'Video Call' : 'Call'} #${callCount} dari ${callerName || targetChat} -> VN (${cacheTag})`);
+        }
         await sock.sendMessage(targetChat, {
             audio: vn.buffer,
             mimetype: vn.mimetype,
@@ -3548,14 +3557,18 @@ export async function handleIncomingCallRejection({ sock, call }) {
         });
         recordLocalAIExchange(
             targetChat,
-            `${callerName || 'User'}: [${isVideo ? 'Video Call' : 'Call'} masuk]`,
-            script
+            `${callerName || 'User'}: [${isVideo ? 'Video Call' : 'Call'} masuk #${callCount}]`,
+            vn.text || (isThreat ? 'Peringatan ancaman blokir call.' : 'Maaf lagi nggak bisa call.')
         );
         return true;
     } catch (err) {
         stopRecording?.();
-        console.warn(`⚠️ Gagal kirim VN tolak ${isVideo ? 'video call' : 'call'}, fallback teks:`, err?.message || err);
-        await sock.sendMessage(targetChat, { text: script }).catch(() => {});
+        const fallbackRaw = isThreat
+            ? 'Heh! Udah lebih dari tiga kali ya kamu nekat call terus! Kalau masih berani call lagi, nomor kamu aku blokir sekarang!'
+            : 'Maaf ya, aku lagi nggak bisa angkat call sekarang. Chat atau kirim voice note aja ya!';
+        const fallbackText = withCallerName(fallbackRaw, callerName);
+        console.warn(`⚠️ Gagal kirim VN tolak/ancaman call, fallback teks:`, err?.message || err);
+        await sock.sendMessage(targetChat, { text: fallbackText }).catch(() => {});
         return true;
     }
 }
