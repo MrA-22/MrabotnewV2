@@ -773,16 +773,15 @@ function getRecentStoryState(chatId) {
 function detectIntroRequest(prompt = '') {
     const clean = String(prompt || '').trim();
     if (!clean || clean.length > 180) return false;
-    return /\b(?:perkenal(?:an|kan|in)?|kenal(?:an|in)|siapa\s+(?:sih\s+|ya\s+|nih\s+)?(?:kamu|km|kmu|lu|elo|namamu|nama\s+kamu)|(?:kamu|km|kmu|lu|elo|ini)\s+(?:tuh\s+|itu\s+)?siapa(?:\s+(?:sih|ya|nih))?|nama(?:mu|\s+kamu|nya)?\s+siapa|kamu\s+nama(?:nya|mu)\s+siapa|biodata|profil(?:mu)?|ceritain\s+(?:tentang\s+)?(?:kamu|dirimu|hidupmu)|tentang\s+(?:kamu|dirimu|stevia)|asal(?:mu)?\s+dari\s+mana|tinggal\s+di\s*mana|kuliah\s+di\s*mana|kerja\s+apa|kesibukan(?:mu)?)\b/i.test(clean);
+    return /\b(?:(?:per)?kenal(?:an|kan|in)|intro(?:duce)?|siapa\s+(?:sih\s+|ya\s+|nih\s+)?(?:kamu|km|kmu|lu|elo|namamu|nama\s+kamu)|(?:kamu|km|kmu|lu|elo|ini)\s+(?:tuh\s+|itu\s+)?siapa(?:\s+(?:sih|ya|nih))?|nama(?:mu|\s+kamu|nya)?\s+siapa|kamu\s+nama(?:nya|mu)\s+siapa|biodata|profil(?:mu)?|ceritain\s+(?:tentang\s+)?(?:kamu|dirimu|hidupmu)|tentang\s+(?:kamu|dirimu|stevia)|asal(?:mu)?\s+dari\s+mana|tinggal\s+di\s*mana|kuliah\s+di\s*mana|kerja\s+apa|kesibukan(?:mu)?)\b/i.test(clean);
 }
 
 async function sendCachedIntroReply({ sock, msg, from, cleanPrompt, channel, fromIncomingVn = false, senderName = '' }) {
     const prefs = getChatAiPrefs(from);
     const activeName = cleanDisplayUsername(senderName);
-    const forceVn = channel === 'vn' || fromIncomingVn || (channel !== 'chat' && prefs.replyMode === 'vn');
-    const allowAutoVn = channel === 'default' && !fromIncomingVn && prefs.replyMode === 'auto';
     const cachedReady = isGroupJoinIntroVnCached();
-    const sendAsVn = forceVn || (allowAutoVn && cachedReady && pickAutoReplyIsVn(from));
+    const forceChatOnly = channel === 'chat' || (channel === 'default' && !fromIncomingVn && prefs.replyMode === 'chat');
+    const sendAsVn = !forceChatOnly;
     const fallbackText = sanitizeSteviaUserReply(getGroupJoinIntroText(), activeName, { ensureName: true });
 
     recordLocalAIExchange(from, activeName ? `${activeName}: ${cleanPrompt}` : cleanPrompt, fallbackText);
