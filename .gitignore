@@ -16,12 +16,4 @@ bot/group_join_intro.ogg
 bot/group_join_intro.json
 bot/greeting*.ogg
 bot/greeting*.json
-bot/call_reject*.ogg
-bot/call_reject*.json
-bot/videocall_reject*.ogg
-bot/videocall_reject*.json
-bot/forgive*.ogg
-bot/forgive*.json
-bot/angry_*.ogg
-bot/angry_*.json
 bot_status.txt

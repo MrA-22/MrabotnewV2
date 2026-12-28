@@ -338,7 +338,7 @@ export function tutorialMenu() {
 ┃   *stevia status*, *stevia reset*
 ┃
 ┣ 🎙️ Sebut "Stevia" di Voice Note
-┃ ➜ Stevia dengar & balas langsung pakai VN suara cewek (emosi adaptif + auto tolak call/VC pakai VN & luluh saat bilang *maaf*/*sori*)
+┃ ➜ Stevia dengar & balas langsung pakai VN suara cewek (intonasi manja/semangat/ngantuk malam otomatis)
 ┃
 ┣ 🧠 Memori, Pengingat Rutin & To-Do
 ┃ ➜ *stevia inget <info>* · *stevia memori* · *stevia lupa memori*

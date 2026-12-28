@@ -22,7 +22,7 @@ import {
     detectAvailableOllamaModel,
     getOllamaConfig
 } from '../lib/localAI.js';
-import { synthesizeVoiceNoteOpus, isVoiceNoteCached, getCachedContextVn, queueBackgroundVoiceNote, registerContextTextReply, pickCachedContextTextReply, getTtsStatusLabel, getSpeakerPresetLabel, formatSpeakerPresetList, getOrCreateGreetingVn, isGreetingVnCached, getGreetingVnText, getOrCreateGroupJoinIntroVn, isGroupJoinIntroVnCached, getGroupJoinIntroText, getOrCreateCallRejectVn, isCallRejectVnCached, getOrCreateVideoCallRejectVn, isVideoCallRejectVnCached, getOrCreateBlockCallThreatVn, isBlockCallThreatVnCached, detectVoiceEmotionProfile } from '../lib/tts.js';
+import { synthesizeVoiceNoteOpus, isVoiceNoteCached, getCachedContextVn, queueBackgroundVoiceNote, registerContextTextReply, pickCachedContextTextReply, getTtsStatusLabel, getSpeakerPresetLabel, formatSpeakerPresetList, getOrCreateGreetingVn, isGreetingVnCached, getGreetingVnText, getOrCreateGroupJoinIntroVn, isGroupJoinIntroVnCached, getGroupJoinIntroText, detectVoiceEmotionProfile } from '../lib/tts.js';
 import { transcribeVoiceNote, getSttStatus } from '../lib/stt.js';
 import {
     getUserMemory,
@@ -65,13 +65,11 @@ import {
 import {
     recordSteviaCall,
     recordCommandBurst,
-    tryForgiveUser,
     markUserTaskStart,
     markUserTaskEnd,
     getUserActiveTask,
     pickBusyScold,
-    cleanDisplayUsername,
-    withCallerName
+    cleanDisplayUsername
 } from '../lib/steviaTemper.js';
 
 const SEARCH_SESSION_TTL = 15 * 60 * 1000;
@@ -450,28 +448,24 @@ export async function sendTemperReply({ sock, msg, from, temper }) {
     const text = String(temper.reply || '').trim();
     if (!text) return true;
 
-    const isForgive = Boolean(temper.isForgive);
-    const isCmd = temper.kind === 'cmd';
-
     if (temper.useVn) {
-        const prefIdx = Number.isInteger(temper.variantIdx) && temper.variantIdx >= 0 ? temper.variantIdx : null;
-        const alreadyCached = isForgive
-            ? isForgiveVnCached()
-            : (isCmd ? isAngryCmdVnCached() : isAngryCallVnCached());
-        const stopRecording = alreadyCached ? null : startBriefRecordingPresence(sock, from);
+        const prefs = getChatAiPrefs(from);
+        const stopRecording = startBriefRecordingPresence(sock, from);
+        const isAngry = (temper.emotion || 'angry') === 'angry';
+        const variantSpeed = temper.speed || Math.min(1.15, Math.max(1.06, 1.07 + ((temper.variantIdx || 0) % 5) * 0.02));
+        const useSpeed = prefs.speechSpeed
+            ? (isAngry ? Math.min(1.28, prefs.speechSpeed * 1.08) : prefs.speechSpeed)
+            : variantSpeed;
+        console.log(`😡 Stevia Angry VN [varian ${(temper.variantIdx >= 0 ? temper.variantIdx : 0) + 1}/10 · call #${temper.count || '-'}] ke ${from}`);
         try {
-            const vn = isForgive
-                ? await getOrCreateForgiveVn(from, prefIdx)
-                : (isCmd ? await getOrCreateAngryCmdVn(from, prefIdx) : await getOrCreateAngryCallVn(from, prefIdx));
+            const vn = await synthesizeVoiceNoteOpus(text, {
+                sid: prefs.speakerId,
+                speed: useSpeed,
+                emotion: isAngry ? 'angry' : 'neutral',
+                cfgStrength: isAngry ? 2.55 : null,
+                maxChars: 550
+            });
             stopRecording?.();
-            const slotNum = Number.isInteger(vn.index) ? vn.index + 1 : 1;
-            const totalSlots = isForgive ? 8 : 10;
-            const cacheTag = vn.cached ? 'cached' : 'disimpan';
-            if (isForgive) {
-                console.log(`🥹 Stevia Forgive VN [varian ${slotNum}/${totalSlots} · ${cacheTag}] ke ${from}`);
-            } else {
-                console.log(`😡 Stevia Angry VN [varian ${slotNum}/${totalSlots} · ${cacheTag} · call #${temper.count || '-'}] ke ${from}`);
-            }
             await sock.sendMessage(from, {
                 audio: vn.buffer,
                 mimetype: vn.mimetype,
@@ -480,29 +474,12 @@ export async function sendTemperReply({ sock, msg, from, temper }) {
             return true;
         } catch (err) {
             stopRecording?.();
-            console.warn(`⚠️ Gagal kirim VN ${isForgive ? 'maaf' : 'marah'} Stevia, fallback teks:`, err.message);
+            console.warn('⚠️ Gagal kirim VN marah Stevia, fallback teks:', err.message);
         }
     }
 
-    if (isForgive) {
-        console.log(`💬 Stevia Forgive Chat [varian ${(temper.variantIdx >= 0 ? temper.variantIdx : 0) + 1}/8] ke ${from}`);
-    } else {
-        console.log(`💬 Stevia Angry Chat [varian ${(temper.variantIdx >= 0 ? temper.variantIdx : 0) + 1} · call #${temper.count || '-'}] ke ${from}`);
-    }
+    console.log(`💬 Stevia Angry Chat [varian ${(temper.variantIdx >= 0 ? temper.variantIdx : 0) + 1} · call #${temper.count || '-'}] ke ${from}`);
     await sock.sendMessage(from, { text }, { quoted: msg });
-    return true;
-}
-
-async function maybeHandleApologyAfterScold({ sock, msg, from, temperKey, rawText = '', activeName = '', forcedChannel = null }) {
-    const channelArg = forcedChannel === 'vn' || forcedChannel === 'chat' ? forcedChannel : null;
-    const forgive = tryForgiveUser(from, temperKey, rawText, activeName, { forcedChannel: channelArg });
-    if (!forgive) return false;
-    recordLocalAIExchange(
-        from,
-        activeName ? `${activeName}: ${String(rawText || '').trim()}` : String(rawText || '').trim(),
-        forgive.reply
-    );
-    await sendTemperReply({ sock, msg, from, temper: forgive });
     return true;
 }
 
@@ -527,7 +504,7 @@ function getSenderIdFromMsg(msg, fallback = '') {
 export function getChatAiPrefs(from) {
     const cfg = loadAiChatConfig();
     const entry = cfg[from] || {};
-    const mode = ['chat', 'vn', 'auto', 'auto2'].includes(entry.replyMode) ? entry.replyMode : 'auto';
+    const mode = ['chat', 'vn', 'auto'].includes(entry.replyMode) ? entry.replyMode : 'auto';
     const mood = STEVIA_MOOD_PRESETS[entry.mood] ? entry.mood : 'santai';
     const rawSid = Number(entry.speakerId);
     const speakerId = Number.isFinite(rawSid) ? Math.max(0, Math.min(9, Math.round(rawSid))) : null;
@@ -536,7 +513,7 @@ export function getChatAiPrefs(from) {
     return {
         autoReply: entry.autoReply !== false,   // default ON (PC & reply/mention di grup)
         nimbrung: entry.nimbrung !== false,     // default ON (nimbrung di grup)
-        replyMode: mode,                        // 'auto' (1 VN : 4 Chat) | 'auto2' (1 VN : 2 Chat) | 'chat' | 'vn'
+        replyMode: mode,                        // 'auto' (Jarang VN · 1 VN : 4 Chat) | 'chat' | 'vn'
         mood,                                   // 'santai' | 'kalem' | 'ceria' | 'serius' | 'humoris'
         speakerId,                              // null = pakai default SUPERTONIC_SID (4)
         speechSpeed                             // null = pakai default (1.05x)
@@ -1285,9 +1262,6 @@ function parseSteviaControl(rawBody = '', { strictBare = false } = {}) {
         if (/^(?:mode\s+(?:(?:balas|jawab)\s+)?)?(?:chat|teks|text)$/i.test(lower) || /^(?:balas|jawab)\s+(?:pake|pakai|via|di)?\s*(?:chat|teks|text)$/i.test(lower)) {
             return { type: 'mode', mode: 'chat' };
         }
-        if (/^(?:mode\s+(?:(?:balas|jawab)\s+)?)?(?:auto2|1vn2chat|1:2)$/i.test(lower) || /^(?:balas|jawab)\s+(?:auto2|1vn2chat|1:2)$/i.test(lower)) {
-            return { type: 'mode', mode: 'auto2' };
-        }
         if (/^(?:mode\s+(?:(?:balas|jawab)\s+)?)?(?:auto|bebas|campur|normal)$/i.test(lower) || /^(?:balas|jawab)\s+(?:auto|bebas|campur|normal)$/i.test(lower)) {
             return { type: 'mode', mode: 'auto' };
         }
@@ -1559,13 +1533,12 @@ function parseReplyChannel(body = '', forcedChannel = null) {
 
 const autoVnBagMap = new Map();
 
-function pickAutoReplyIsVn(chatId = 'global', mode = 'auto') {
+function pickAutoReplyIsVn(chatId = 'global') {
     const key = String(chatId || 'global');
     let bag = autoVnBagMap.get(key);
-    const isMode2 = mode === 'auto2';
     if (!bag || !bag.length) {
-        // Ratio 1 VN : 2 Chat for auto2, or 1 VN : 4 Chat for auto
-        bag = isMode2 ? [true, false, false] : [true, false, false, false, false];
+        // Text-first ratio (1 VN : 4 Chat) per 5 replies, shuffled like a real person who rarely sends VN
+        bag = [true, false, false, false, false];
         for (let i = bag.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
             [bag[i], bag[j]] = [bag[j], bag[i]];
@@ -1599,7 +1572,7 @@ function shouldSendAsVoiceNote({ from, channel, fromIncomingVn, replyMode, reply
     if (isLongForm) return false;
     if (!isTextSuitableForVn(replyText, { isLongForm, isIntro })) return false;
     if (!cachedAvailable) return false;
-    return pickAutoReplyIsVn(from, replyMode);
+    return pickAutoReplyIsVn(from);
 }
 
 async function handleSteviaControlAction({ sock, msg, from, control, senderName = 'Kamu' }) {
@@ -1735,11 +1708,7 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
 
     if (control.type === 'mode') {
         updateChatAiPrefs(from, { replyMode: control.mode });
-        const label = control.mode === 'vn'
-            ? 'Selalu Voice Note'
-            : (control.mode === 'chat'
-                ? 'Selalu Chat Teks'
-                : (control.mode === 'auto2' ? 'Auto (Rasio 1 VN : 2 Chat)' : 'Auto (Rasio 1 VN : 4 Chat)'));
+        const label = control.mode === 'vn' ? 'Selalu Voice Note' : (control.mode === 'chat' ? 'Selalu Chat Teks' : 'Auto (Utamakan Chat · Jarang VN 1:4)');
         await sock.sendMessage(from, {
             text: `Mode balasan Stevia sekarang: *${label}*.`
         }, { quoted: msg });
@@ -1774,7 +1743,7 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
         const stt = await getSttStatus();
         const remCount = listActiveRemindersForUser(from, senderJid).length;
         const todoPending = getUserTodos(senderJid).filter(t => !t.done).length;
-        const modeLabel = prefs.replyMode === 'vn' ? 'VN' : (prefs.replyMode === 'chat' ? 'Chat' : (prefs.replyMode === 'auto2' ? 'Auto (1 VN : 2 Chat)' : 'Auto (1 VN : 4 Chat)'));
+        const modeLabel = prefs.replyMode === 'vn' ? 'VN' : (prefs.replyMode === 'chat' ? 'Chat' : 'Auto (1 VN : 4 Chat)');
         const moodLabel = STEVIA_MOOD_PRESETS[prefs.mood]?.label || 'Santai';
         const nimbrungLabel = !prefs.nimbrung
             ? 'OFF'
@@ -2073,23 +2042,6 @@ export async function steviaCommand({
     const control = parseSteviaControl(body, { strictBare: false });
     if (control) {
         return handleSteviaControlAction({ sock, msg, from, control, senderName: activeName || senderName });
-    }
-
-    // 1b. Check apology right after scold/spam ("stevia maaf", "maaf stevia", "stevia vn sori") BEFORE counting another call
-    if (body) {
-        const apologyChan = parseReplyChannel(body, detectedForced);
-        const apologized = await maybeHandleApologyAfterScold({
-            sock,
-            msg,
-            from,
-            temperKey,
-            rawText: apologyChan.prompt || body,
-            activeName,
-            forcedChannel: apologyChan.channel !== 'default'
-                ? apologyChan.channel
-                : (fromIncomingVn ? 'vn' : null)
-        });
-        if (apologized) return true;
     }
 
     // Bare "stevia" / "stevi" -> instant greeting OR scold when spammed (4x+ VN)!
@@ -2575,24 +2527,6 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
     const bareControl = parseSteviaControl(cleanText, { strictBare: true });
     if (bareControl) {
         return handleSteviaControlAction({ sock, msg, from, control: bareControl, senderName: activeName || senderName });
-    }
-
-    // 2b. Check apology after being scolded even without "stevia" prefix (e.g. "maaf", "sori", "maaf ya")
-    const senderJidEarly = msg?.key?.participant || msg?.key?.remoteJid || from;
-    const temperKeyEarly = resolveTemperUserKey(msg, senderJidEarly);
-    const apologizedBare = await maybeHandleApologyAfterScold({
-        sock,
-        msg,
-        from,
-        temperKey: temperKeyEarly,
-        rawText: cleanText,
-        activeName
-    });
-    if (apologizedBare) {
-        if (isGroup) {
-            recordGroupContextLine(from, activeName || senderName, cleanText);
-        }
-        return true;
     }
 
     const prefs = getChatAiPrefs(from);
@@ -3461,123 +3395,3 @@ export async function sendGroupJoinIntroVn({ sock, groupId }) {
         return false;
     }
 }
-
-const handledCallIds = new Map();
-const callVnCooldownMap = new Map();
-const callSpamCountMap = new Map();
-const CALL_DEDUPE_TTL_MS = 2 * 60 * 1000;
-const CALL_VN_COOLDOWN_MS = 15 * 1000;
-const CALL_SPAM_RESET_MS = 2 * 60 * 1000; // Jeda 2 menit, jika lewat maka hitungan spam direset
-
-function trackIncomingCallCount(callerKey) {
-    const now = Date.now();
-    const entry = callSpamCountMap.get(callerKey) || { count: 0, lastAt: now };
-    if (now - entry.lastAt > CALL_SPAM_RESET_MS) {
-        entry.count = 1;
-    } else {
-        entry.count += 1;
-    }
-    entry.lastAt = now;
-    callSpamCountMap.set(callerKey, entry);
-    if (callSpamCountMap.size > 300) {
-        for (const [k, v] of callSpamCountMap.entries()) {
-            if (now - v.lastAt > CALL_SPAM_RESET_MS) callSpamCountMap.delete(k);
-        }
-    }
-    return entry.count;
-}
-
-export async function handleIncomingCallRejection({ sock, call }) {
-    if (!sock || !call || !call.id || !call.from) return false;
-    if (call.offline) return false;
-    if (call.status !== 'offer') return false;
-
-    const now = Date.now();
-    if (handledCallIds.has(call.id)) return false;
-    handledCallIds.set(call.id, now);
-    if (handledCallIds.size > 300) {
-        for (const [cid, ts] of handledCallIds.entries()) {
-            if (now - ts > CALL_DEDUPE_TTL_MS) handledCallIds.delete(cid);
-        }
-    }
-
-    const isVideo = Boolean(call.isVideo);
-    const targetChat = call.isGroup && call.groupJid
-        ? call.groupJid
-        : (call.callerPn || call.chatId || call.from);
-    const callerKey = resolveToMainId(call.callerPn || call.from || targetChat) || String(call.from);
-    const cachedName = getCachedContactName(call.callerPn || call.from) || getCachedContactName(targetChat) || '';
-    const callerName = cleanDisplayUsername(cachedName);
-
-    try {
-        if (typeof sock.rejectCall === 'function') {
-            await sock.rejectCall(call.id, call.from);
-        }
-    } catch (rejErr) {
-        console.warn(`⚠️ Gagal reject ${isVideo ? 'video call' : 'call'} (${call.id}):`, rejErr?.message || rejErr);
-    }
-
-    const callCount = trackIncomingCallCount(callerKey);
-
-    // If call spam count > 4 (i.e. call #5 onwards), block number automatically
-    if (callCount > 4) {
-        console.warn(`🚨 SPAM CALL BERUNTUN (${callCount}x) dari ${callerName || callerKey} -> Auto-Block nomor!`);
-        try {
-            if (typeof sock.updateBlockStatus === 'function' && call.from) {
-                await sock.updateBlockStatus(call.from, 'block');
-            }
-        } catch (blockErr) {
-            console.warn('⚠️ Gagal memblokir nomor di WhatsApp:', blockErr?.message || blockErr);
-        }
-    }
-
-    const lastVnAt = callVnCooldownMap.get(callerKey) || 0;
-    if (now - lastVnAt < CALL_VN_COOLDOWN_MS) {
-        console.log(`📵 Stevia Auto-Reject ${isVideo ? 'Video Call' : 'Call'} ke-${callCount} dari ${callerName || callerKey} (cooldown VN)`);
-        return true;
-    }
-    callVnCooldownMap.set(callerKey, now);
-    if (callVnCooldownMap.size > 200) {
-        for (const [ck, ts] of callVnCooldownMap.entries()) {
-            if (now - ts > 10 * 60 * 1000) callVnCooldownMap.delete(ck);
-        }
-    }
-
-    const isThreat = callCount >= 3;
-    const alreadyCached = isThreat ? isBlockCallThreatVnCached() : (isVideo ? isVideoCallRejectVnCached() : isCallRejectVnCached());
-    const stopRecording = alreadyCached ? null : startBriefRecordingPresence(sock, targetChat);
-    try {
-        const vn = isThreat
-            ? await getOrCreateBlockCallThreatVn(targetChat, (callCount - 3) % 3)
-            : (isVideo ? await getOrCreateVideoCallRejectVn(targetChat) : await getOrCreateCallRejectVn(targetChat));
-        stopRecording?.();
-        const slotNum = Number.isInteger(vn.index) ? vn.index + 1 : 1;
-        const cacheTag = vn.cached ? 'cached' : 'disimpan';
-        if (isThreat) {
-            console.log(`🚨 Stevia Block Call Threat VN [call #${callCount} · varian ${slotNum}/3 · ${cacheTag}] ke ${targetChat}`);
-        } else {
-            console.log(`📵 Stevia Auto-Reject ${isVideo ? 'Video Call' : 'Call'} #${callCount} dari ${callerName || targetChat} -> VN (${cacheTag})`);
-        }
-        await sock.sendMessage(targetChat, {
-            audio: vn.buffer,
-            mimetype: vn.mimetype,
-            ptt: true
-        });
-        recordLocalAIExchange(
-            targetChat,
-            `${callerName || 'User'}: [${isVideo ? 'Video Call' : 'Call'} masuk #${callCount}]`,
-            vn.text || (isThreat ? 'Peringatan ancaman blokir call.' : 'Maaf lagi nggak bisa call.')
-        );
-        return true;
-    } catch (err) {
-        stopRecording?.();
-        const fallbackRaw = isThreat
-            ? 'Heh! Udah lebih dari tiga kali ya kamu nekat call terus! Kalau masih berani call lagi, nomor kamu aku blokir sekarang!'
-            : 'Maaf ya, aku lagi nggak bisa angkat call sekarang. Chat atau kirim voice note aja ya!';
-        const fallbackText = withCallerName(fallbackRaw, callerName);
-        console.warn(`⚠️ Gagal kirim VN tolak/ancaman call, fallback teks:`, err?.message || err);
-        await sock.sendMessage(targetChat, { text: fallbackText }).catch(() => {});
-        return true;
-    }
-}
-
