@@ -38,8 +38,16 @@ import {
     cancelReminderByIndex,
     formatReminderListText
 } from '../lib/steviaReminder.js';
-import { play } from './downloader.js';
+import { play, downloaderCommand } from './downloader.js';
 import { lirik } from './lirik_ai.js';
+import {
+    searchBooksKeyless,
+    formatBooksReply,
+    searchArticlesKeyless,
+    formatArticlesReply,
+    searchMoviesKeyless,
+    formatMoviesReply
+} from '../lib/steviaSearch.js';
 
 const AI_CONFIG_FILE = path.join('./database/aichat_config.json');
 const NIMBRUNG_COOLDOWN_MS = 120_000; // 2 menit antar nimbrung otomatis di grup
@@ -880,15 +888,41 @@ function parseSteviaControl(rawBody = '', { strictBare = false } = {}) {
     return null;
 }
 
-function parseBotToolIntent(rawBody = '', senderJid = '') {
+function cleanSearchTail(raw = '') {
+    return String(raw || '')
+        .replace(/^["'“”]+|["'“”]+$/g, '')
+        .replace(/\s+(?:dong|ya|yah|nih|plis|please|aja|deh|sih|dunk|dulu|sekarang|dimana|di\s+mana|yang\s+resmi|yang\s+legal)+$/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function parseBotToolIntent(rawBody = '', senderJid = '', quotedText = '') {
     const clean = String(rawBody || '').trim();
-    if (!clean || clean.length > 140) return null;
+    if (!clean || clean.length > 600) return null;
+
+    // 0. Download media from pasted link or replied message:
+    // "downloadin ini dong https://...", "tolong unduhin <url>", "download video ini" (reply)
+    const hasDownloadVerb = /\b(?:download(?:in|kan)?|unduh(?:in|kan)?|simpan(?:in)?|save(?:in)?|sedot(?:in)?)\b/i.test(clean);
+    if (hasDownloadVerb) {
+        const urlInBody = clean.match(/https?:\/\/[^\s<>]+/i)?.[0] || '';
+        const urlInQuoted = !urlInBody ? (String(quotedText || '').match(/https?:\/\/[^\s<>]+/i)?.[0] || '') : '';
+        const targetUrl = (urlInBody || urlInQuoted).replace(/[),.;!?]+$/, '');
+        if (targetUrl) {
+            return { tool: 'download', url: targetUrl };
+        }
+        // Only hijack as download-missing-url if user clearly asks to download "ini"/"link"/"video"/"foto"
+        if (/^(?:tolong\s+|coba\s+)?(?:download(?:in|kan)?|unduh(?:in|kan)?)\s*(?:ini|link(?:\s+ini)?|video(?:\s+ini)?|foto(?:\s+ini)?|gambar(?:\s+ini)?|reel(?:\s+ini)?|tiktok(?:\s+ini)?|ig(?:\s+ini)?|fb(?:\s+ini)?|yt(?:\s+ini)?|youtube(?:\s+ini)?|dong|ya|nih|plis|please|\s)*$/i.test(clean)) {
+            return { tool: 'download', url: '' };
+        }
+    }
+
+    if (clean.length > 220) return null;
 
     // 1. Music: "puterin lagu <q>", "putar <q>", "play <q>", "carikan lagu <q>"
     const playMatch = clean.match(/^(?:tolong\s+)?(?:puter(?:in|kan)?|putar(?:in|kan)?|play|setel(?:in)?|carikan|cariin)\s+(?:lagu|musik|song)\s+(.+)$/i)
         || clean.match(/^(?:tolong\s+)?(?:puterin|putar|play|setel)\s+(.+)$/i);
     if (playMatch && playMatch[1].trim().length >= 2) {
-        return { tool: 'play', query: playMatch[1].trim() };
+        return { tool: 'play', query: cleanSearchTail(playMatch[1]) };
     }
 
     // 2. Weather: "cuaca <kota>", "cek cuaca di <kota>", "gimana cuaca di <kota>"
@@ -903,13 +937,43 @@ function parseBotToolIntent(rawBody = '', senderJid = '') {
     // 3. Images: "cari gambar <q>", "cariin foto <q>", "gambar <q>"
     const imgMatch = clean.match(/^(?:tolong\s+)?(?:cari(?:in|kan)?\s+)?(?:gambar|foto|pic|image)\s+(.+)$/i);
     if (imgMatch && imgMatch[1].trim().length >= 2) {
-        return { tool: 'gambar', query: imgMatch[1].replace(/\s+(?:dong|ya|nih|plis)$/i, '').trim() };
+        return { tool: 'gambar', query: cleanSearchTail(imgMatch[1]) };
     }
 
     // 4. Lyrics: "lirik <q>", "cari lirik <q>"
     const lyricMatch = clean.match(/^(?:tolong\s+)?(?:cari(?:in|kan)?\s+)?lirik(?:\s+lagu)?\s+(.+)$/i);
     if (lyricMatch && lyricMatch[1].trim().length >= 2) {
-        return { tool: 'lirik', query: lyricMatch[1].replace(/\s+(?:dong|ya|nih)$/i, '').trim() };
+        return { tool: 'lirik', query: cleanSearchTail(lyricMatch[1]) };
+    }
+
+    // 5. Books: "cariin buku <judul>", "cari buku <judul>", "buku <judul>", "rekomendasi buku <topik>"
+    const bookMatch = clean.match(/^(?:tolong\s+|coba\s+)?(?:cari(?:in|kan)?|kasih|rekomendasi(?:in|kan)?|info)?\s*(?:buku|novel|e-?book|komik|kitab)\s+(?:tentang\s+|judul(?:nya)?\s+)?(.+)$/i);
+    if (bookMatch && bookMatch[1].trim().length >= 2) {
+        const q = cleanSearchTail(bookMatch[1]);
+        if (q && !/^(apa|yang|bagus|seru|dong|ya)$/i.test(q)) {
+            return { tool: 'buku', query: q };
+        }
+    }
+
+    // 6. Articles / Journals: "cariin artikel <topik>", "cari jurnal <topik>", "artikel tentang <topik>"
+    const articleMatch = clean.match(/^(?:tolong\s+|coba\s+)?(?:cari(?:in|kan)?|kasih|info)?\s*(?:artikel|jurnal|makalah|paper|skripsi|bacaan)\s+(?:tentang\s+|mengenai\s+|soal\s+|judul(?:nya)?\s+)?(.+)$/i);
+    if (articleMatch && articleMatch[1].trim().length >= 2) {
+        const q = cleanSearchTail(articleMatch[1]);
+        if (q && q.length >= 2) {
+            return { tool: 'artikel', query: q };
+        }
+    }
+
+    // 7. Movies & Legal Streaming Links:
+    // "cariin film <judul>", "cariin link streaming film <judul>", "nonton <judul> dimana", "link streaming <judul>"
+    const movieMatch =
+        clean.match(/^(?:tolong\s+|coba\s+)?(?:cari(?:in|kan)?|kasih|info|rekomendasi(?:in|kan)?)?\s*(?:link\s+)?(?:streaming|nonton|tonton)(?:\s+(?:film|movie|series|drakor|anime|bioskop))?\s+(.+)$/i)
+        || clean.match(/^(?:tolong\s+|coba\s+)?(?:cari(?:in|kan)?|kasih|info|rekomendasi(?:in|kan)?)?\s*(?:film|movie|series|drakor)\s+(?:judul(?:nya)?\s+|tentang\s+)?(.+)$/i);
+    if (movieMatch && movieMatch[1].trim().length >= 2) {
+        const q = cleanSearchTail(movieMatch[1].replace(/\b(legal|resmi|sub\s*indo)\b/gi, ''));
+        if (q && q.length >= 2) {
+            return { tool: 'film', query: q };
+        }
     }
 
     return null;
@@ -917,6 +981,16 @@ function parseBotToolIntent(rawBody = '', senderJid = '') {
 
 async function executeBotToolIntent({ sock, msg, from, intent }) {
     const sender = getSenderIdFromMsg(msg);
+    if (intent.tool === 'download') {
+        if (!intent.url) {
+            await sock.sendMessage(from, {
+                text: `Link-nya belum ketemu nih.\nKirim atau reply pesan yang ada link videonya ya, contoh:\n*stevia downloadin https://vt.tiktok.com/...*`
+            }, { quoted: msg });
+            return true;
+        }
+        await downloaderCommand({ sock, msg, from, text: `.media ${intent.url}` });
+        return true;
+    }
     if (intent.tool === 'play') {
         await play(sock, msg, from, sender, 'play', intent.query.split(/\s+/));
         return true;
@@ -931,6 +1005,27 @@ async function executeBotToolIntent({ sock, msg, from, intent }) {
     }
     if (intent.tool === 'lirik') {
         await lirik(sock, msg, from, sender, 'lirik', intent.query.split(/\s+/));
+        return true;
+    }
+    if (intent.tool === 'buku') {
+        await sock.sendMessage(from, { react: { text: '📚', key: msg.key } }).catch(() => {});
+        const books = await searchBooksKeyless(intent.query, 5);
+        await sock.sendMessage(from, { text: formatBooksReply(intent.query, books) }, { quoted: msg });
+        await sock.sendMessage(from, { react: { text: books.length ? '✅' : '🔎', key: msg.key } }).catch(() => {});
+        return true;
+    }
+    if (intent.tool === 'artikel') {
+        await sock.sendMessage(from, { react: { text: '📰', key: msg.key } }).catch(() => {});
+        const articles = await searchArticlesKeyless(intent.query, 5);
+        await sock.sendMessage(from, { text: formatArticlesReply(intent.query, articles) }, { quoted: msg });
+        await sock.sendMessage(from, { react: { text: articles.length ? '✅' : '🔎', key: msg.key } }).catch(() => {});
+        return true;
+    }
+    if (intent.tool === 'film') {
+        await sock.sendMessage(from, { react: { text: '🎬', key: msg.key } }).catch(() => {});
+        const movieData = await searchMoviesKeyless(intent.query, 4);
+        await sock.sendMessage(from, { text: formatMoviesReply(intent.query, movieData) }, { quoted: msg });
+        await sock.sendMessage(from, { react: { text: movieData.items.length ? '✅' : '🔎', key: msg.key } }).catch(() => {});
         return true;
     }
     return false;
@@ -1173,6 +1268,9 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
 │ • *stevia ingetin 30 menit lagi <pesan>* · *reminder*
 │ • *stevia puterin lagu <judul>* · *cuaca <kota>*
 │ • *stevia cari gambar <kata>* · *lirik <judul>*
+│ • *stevia downloadin <link>* (bisa juga reply link)
+│ • *stevia cariin buku <judul>* · *artikel <topik>*
+│ • *stevia cariin film / link streaming <judul>*
 │ • *stevia kirim pesan pribadi ke 08xx isi ...*
 │
 │ Pengaturan:
@@ -1512,8 +1610,19 @@ export async function steviaCommand({
         return true;
     }
 
-    // 2d. Check natural-language bot tool dispatch (play / cuaca / gambar / lirik)
-    const toolIntent = parseBotToolIntent(body, senderJid);
+    // 2d. Check natural-language bot tool dispatch (download / play / cuaca / gambar / lirik / buku / artikel / film)
+    const earlyQuotedInfo = getQuotedContextInfo(unwrappedMsg, msg);
+    const earlyQuotedMsg = earlyQuotedInfo?.quotedMessage || null;
+    const earlyQuotedFullText = earlyQuotedMsg
+        ? String(
+            earlyQuotedMsg.conversation ||
+            earlyQuotedMsg.extendedTextMessage?.text ||
+            earlyQuotedMsg.imageMessage?.caption ||
+            earlyQuotedMsg.videoMessage?.caption ||
+            ''
+        )
+        : '';
+    const toolIntent = parseBotToolIntent(body, senderJid, earlyQuotedFullText);
     if (toolIntent) {
         try {
             await executeBotToolIntent({ sock, msg, from, intent: toolIntent });
