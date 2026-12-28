@@ -1,1 +1,6 @@
-{}
+{
+  "__ALL_PRIVATE__": {
+    "expressiveMode": true,
+    "proactiveGreeting": true
+  }
+}

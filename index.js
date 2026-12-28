@@ -15,9 +15,11 @@ import antiStatusMention, { rememberStatusPermission } from './lib/AntiStatus.js
 import { generateGroupEventCard } from './lib/profileCard.js'
 import { rememberContactsBatch, rememberMessagePushName, resolveMemberDisplayName } from './lib/contactCache.js'
 import { isLocalAIOnline, getOllamaConfig, detectAvailableOllamaModel, resetLocalAIChat, prewarmLocalAI } from './lib/localAI.js'
-import { prewarmTtsEngines, getTtsStatusLabel, SUPERTONIC_SPEAKER_PRESETS, getPreferredTtsEngine, isF5TtsReady } from './lib/tts.js'
+import { prewarmTtsEngines, getTtsStatusLabel, SUPERTONIC_SPEAKER_PRESETS, getPreferredTtsEngine, isF5TtsReady, getVnCacheStats, clearVnCache } from './lib/tts.js'
 import { getSttStatus } from './lib/stt.js'
 import { startSteviaReminderScheduler } from './lib/steviaReminder.js'
+import { listBlockedCallers, removeBlockedCaller, isUserInAngryMode } from './lib/steviaTemper.js'
+import { startSteviaProactiveScheduler, getProactiveContactsCount } from './lib/steviaProactive.js'
 import { sendGroupJoinIntroVn, STEVIA_MOOD_PRESETS, ALL_PRIVATE_CHATS_KEY, getChatAiPrefs, updateChatAiPrefs, loadAiChatConfig, handleIncomingCallReject } from './commands/ai.js'
 const origLog = console.log
 import express from "express";
@@ -877,8 +879,9 @@ const BOT_COMMANDS_CATALOG = [
     { cmd: "stevia vn <pesan>", cat: "AI & Suara", desc: "Minta Stevia balas langsung pakai voice note dengan emosi adaptif (manja, semangat, ngantuk malam)" },
     { cmd: "stevia status / reset", cat: "AI & Suara", desc: "Cek model Ollama aktif, TTS/STT, pengingat, atau reset riwayat obrolan" },
     { cmd: "stevia auto / nimbrung on|off", cat: "AI & Suara", desc: "Atur auto-balas dan nimbrung otomatis Stevia di chat atau grup" },
+    { cmd: "stevia ekspresi / sapaan on|off", cat: "AI & Suara", desc: "Aktif/nonaktifkan reaksi emoji + stiker ekspresif serta sapaan pagi/malam di chat pribadi" },
     { cmd: "stevia mode auto|auto 1:2|chat|vn", cat: "AI & Suara", desc: "Pilih mode balasan: Auto (1 VN : 4 Chat), Auto (1 VN : 2 Chat), selalu Chat, atau selalu VN" },
-    { cmd: "Auto-Tolak Call & Video Call", cat: "Proteksi", desc: "Tolak telepon/VC otomatis, kirim VN alasan, ancaman di ke-4x, dan auto-blokir nomor di ke-5x berturut-turut (jeda 1.5m reset counter)" },
+    { cmd: "Auto-Tolak Call & Video Call", cat: "Proteksi", desc: "Tolak telepon/VC otomatis, kirim VN alasan, ancaman di ke-4x, dan auto-blokir nomor di ke-5x berturut-turut (bisa dibuka dari dashboard)" },
     { cmd: "stevia gaya <santai|kalem|ceria|serius|humoris>", cat: "AI & Suara", desc: "Ubah gaya bicara Stevia di chat aktif" },
     { cmd: "stevia speaker <0-9> / speed <0.5-2.0>", cat: "AI & Suara", desc: "Atur preset suara dan kecepatan voice note Stevia" },
     { cmd: "stevia inget <info> / memori", cat: "AI & Suara", desc: "Simpan, lihat, atau hapus memori permanen tentang user" },
@@ -1259,7 +1262,10 @@ app.get("/api/stevia", async (req, res) => {
                 moods: Object.entries(STEVIA_MOOD_PRESETS).map(([id, v]) => ({ id, label: v.label })),
                 speakers: Object.entries(SUPERTONIC_SPEAKER_PRESETS).map(([id, label]) => ({ id: Number(id), label }))
             },
-            chats: Array.from(chatMap.values())
+            chats: Array.from(chatMap.values()),
+            proactiveContacts: getProactiveContactsCount(),
+            blockedCallers: listBlockedCallers(),
+            vnCache: getVnCacheStats()
         });
     } catch (err) {
         res.status(500).json({ ok: false, error: err?.message || "Gagal memuat konfigurasi Stevia" });
@@ -1268,7 +1274,7 @@ app.get("/api/stevia", async (req, res) => {
 
 app.post("/api/stevia-config", (req, res) => {
     try {
-        const { chatId, action, autoReply, nimbrung, replyMode, mood, speakerId, speechSpeed } = req.body || {};
+        const { chatId, action, autoReply, nimbrung, expressiveMode, proactiveGreeting, replyMode, mood, speakerId, speechSpeed } = req.body || {};
         if (!chatId || typeof chatId !== "string") {
             return res.status(400).json({ ok: false, error: "chatId tidak valid" });
         }
@@ -1282,6 +1288,8 @@ app.post("/api/stevia-config", (req, res) => {
         const patch = {};
         if (typeof autoReply === "boolean") patch.autoReply = autoReply;
         if (typeof nimbrung === "boolean") patch.nimbrung = nimbrung;
+        if (typeof expressiveMode === "boolean") patch.expressiveMode = expressiveMode;
+        if (typeof proactiveGreeting === "boolean") patch.proactiveGreeting = proactiveGreeting;
         if (["auto", "auto_1_2", "auto_1_4", "chat", "vn"].includes(replyMode)) patch.replyMode = replyMode;
         if (mood && STEVIA_MOOD_PRESETS[mood]) patch.mood = mood;
         if (speakerId === null || speakerId === "") {
@@ -1300,6 +1308,51 @@ app.post("/api/stevia-config", (req, res) => {
         res.json({ ok: true, chatId, prefs: updated });
     } catch (err) {
         res.status(500).json({ ok: false, error: err?.message || "Gagal menyimpan pengaturan Stevia" });
+    }
+});
+
+app.post("/api/stevia-unblock", async (req, res) => {
+    try {
+        const jid = String(req.body?.jid || "").trim();
+        if (!jid) {
+            return res.status(400).json({ ok: false, error: "Nomor atau JID tidak valid" });
+        }
+        let waSynced = false;
+        if (sock && sock.user) {
+            try {
+                await sock.updateBlockStatus(jid, "unblock");
+                waSynced = true;
+            } catch (waErr) {
+                console.warn(`⚠️ Gagal unblock WA untuk ${jid}:`, waErr?.message || waErr);
+            }
+        }
+        const removed = removeBlockedCaller(jid);
+        console.log(`🔓 Buka blokir nomor ${jid} via dashboard (WA synced: ${waSynced})`);
+        res.json({
+            ok: true,
+            removed,
+            waSynced,
+            blockedCallers: listBlockedCallers()
+        });
+    } catch (err) {
+        res.status(500).json({ ok: false, error: err?.message || "Gagal membuka blokir nomor" });
+    }
+});
+
+app.post("/api/stevia-vn-cache", (req, res) => {
+    try {
+        const action = String(req.body?.action || "check").toLowerCase();
+        const scope = String(req.body?.scope || "all").toLowerCase();
+        if (action === "clear") {
+            const removedCount = clearVnCache(scope);
+            const stats = getVnCacheStats();
+            console.log(`🧹 Cache VN (${scope}) dibersihkan via dashboard (${removedCount} file dihapus).`);
+            return res.json({ ok: true, action: "clear", scope, removedCount, stats });
+        }
+        const stats = getVnCacheStats();
+        return res.json({ ok: true, action: "check", scope, stats });
+    } catch (err) {
+        res.status(500).json({ ok: false, error: err?.message || "Gagal mengelola cache VN" });
     }
 });
 
@@ -1550,6 +1603,10 @@ async function startBot() {
             if (typeof t.unref === 'function') t.unref();
             startScheduler();
             startSteviaReminderScheduler(sock);
+            startSteviaProactiveScheduler(sock, {
+                getPrivatePrefs: () => getChatAiPrefs(ALL_PRIVATE_CHATS_KEY),
+                isAngryUser: (cid) => isUserInAngryMode(cid, cid)
+            });
         }
     });
 

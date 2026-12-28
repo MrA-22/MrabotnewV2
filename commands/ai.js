@@ -74,8 +74,16 @@ import {
     isUserInAngryMode,
     resetUserTemper,
     pickForgivenessReply,
-    recordIncomingCallSpam
+    recordIncomingCallSpam,
+    recordBlockedCaller
 } from '../lib/steviaTemper.js';
+import {
+    maybeSendSteviaReaction,
+    maybeSendSteviaMoodSticker
+} from '../lib/steviaExpressive.js';
+import {
+    recordPrivateChatInteraction
+} from '../lib/steviaProactive.js';
 
 const SEARCH_SESSION_TTL = 15 * 60 * 1000;
 const searchSessionsByMsgId = new Map();
@@ -527,8 +535,20 @@ export async function sendTemperReply({ sock, msg, from, temper }) {
     const text = String(temper.reply || '').trim();
     if (!text) return true;
 
+    const prefs = getChatAiPrefs(from);
+    const triggerNgambekExpressive = () => {
+        if (prefs.expressiveMode === false) return;
+        maybeSendSteviaReaction({ sock, from, msg, category: 'ngambek', force: temper.level >= 2 }).catch(() => {});
+        maybeSendSteviaMoodSticker({
+            sock,
+            from,
+            msg,
+            category: 'ngambek',
+            probability: temper.level >= 2 ? 0.45 : 0.25
+        }).catch(() => {});
+    };
+
     if (temper.useVn) {
-        const prefs = getChatAiPrefs(from);
         const stopRecording = startBriefRecordingPresence(sock, from);
         const isAngry = (temper.emotion || 'angry') === 'angry';
         const variantSpeed = temper.speed || Math.min(1.15, Math.max(1.06, 1.07 + ((temper.variantIdx || 0) % 5) * 0.02));
@@ -558,6 +578,7 @@ export async function sendTemperReply({ sock, msg, from, temper }) {
                 mimetype: vn.mimetype,
                 ptt: true
             }, { quoted: msg });
+            triggerNgambekExpressive();
             return true;
         } catch (err) {
             stopRecording?.();
@@ -567,6 +588,7 @@ export async function sendTemperReply({ sock, msg, from, temper }) {
 
     console.log(`💬 Stevia Angry Chat [varian ${(temper.variantIdx >= 0 ? temper.variantIdx : 0) + 1} · call #${temper.count || '-'}] ke ${from}`);
     await sock.sendMessage(from, { text }, { quoted: msg });
+    triggerNgambekExpressive();
     return true;
 }
 
@@ -578,6 +600,12 @@ export async function handleSteviaApology({ sock, msg, from, senderJid, senderNa
     resetUserTemper(from, temperKey);
     const replyText = pickForgivenessReply(senderName, from);
     const prefs = getChatAiPrefs(from);
+
+    const triggerLuluhExpressive = () => {
+        if (prefs.expressiveMode === false) return;
+        maybeSendSteviaReaction({ sock, from, msg, category: 'luluh', force: true }).catch(() => {});
+        maybeSendSteviaMoodSticker({ sock, from, msg, category: 'luluh', probability: 0.75 }).catch(() => {});
+    };
 
     // Balasan luluh/memaafkan: bisa Chat atau VN sesuai preferensi user
     const preferVn = prefs.replyMode === 'vn' || (prefs.replyMode !== 'chat' && Math.random() < 0.5);
@@ -596,6 +624,7 @@ export async function handleSteviaApology({ sock, msg, from, senderJid, senderNa
                 mimetype: vn.mimetype,
                 ptt: true
             }, { quoted: msg });
+            triggerLuluhExpressive();
             console.log(`🌸 Stevia luluh & memaafkan ${senderName} (${from}) via VN.`);
             return true;
         } catch (err) {
@@ -606,6 +635,7 @@ export async function handleSteviaApology({ sock, msg, from, senderJid, senderNa
 
     console.log(`🌸 Stevia luluh & memaafkan ${senderName} (${from}) via Chat.`);
     await sock.sendMessage(from, { text: replyText }, { quoted: msg });
+    triggerLuluhExpressive();
     return true;
 }
 
@@ -655,6 +685,12 @@ export async function handleIncomingCallReject({ sock, call }) {
         setTimeout(async () => {
             try {
                 await sock.updateBlockStatus(callerJid, 'block');
+                recordBlockedCaller({
+                    jid: callerJid,
+                    name: callerName,
+                    isVideo,
+                    reason: `Spam ${isVideo ? 'Video Call' : 'Call'} ${result.count}x berturut-turut`
+                });
                 console.log(`✅ Nomor ${callerJid} berhasil diblokir.`);
             } catch (blockErr) {
                 console.error(`❌ Gagal blokir nomor ${callerJid}:`, blockErr.message);
@@ -695,12 +731,14 @@ export function getChatAiPrefs(from) {
     const rawSpeed = Number(entry.speechSpeed);
     const speechSpeed = Number.isFinite(rawSpeed) ? Math.max(0.5, Math.min(2.0, rawSpeed)) : null;
     return {
-        autoReply: entry.autoReply !== false,   // default ON (PC & reply/mention di grup)
-        nimbrung: entry.nimbrung !== false,     // default ON (nimbrung di grup)
-        replyMode: mode,                        // 'auto' (1 VN : 4 Chat) | 'auto_1_2' (1 VN : 2 Chat) | 'chat' | 'vn'
-        mood,                                   // 'santai' | 'kalem' | 'ceria' | 'serius' | 'humoris'
-        speakerId,                              // null = pakai default SUPERTONIC_SID (4)
-        speechSpeed                             // null = pakai default (1.05x)
+        autoReply: entry.autoReply !== false,               // default ON (PC & reply/mention di grup)
+        nimbrung: entry.nimbrung !== false,                 // default ON (nimbrung di grup)
+        expressiveMode: entry.expressiveMode !== false,     // default ON (react emoji & stiker ekspresif)
+        proactiveGreeting: entry.proactiveGreeting !== false, // default ON (sapaan pagi/malam PC)
+        replyMode: mode,                                    // 'auto' (1 VN : 4 Chat) | 'auto_1_2' (1 VN : 2 Chat) | 'chat' | 'vn'
+        mood,                                               // 'santai' | 'kalem' | 'ceria' | 'serius' | 'humoris'
+        speakerId,                                          // null = pakai default SUPERTONIC_SID (4)
+        speechSpeed                                         // null = pakai default (1.05x)
     };
 }
 
@@ -1458,6 +1496,12 @@ function parseSteviaControl(rawBody = '', { strictBare = false } = {}) {
         if (NIMBRUNG_WORD_RE.test(lower)) {
             return { type: 'nimbrung', enable: hasOn && !hasOff ? true : !hasOff };
         }
+        if (/\b(?:sapaan|proaktif|proactive|nyapa)\b/i.test(lower)) {
+            return { type: 'proactive', enable: hasOn && !hasOff ? true : !hasOff };
+        }
+        if (/\b(?:ekspresi|ekspresif|stiker|react|reaksi|emoji)\b/i.test(lower)) {
+            return { type: 'expressive', enable: hasOn && !hasOff ? true : !hasOff };
+        }
         if (AUTO_WORD_RE.test(lower) || (!strictBare && /\bai\b/i.test(lower))) {
             return { type: 'auto', enable: hasOn && !hasOff ? true : !hasOff };
         }
@@ -1928,6 +1972,22 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
         return true;
     }
 
+    if (control.type === 'proactive') {
+        updateChatAiPrefs(ALL_PRIVATE_CHATS_KEY, { proactiveGreeting: control.enable });
+        await sock.sendMessage(from, {
+            text: `Sapaan proaktif Stevia di chat pribadi (pagi & malam) sekarang *${control.enable ? 'AKTIF' : 'NONAKTIF'}*.`
+        }, { quoted: msg });
+        return true;
+    }
+
+    if (control.type === 'expressive') {
+        updateChatAiPrefs(from, { expressiveMode: control.enable });
+        await sock.sendMessage(from, {
+            text: `Reaksi emoji & stiker ekspresif Stevia di chat ini sekarang *${control.enable ? 'AKTIF' : 'NONAKTIF'}*.`
+        }, { quoted: msg });
+        return true;
+    }
+
     if (control.type === 'mode') {
         updateChatAiPrefs(from, { replyMode: control.mode });
         const label = control.mode === 'vn'
@@ -1966,6 +2026,7 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
         } catch {}
         const online = Boolean(detectedConn);
         const prefs = getChatAiPrefs(from);
+        const pcPrefs = getChatAiPrefs(ALL_PRIVATE_CHATS_KEY);
         const cfg = getOllamaConfig();
         const activeModel = detectedConn?.model || cfg.model;
         const stt = await getSttStatus();
@@ -1988,6 +2049,8 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
 │ 🤖 Model     : ${activeModel}
 │ 💬 Auto Balas: ${prefs.autoReply ? 'ON' : 'OFF'}
 │ 👥 Nimbrung  : ${nimbrungLabel}
+│ 🎭 Ekspresi  : ${prefs.expressiveMode ? 'ON (emoji & stiker)' : 'OFF'}
+│ ☀️ Sapaan PC : ${pcPrefs.proactiveGreeting ? 'ON (pagi/malam)' : 'OFF'}
 │ 🎙️ Mode Balas: ${modeLabel}
 │ 🎭 Gaya      : ${moodLabel}
 │ 🔊 Suara VN  : ${getTtsStatusLabel(prefs.speakerId)}
@@ -2022,6 +2085,7 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
 │
 │ Pengaturan:
 │ • *stevia auto on/off* · *nimbrung on/off*
+│ • *stevia ekspresi on/off* · *sapaan on/off*
 │ • *stevia mode vn / chat / auto*
 │ • *stevia gaya santai / kalem / ceria / serius / humoris*
 │ • *stevia daftar speaker* · *speaker 0-9* · *speed 1.0*
@@ -2213,6 +2277,13 @@ async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fr
         cachedAvailable: cachedAvailable || Boolean(pooledContextVn)
     });
 
+    const triggerExpressive = () => {
+        if (!isLongForm && !isIntro && prefs.expressiveMode !== false) {
+            maybeSendSteviaReaction({ sock, from, msg, text: prompt, replyText }).catch(() => {});
+            maybeSendSteviaMoodSticker({ sock, from, msg, text: prompt, replyText, probability: 0.35 }).catch(() => {});
+        }
+    };
+
     if (sendVn) {
         const useInstantCache = cachedAvailable || Boolean(pooledContextVn);
         const stopRecording = useInstantCache ? null : (stopRecordingPresence || startBriefRecordingPresence(sock, from));
@@ -2227,6 +2298,7 @@ async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fr
                 mimetype: vn.mimetype,
                 ptt: true
             }, { quoted: msg });
+            triggerExpressive();
             return;
         } catch (ttsErr) {
             stopRecording?.();
@@ -2247,6 +2319,7 @@ async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fr
     }
 
     await sock.sendMessage(from, { text: replyText }, { quoted: msg });
+    triggerExpressive();
 }
 
 export async function steviaCommand({
@@ -2274,6 +2347,7 @@ export async function steviaCommand({
     const senderJid = msg?.key?.participant || msg?.key?.remoteJid || from;
     const temperKey = resolveTemperUserKey(msg, senderJid);
     const activeName = resolveSpeakerUsername(msg, senderName);
+    if (!isGroup && from) recordPrivateChatInteraction(from, activeName || senderName);
 
     // 1. Check control commands FIRST (never forwarded to AI!)
     const control = parseSteviaControl(body, { strictBare: false });
@@ -2802,6 +2876,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
 
     if (!isGroup) {
         // Private chat: Stevia replies naturally without blocking other messages
+        if (from) recordPrivateChatInteraction(from, activeName || senderName);
         const senderJid = msg?.key?.participant || msg?.key?.remoteJid || from;
         const temperKey = resolveTemperUserKey(msg, senderJid);
         const { channel, prompt: cleanPrompt } = parseReplyChannel(cleanText);

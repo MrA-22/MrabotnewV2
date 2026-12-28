@@ -299,6 +299,23 @@
           </div>
         </div>
 
+        <!-- Sapaan Proaktif Chat Pribadi Strip -->
+        <div class="bg-white border border-[#E2E8F0] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-semibold text-[#0F172A]">Sapaan Proaktif Chat Pribadi</span>
+              <span id="steviaProactiveStatusBadge" class="px-2 py-0.5 text-[11px] font-medium rounded-md bg-slate-100 text-[#475569]">Memuat...</span>
+            </div>
+            <p class="mt-1 text-xs text-[#64748B]">Stevia sesekali menyapa duluan pada pagi (07:00–09:30 WIB) &amp; malam (20:00–22:30 WIB) untuk kontak chat pribadi aktif (<span id="steviaProactiveCount">0</span> kontak aktif 7 hari terakhir).</p>
+          </div>
+          <div class="flex items-center gap-3 shrink-0">
+            <span class="text-xs font-medium text-[#64748B]">Aktifkan</span>
+            <button id="steviaProactiveToggleBtn" onclick="toggleProactiveGreeting()" class="w-11 h-6 rounded-full transition-colors relative inline-flex items-center px-0.5 bg-slate-200" title="Sapaan Proaktif Chat Pribadi">
+              <span id="steviaProactiveToggleKnob" class="w-5 h-5 rounded-full bg-white shadow transition-transform translate-x-0"></span>
+            </button>
+          </div>
+        </div>
+
         <!-- Per-Chat Stevia Table -->
         <div class="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden">
           <div class="overflow-x-auto">
@@ -308,6 +325,7 @@
                   <th class="py-3 px-4">Grup / Chat</th>
                   <th class="py-3 px-3 text-center">Auto Balas</th>
                   <th class="py-3 px-3 text-center">Nimbrung</th>
+                  <th class="py-3 px-3 text-center">Ekspresi</th>
                   <th class="py-3 px-3">Mode Balas</th>
                   <th class="py-3 px-3">Gaya Bahasa</th>
                   <th class="py-3 px-3">Speaker</th>
@@ -316,9 +334,70 @@
                 </tr>
               </thead>
               <tbody id="steviaTableBody" class="divide-y divide-[#F1F5F9] text-sm">
-                <tr><td colspan="8" class="py-8 text-center text-[#64748B]">Memuat konfigurasi Stevia AI...</td></tr>
+                <tr><td colspan="9" class="py-8 text-center text-[#64748B]">Memuat konfigurasi Stevia AI...</td></tr>
               </tbody>
             </table>
+          </div>
+        </div>
+
+        <!-- Manajemen Blokir Call & Cache Voice Note -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <!-- Daftar Nomor Terblokir (Spam Call) -->
+          <div class="bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-col justify-between gap-4">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h2 class="text-sm font-semibold text-[#0F172A]">Daftar Nomor Terblokir (Spam Call)</h2>
+                  <p class="mt-0.5 text-xs text-[#64748B]">Nomor yang terblokir otomatis karena spam call/video call 5x berturut-turut.</p>
+                </div>
+                <button onclick="loadSteviaConfig()" class="px-2.5 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] hover:bg-slate-50 rounded-lg shrink-0">
+                  Segarkan
+                </button>
+              </div>
+              <div id="steviaBlockedList" class="mt-4 space-y-2 max-h-64 overflow-y-auto pr-1">
+                <div class="py-6 text-center text-xs text-[#64748B] border border-dashed border-[#E2E8F0] rounded-lg">Memuat daftar blokir...</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Kelola Cache Voice Note -->
+          <div class="bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-col justify-between gap-4">
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h2 class="text-sm font-semibold text-[#0F172A]">Cache Voice Note (VN)</h2>
+                  <p class="mt-0.5 text-xs text-[#64748B]">Simpanan audio instan agar VN marah spam (maks. 10/pool) dan VN sapaan langsung terkirim cepat.</p>
+                </div>
+                <button onclick="manageVnCache('check', 'all')" class="px-2.5 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] hover:bg-slate-50 rounded-lg shrink-0">
+                  Cek Cache
+                </button>
+              </div>
+
+              <div class="mt-4 grid grid-cols-2 gap-3">
+                <div class="p-3.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC]">
+                  <div class="text-xs font-medium text-[#64748B]">VN Marah (Spam)</div>
+                  <div id="vnCacheAngryStat" class="mt-1 text-base font-bold text-[#0F172A]">0 file</div>
+                  <div id="vnCacheAngrySub" class="mt-0.5 text-[11px] text-[#64748B]">0 KB · 0 call / 0 chat</div>
+                </div>
+                <div class="p-3.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC]">
+                  <div class="text-xs font-medium text-[#64748B]">VN Sapaan &amp; Intro</div>
+                  <div id="vnCacheGreetStat" class="mt-1 text-base font-bold text-[#0F172A]">0 file</div>
+                  <div id="vnCacheGreetSub" class="mt-0.5 text-[11px] text-[#64748B]">0 KB tersimpan</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[#F1F5F9]">
+              <button onclick="manageVnCache('clear', 'angry')" class="px-3 py-1.5 text-xs font-medium text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg transition-colors">
+                Hapus Cache Marah
+              </button>
+              <button onclick="manageVnCache('clear', 'greeting')" class="px-3 py-1.5 text-xs font-medium text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg transition-colors">
+                Hapus Cache Sapaan
+              </button>
+              <button onclick="manageVnCache('clear', 'all')" class="px-3 py-1.5 text-xs font-medium text-white bg-[#DC2626] hover:bg-[#B91C1C] rounded-lg transition-colors ml-auto">
+                Hapus Semua Cache VN
+              </button>
+            </div>
           </div>
         </div>
       </section>
@@ -462,7 +541,7 @@
     let currentTab = 'ringkasan';
     let botActiveState = false;
     let cachedGroups = [];
-    let cachedStevia = { engine: null, chats: [] };
+    let cachedStevia = { engine: null, chats: [], proactiveContacts: 0, blockedCallers: [], vnCache: null };
     let cachedLogs = [];
     let cachedCommands = [];
     let selectedCmdCategory = 'Semua';
@@ -744,10 +823,16 @@
         const data = await fetchJson('/api/stevia');
         cachedStevia = {
           engine: data.engine || null,
-          chats: data.chats || []
+          chats: data.chats || [],
+          proactiveContacts: data.proactiveContacts || 0,
+          blockedCallers: data.blockedCallers || [],
+          vnCache: data.vnCache || null
         };
         renderSteviaEngine();
+        renderSteviaProactiveStrip();
         renderSteviaChats();
+        renderBlockedCallers();
+        renderVnCacheStats();
       } catch (err) {
         showToast(err?.message || 'Gagal memuat kontrol Stevia AI.', 'error');
       }
@@ -766,6 +851,33 @@
       sttEl.className = `mt-1 text-sm font-semibold ${eng.sttAvailable ? 'text-[#0F172A]' : 'text-[#64748B]'}`;
     }
 
+    function renderSteviaProactiveStrip() {
+      const privateGlobal = (cachedStevia.chats || []).find(c => c.id === '__ALL_PRIVATE__');
+      const enabled = privateGlobal?.prefs?.proactiveGreeting !== false;
+      const badge = document.getElementById('steviaProactiveStatusBadge');
+      const btn = document.getElementById('steviaProactiveToggleBtn');
+      const knob = document.getElementById('steviaProactiveToggleKnob');
+      const countEl = document.getElementById('steviaProactiveCount');
+
+      if (countEl) countEl.textContent = Number(cachedStevia.proactiveContacts || 0);
+      if (badge) {
+        badge.textContent = enabled ? 'Aktif' : 'Nonaktif';
+        badge.className = `px-2 py-0.5 text-[11px] font-medium rounded-md ${enabled ? 'bg-green-50 text-[#16A34A]' : 'bg-slate-100 text-[#64748B]'}`;
+      }
+      if (btn) {
+        btn.className = `w-11 h-6 rounded-full transition-colors relative inline-flex items-center px-0.5 ${enabled ? 'bg-[#16A34A]' : 'bg-slate-200'}`;
+      }
+      if (knob) {
+        knob.className = `w-5 h-5 rounded-full bg-white shadow transition-transform ${enabled ? 'translate-x-5' : 'translate-x-0'}`;
+      }
+    }
+
+    function toggleProactiveGreeting() {
+      const privateGlobal = (cachedStevia.chats || []).find(c => c.id === '__ALL_PRIVATE__');
+      const enabled = privateGlobal?.prefs?.proactiveGreeting !== false;
+      updateSteviaPref('__ALL_PRIVATE__', { proactiveGreeting: !enabled });
+    }
+
     function renderSteviaChats() {
       const q = (document.getElementById('steviaSearch')?.value || '').toLowerCase();
       const tbody = document.getElementById('steviaTableBody');
@@ -776,7 +888,7 @@
       );
 
       if (!chats.length) {
-        tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center text-[#64748B]">Belum ada grup atau chat aktif yang terdaftar.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-[#64748B]">Belum ada grup atau chat aktif yang terdaftar.</td></tr>`;
         return;
       }
 
@@ -803,6 +915,7 @@
         const cid = escapeHtml(c.id);
         const autoOn = p.autoReply !== false;
         const nimbrungOn = p.nimbrung !== false;
+        const expressiveOn = p.expressiveMode !== false;
         const speedVal = p.speechSpeed !== null && p.speechSpeed !== undefined ? String(Number(p.speechSpeed).toFixed(1)) : '';
         const spkVal = p.speakerId !== null && p.speakerId !== undefined ? String(p.speakerId) : '';
         const subText = c.subtitle
@@ -830,6 +943,13 @@
                   <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${nimbrungOn ? 'translate-x-5' : 'translate-x-0'}"></span>
                 </button>
               ` : '<span class="text-xs text-[#94A3B8]">-</span>'}
+            </td>
+            <td class="py-3 px-3 text-center">
+              <button onclick="updateSteviaPref('${cid}', { expressiveMode: ${!expressiveOn} })"
+                class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${expressiveOn ? 'bg-[#16A34A]' : 'bg-slate-200'}"
+                title="Reaksi Emoji & Stiker Ekspresif">
+                <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${expressiveOn ? 'translate-x-5' : 'translate-x-0'}"></span>
+              </button>
             </td>
             <td class="py-3 px-3">
               <select onchange="updateSteviaPref('${cid}', { replyMode: this.value })" class="px-2.5 py-1.5 text-xs bg-white border border-[#E2E8F0] rounded-lg focus:outline-none">
@@ -865,6 +985,85 @@
       }).join('');
     }
 
+    function renderBlockedCallers() {
+      const container = document.getElementById('steviaBlockedList');
+      if (!container) return;
+      const list = cachedStevia.blockedCallers || [];
+      if (!list.length) {
+        container.innerHTML = `<div class="py-6 text-center text-xs text-[#64748B] border border-dashed border-[#E2E8F0] rounded-lg">Belum ada nomor yang terblokir akibat spam call.</div>`;
+        return;
+      }
+      container.innerHTML = list.map(item => {
+        const jid = escapeHtml(item.jid || item.number);
+        const title = item.name ? `${escapeHtml(item.name)} (+${escapeHtml(item.number || '')})` : `+${escapeHtml(item.number || item.jid)}`;
+        const when = item.blockedAt ? new Date(item.blockedAt).toLocaleString('id-ID') : '-';
+        return `
+          <div class="flex items-center justify-between gap-3 p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC]">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-[#0F172A] truncate">${title}</div>
+              <div class="mt-0.5 text-[11px] text-[#64748B] truncate">${escapeHtml(item.reason || 'Spam call')} · ${escapeHtml(when)}</div>
+            </div>
+            <button onclick="unblockSteviaCaller('${jid}')" class="px-2.5 py-1.5 text-xs font-medium text-[#16A34A] bg-white border border-[#E2E8F0] hover:bg-green-50 rounded-lg transition-colors whitespace-nowrap shrink-0">
+              Buka Blokir
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderVnCacheStats() {
+      const vc = cachedStevia.vnCache || {};
+      const angry = vc.angry || { count: 0, callCount: 0, cmdCount: 0, totalBytes: 0 };
+      const greet = vc.greeting || { count: 0, totalBytes: 0 };
+      const fmtKb = (b) => {
+        const kb = Math.round((Number(b) || 0) / 1024);
+        return kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`;
+      };
+      const angryEl = document.getElementById('vnCacheAngryStat');
+      const angrySub = document.getElementById('vnCacheAngrySub');
+      const greetEl = document.getElementById('vnCacheGreetStat');
+      const greetSub = document.getElementById('vnCacheGreetSub');
+      if (angryEl) angryEl.textContent = `${angry.count || 0} file`;
+      if (angrySub) angrySub.textContent = `${fmtKb(angry.totalBytes)} · ${angry.callCount || 0} call / ${angry.cmdCount || 0} chat`;
+      if (greetEl) greetEl.textContent = `${greet.count || 0} file`;
+      if (greetSub) greetSub.textContent = `${fmtKb(greet.totalBytes)} tersimpan`;
+    }
+
+    async function unblockSteviaCaller(jid) {
+      try {
+        const res = await fetchJson('/api/stevia-unblock', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ jid })
+        });
+        cachedStevia.blockedCallers = res.blockedCallers || [];
+        renderBlockedCallers();
+        showToast(res.waSynced ? 'Blokir nomor berhasil dibuka.' : 'Nomor dihapus dari daftar blokir.');
+      } catch (err) {
+        showToast(err?.message || 'Gagal membuka blokir nomor.', 'error');
+      }
+    }
+
+    async function manageVnCache(action, scope = 'all') {
+      try {
+        const res = await fetchJson('/api/stevia-vn-cache', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, scope })
+        });
+        cachedStevia.vnCache = res.stats || null;
+        renderVnCacheStats();
+        if (action === 'clear') {
+          showToast(`${res.removedCount || 0} file cache VN berhasil dihapus.`);
+        } else {
+          const total = (res.stats?.angry?.count || 0) + (res.stats?.greeting?.count || 0);
+          showToast(`Cache VN diperiksa: ${total} file tersimpan.`);
+        }
+      } catch (err) {
+        showToast(err?.message || 'Gagal memeriksa atau menghapus cache VN.', 'error');
+      }
+    }
+
     async function updateSteviaPref(chatId, patch) {
       try {
         const res = await fetchJson('/api/stevia-config', {
@@ -874,6 +1073,7 @@
         });
         const target = (cachedStevia.chats || []).find(c => c.id === chatId);
         if (target && res.prefs) target.prefs = res.prefs;
+        renderSteviaProactiveStrip();
         renderSteviaChats();
         showToast('Pengaturan Stevia AI disimpan.');
       } catch (err) {
