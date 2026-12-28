@@ -197,36 +197,38 @@ function renderIntroCard(template, { userTag, groupName }) {
 let groupCache = []
 
 global.sentToday = {
-    subuh: { wib: false, wita: false, wit: false },
-    dzuhur: { wib: false, wita: false, wit: false },
-    ashar: { wib: false, wita: false, wit: false },
-    maghrib: { wib: false, wita: false, wit: false },
-    isya: { wib: false, wita: false, wit: false },
+    subuh: false,
+    dzuhur: false,
+    ashar: false,
+    maghrib: false,
+    isya: false,
     morning: false,
-    night: false
+    night: false,
+    hadith: false
 }
-let prayerTimes = {
-    wib: {},
-    wita: {},
-    wit: {}
-}
+let prayerTimes = {}
+let prayerTimesDate = ""
+let lastPrayerFetchAttemptAt = 0
 let qrGlobal = ""; // simpan QR terbaru
 let broadcastQueue = []
 let isBroadcasting = false
-function zoneExample(zone) {
 
-    if (zone === "wib") {
-        return "Jakarta, Bandung, Surabaya, Medan, Palembang, Lampung, Semarang, Yogyakarta, Pontianak, dan sekitarnya"
+function getJakartaNow() {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Jakarta",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+    }).formatToParts(new Date())
+    const map = Object.fromEntries(parts.map(p => [p.type, p.value]))
+    return {
+        dateStr: `${map.year}-${map.month}-${map.day}`,
+        hour: Number(map.hour) % 24,
+        minute: Number(map.minute)
     }
-
-    if (zone === "wita") {
-        return "Makassar, Bali, Mataram (NTB), Kupang (NTT), Balikpapan, Samarinda, Manado, Palu, Kendari, dan sekitarnya"
-    }
-
-    if (zone === "wit") {
-        return "Jayapura, Ambon, Ternate, Sorong, Manokwari, Nabire, Merauke, dan sekitarnya"
-    }
-
 }
 
 let shuffledHadith = []
@@ -344,36 +346,30 @@ async function processBroadcastQueue() {
     isBroadcasting = false
 }
 
-async function updatePrayerTimes() {
+async function updatePrayerTimes(force = false) {
+    const { dateStr: today } = getJakartaNow()
+    const nowMs = Date.now()
+    if (!force && prayerTimesDate === today && prayerTimes?.subuh) return
+    if (!force && nowMs - lastPrayerFetchAttemptAt < 5 * 60 * 1000) return
+    lastPrayerFetchAttemptAt = nowMs
 
     try {
-
-        const today = new Date().toISOString().split("T")[0]
-
-        const [jakarta, makassar, jayapura] = await Promise.all([
-            fetch(`https://api.myquran.com/v2/sholat/jadwal/1301/${today}`),
-            fetch(`https://api.myquran.com/v2/sholat/jadwal/1108/${today}`),
-            fetch(`https://api.myquran.com/v2/sholat/jadwal/1505/${today}`)
-        ])
-
-        const jkt = await jakarta.json()
-        const mks = await makassar.json()
-        const jyp = await jayapura.json()
-
-        prayerTimes = {
-            wib: jkt.data.jadwal,
-            wita: mks.data.jadwal,
-            wit: jyp.data.jadwal
+        const res = await fetch(`https://api.myquran.com/v2/sholat/jadwal/1301/${today}`, {
+            signal: AbortSignal.timeout(8000)
+        })
+        const jkt = await res.json()
+        const jadwal = jkt?.data?.jadwal
+        if (!jadwal?.subuh || !jadwal?.dzuhur || !jadwal?.ashar || !jadwal?.maghrib || !jadwal?.isya) {
+            throw new Error("Respons jadwal Jakarta tidak lengkap")
         }
 
-        console.log("🕌 Jadwal sholat:", JSON.stringify(prayerTimes, null, 2))
+        prayerTimes = jadwal
+        prayerTimesDate = today
 
+        console.log(`🕌 Jadwal adzan Jakarta (${jadwal.tanggal || today}): Subuh ${jadwal.subuh} | Dzuhur ${jadwal.dzuhur} | Ashar ${jadwal.ashar} | Maghrib ${jadwal.maghrib} | Isya ${jadwal.isya}`)
     } catch (err) {
-
-        console.log("❌ Gagal ambil jadwal:", err.message)
-
+        console.log("❌ Gagal ambil jadwal adzan Jakarta:", err.message)
     }
-
 }
 function matchTime(hour, minute, timeStr) {
 
@@ -384,16 +380,20 @@ function matchTime(hour, minute, timeStr) {
     return hour === h && minute === m
 }
 async function broadcastAdzan(text) {
+    if (!sock || !sock.user || !global.BOT_ACTIVE) return
+
+    const cfg = getGroupConfig()
+    const targetGroups = groupCache.filter(gid => gid.endsWith("@g.us") && cfg[gid]?.adzan === true)
+    if (!targetGroups.length) {
+        console.log("ℹ️ Adzan dilewati: belum ada grup yang mengaktifkan adzan.")
+        return
+    }
 
     const audio = fs.readFileSync("./media/azan1.mp3")
 
     await Promise.all(
-        groupCache.map(async (gid) => {
-
-            if (!gid.endsWith("@g.us")) return
-
+        targetGroups.map(async (gid) => {
             try {
-
                 console.log("📢 kirim adzan ke:", gid)
 
                 await sock.sendMessage(gid, {
@@ -404,13 +404,9 @@ async function broadcastAdzan(text) {
                 await sock.sendMessage(gid, {
                     text: text
                 })
-
             } catch (err) {
-
                 console.log("❌ gagal kirim:", gid, err.message)
-
             }
-
         })
     )
 }
@@ -642,12 +638,7 @@ async function updateGroupCache(force = false) {
     }
 }
 
-function zoneText(zone) {
-    if (zone === "wib") return "WIB"
-    if (zone === "wita") return "WITA"
-    if (zone === "wit") return "WIT"
-}
-async function checkPrayerTime(hour, minute, zone) {
+async function checkPrayerTime(hour, minute) {
 
     const prayers = [
         { key: "subuh", name: "SUBUH" },
@@ -658,34 +649,24 @@ async function checkPrayerTime(hour, minute, zone) {
     ]
 
     for (const p of prayers) {
+        if (global.sentToday[p.key]) continue
 
-        if (global.sentToday[p.key][zone]) continue
-
-        let timeStr = null
-
-        if (zone === "wib") timeStr = prayerTimes.wib?.[p.key]
-        if (zone === "wita") timeStr = prayerTimes.wita?.[p.key]
-        if (zone === "wit") timeStr = prayerTimes.wit?.[p.key]
-
+        const timeStr = prayerTimes?.[p.key]
         if (!matchTime(hour, minute, timeStr)) continue
 
-        const zona = zoneText(zone)
+        const finalMessage = `🕌 *Adzan ${p.name}* (${timeStr} WIB)
 
-        const finalMessage = `🕌 *Adzan ${p.name}*
+Alhamdulillah, waktu sholat *${p.name}* untuk wilayah *Jakarta (WIB)* sudah masuk.
 
-Alhamdulillah, waktu sholat *${p.name}* sudah masuk.
-
-Teman-teman yang berada di wilayah *${zona}*
-(contoh: ${zoneExample(zone)}),
-yuk sejenak tinggalkan aktivitas dan menunaikan sholat terlebih dahulu.
+Yuk sejenak tinggalkan aktivitas dan menunaikan sholat terlebih dahulu.
 
 Semoga Allah menerima ibadah kita semua 🤲`
 
-        console.log(`🕌 Adzan ${p.name} untuk ${zona}`)
+        console.log(`🕌 Adzan ${p.name} Jakarta (${timeStr} WIB)`)
 
         await broadcastAdzan(finalMessage)
 
-        global.sentToday[p.key][zone] = true
+        global.sentToday[p.key] = true
 
         break
     }
@@ -700,27 +681,24 @@ function startScheduler() {
     }
 
     console.log("🕒 Scheduler started")
+    updatePrayerTimes().catch(() => {})
 
     schedulerInterval = setInterval(async () => {
 
-        const nowWIB = new Date().toLocaleString("en-US", { timeZone: "Asia/Jakarta" })
+        const jkt = getJakartaNow()
         const nowWITA = new Date().toLocaleString("en-US", { timeZone: "Asia/Makassar" })
-        const nowWIT = new Date().toLocaleString("en-US", { timeZone: "Asia/Jayapura" })
-
-        const wib = new Date(nowWIB)
         const wita = new Date(nowWITA)
-        const wit = new Date(nowWIT)
 
-        const hourWIB = wib.getHours()
-        const minuteWIB = wib.getMinutes()
-
+        const hourWIB = jkt.hour
+        const minuteWIB = jkt.minute
         const hourWITA = wita.getHours()
         const minuteWITA = wita.getMinutes()
 
-        const hourWIT = wit.getHours()
-        const minuteWIT = wit.getMinutes()
+        console.log(`⏰ Jakarta/WIB ${String(hourWIB).padStart(2, "0")}:${String(minuteWIB).padStart(2, "0")} | Groups: ${groupCache.length}`)
 
-        console.log(`⏰ WIB ${hourWIB}:${minuteWIB} | WITA ${hourWITA}:${minuteWITA} | WIT ${hourWIT}:${minuteWIT} | Groups: ${groupCache.length}`)
+        if (prayerTimesDate !== jkt.dateStr) {
+            await updatePrayerTimes()
+        }
 
         if (!groupCache.length) return
 
@@ -758,9 +736,7 @@ Hari ini sudah berakhir, saatnya recharge tubuh dan pikiran.`)
 
                 global.sentToday.hadith = true
             }
-            await checkPrayerTime(hourWIB, minuteWIB, "wib")
-            await checkPrayerTime(hourWITA, minuteWITA, "wita")
-            await checkPrayerTime(hourWIT, minuteWIT, "wit")
+            await checkPrayerTime(hourWIB, minuteWIB)
 
         } catch (err) {
 
@@ -768,21 +744,21 @@ Hari ini sudah berakhir, saatnya recharge tubuh dan pikiran.`)
 
         }
 
-        // reset harian
+        // reset harian (WIB)
         if (hourWIB === 0 && minuteWIB === 1) {
 
             global.sentToday = {
-                subuh: { wib: false, wita: false, wit: false },
-                dzuhur: { wib: false, wita: false, wit: false },
-                ashar: { wib: false, wita: false, wit: false },
-                maghrib: { wib: false, wita: false, wit: false },
-                isya: { wib: false, wita: false, wit: false },
+                subuh: false,
+                dzuhur: false,
+                ashar: false,
+                maghrib: false,
+                isya: false,
                 morning: false,
                 night: false,
                 hadith: false
             }
 
-            await updatePrayerTimes()
+            await updatePrayerTimes(true)
 
             console.log("🔄 Reset scheduler flag")
         }
@@ -1190,6 +1166,7 @@ app.get("/api/groups", (req, res) => {
             name: g.name || g.id,
             size: g.size || 0,
             settings: {
+                adzan: cfg.adzan === true,
                 notif: Boolean(cfg.notif),
                 antilink: Boolean(cfg.antilink),
                 antistatus: Boolean(cfg.antistatus),
@@ -1199,12 +1176,29 @@ app.get("/api/groups", (req, res) => {
             }
         };
     });
-    res.json({ groups: merged });
+    const enabledAdzanCount = merged.filter(g => g.settings.adzan).length;
+    res.json({
+        groups: merged,
+        prayerSchedule: {
+            location: "Kota Jakarta (WIB)",
+            date: prayerTimes?.tanggal || prayerTimesDate || null,
+            enabledGroups: enabledAdzanCount,
+            times: prayerTimes?.subuh
+                ? {
+                    subuh: prayerTimes.subuh,
+                    dzuhur: prayerTimes.dzuhur,
+                    ashar: prayerTimes.ashar,
+                    maghrib: prayerTimes.maghrib,
+                    isya: prayerTimes.isya
+                }
+                : null
+        }
+    });
 });
 
 app.post("/api/group-config", (req, res) => {
     const { groupId, key, value } = req.body || {};
-    const allowedKeys = ["notif", "antilink", "antistatus", "badword", "antibot", "allowImage"];
+    const allowedKeys = ["adzan", "notif", "antilink", "antistatus", "badword", "antibot", "allowImage"];
     if (!groupId || !allowedKeys.includes(key)) {
         return res.status(400).json({ ok: false, error: "Invalid groupId or key" });
     }
@@ -1465,6 +1459,7 @@ async function tampilkanQR(req, res) {
 // JALANKAN SERVER SATU KALI SAJA
 app.listen(PORT, "0.0.0.0", () => {
     console.log(`🌐 Server jalan di port ${PORT}`);
+    updatePrayerTimes().catch(() => {});
 });
 
 let isStartingBot = false;

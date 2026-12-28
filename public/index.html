@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pusat Kontrol Stevia</title>
+  <meta name="description" content="WhatsApp Bot &amp; Dashboard Stevia AI lokal dengan kontrol suara VN, proteksi panggilan &amp; video call otomatis, dan respon minta maaf" />
+  <meta property="og:title" content="Pusat Kontrol Stevia" />
+  <meta property="og:description" content="WhatsApp Bot &amp; Dashboard Stevia AI lokal dengan kontrol suara VN, proteksi panggilan &amp; video call otomatis, dan respon minta maaf" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -407,13 +410,45 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Grup &amp; Proteksi</h1>
-            <p class="mt-1 text-sm text-[#64748B]">Atur proteksi otomatis dan notifikasi masuk/keluar untuk setiap grup WhatsApp.</p>
+            <p class="mt-1 text-sm text-[#64748B]">Atur pengingat adzan Jakarta (WIB), proteksi otomatis, dan notifikasi masuk/keluar per grup. Semua fitur adzan default mati.</p>
           </div>
           <div class="flex items-center gap-2.5">
             <input id="groupSearch" type="text" oninput="renderGroups()" placeholder="Cari nama grup..." class="px-3.5 py-2 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10 w-full sm:w-64" />
             <button onclick="loadGroups()" class="px-3.5 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0">
               Segarkan
             </button>
+          </div>
+        </div>
+
+        <div class="bg-white border border-[#E2E8F0] rounded-xl p-4 sm:p-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+            <div>
+              <div class="text-sm font-semibold text-[#0F172A]">Jadwal Adzan Jakarta (WIB)</div>
+              <div id="adzanScheduleMeta" class="text-xs text-[#64748B]">Memuat jadwal sholat Kota Jakarta...</div>
+            </div>
+            <div id="adzanEnabledCount" class="text-xs font-medium text-[#475569] bg-slate-100 px-2.5 py-1 rounded-lg self-start sm:self-auto tabular-nums">0 grup aktif</div>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <div class="p-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-center">
+              <div class="text-[11px] font-medium text-[#64748B]">Subuh</div>
+              <div id="adzanTimeSubuh" class="mt-0.5 text-sm font-bold font-mono tabular-nums text-[#0F172A]">--:--</div>
+            </div>
+            <div class="p-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-center">
+              <div class="text-[11px] font-medium text-[#64748B]">Dzuhur</div>
+              <div id="adzanTimeDzuhur" class="mt-0.5 text-sm font-bold font-mono tabular-nums text-[#0F172A]">--:--</div>
+            </div>
+            <div class="p-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-center">
+              <div class="text-[11px] font-medium text-[#64748B]">Ashar</div>
+              <div id="adzanTimeAshar" class="mt-0.5 text-sm font-bold font-mono tabular-nums text-[#0F172A]">--:--</div>
+            </div>
+            <div class="p-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-center">
+              <div class="text-[11px] font-medium text-[#64748B]">Maghrib</div>
+              <div id="adzanTimeMaghrib" class="mt-0.5 text-sm font-bold font-mono tabular-nums text-[#0F172A]">--:--</div>
+            </div>
+            <div class="p-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-center col-span-2 sm:col-span-1">
+              <div class="text-[11px] font-medium text-[#64748B]">Isya</div>
+              <div id="adzanTimeIsya" class="mt-0.5 text-sm font-bold font-mono tabular-nums text-[#0F172A]">--:--</div>
+            </div>
           </div>
         </div>
 
@@ -424,6 +459,7 @@
                 <tr class="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#64748B]">
                   <th class="py-3 px-4">Nama Grup</th>
                   <th class="py-3 px-4 text-right">Anggota</th>
+                  <th class="py-3 px-3 text-center">Adzan</th>
                   <th class="py-3 px-3 text-center">Notif</th>
                   <th class="py-3 px-3 text-center">Antilink</th>
                   <th class="py-3 px-3 text-center">Antistatus</th>
@@ -433,7 +469,7 @@
                 </tr>
               </thead>
               <tbody id="groupsTableBody" class="divide-y divide-[#F1F5F9] text-sm">
-                <tr><td colspan="8" class="py-8 text-center text-[#64748B]">Memuat daftar grup...</td></tr>
+                <tr><td colspan="9" class="py-8 text-center text-[#64748B]">Memuat daftar grup...</td></tr>
               </tbody>
             </table>
           </div>
@@ -1098,10 +1134,38 @@
     // ======================
     // TAB: GRUP & PROTEKSI
     // ======================
+    let cachedPrayerSchedule = null;
+
+    function renderPrayerSchedule() {
+      const metaEl = document.getElementById('adzanScheduleMeta');
+      const countEl = document.getElementById('adzanEnabledCount');
+      const enabledCount = cachedGroups.filter(g => Boolean(g.settings?.adzan)).length;
+      if (countEl) countEl.textContent = `${enabledCount} grup aktif`;
+
+      const times = cachedPrayerSchedule?.times || null;
+      const setTime = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val || '--:--';
+      };
+      setTime('adzanTimeSubuh', times?.subuh);
+      setTime('adzanTimeDzuhur', times?.dzuhur);
+      setTime('adzanTimeAshar', times?.ashar);
+      setTime('adzanTimeMaghrib', times?.maghrib);
+      setTime('adzanTimeIsya', times?.isya);
+
+      if (metaEl) {
+        metaEl.textContent = cachedPrayerSchedule?.date
+          ? `${cachedPrayerSchedule.location || 'Kota Jakarta (WIB)'} · ${cachedPrayerSchedule.date}`
+          : 'Jadwal sholat Jakarta (WIB) belum dimuat';
+      }
+    }
+
     async function loadGroups() {
       try {
         const data = await fetchJson('/api/groups');
         cachedGroups = data.groups || [];
+        cachedPrayerSchedule = data.prayerSchedule || null;
+        renderPrayerSchedule();
         renderGroups();
         populateBroadcastTargets();
       } catch (err) {
@@ -1115,11 +1179,11 @@
       const tbody = document.getElementById('groupsTableBody');
 
       if (!filtered.length) {
-        tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-[#64748B]">Tidak ada grup yang cocok.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-[#64748B]">Tidak ada grup yang cocok.</td></tr>`;
         return;
       }
 
-      const keys = ['notif', 'antilink', 'antistatus', 'badword', 'antibot', 'allowImage'];
+      const keys = ['adzan', 'notif', 'antilink', 'antistatus', 'badword', 'antibot', 'allowImage'];
       tbody.innerHTML = filtered.map(g => {
         const toggles = keys.map(k => {
           const checked = Boolean(g.settings?.[k]);
@@ -1127,7 +1191,7 @@
             <td class="py-3 px-3 text-center">
               <button onclick="toggleGroupSetting('${escapeHtml(g.id)}', '${k}', ${!checked})"
                 class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${checked ? 'bg-[#16A34A]' : 'bg-slate-200'}"
-                title="${k}">
+                title="${k === 'adzan' ? 'Adzan Jakarta (WIB)' : k}">
                 <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5' : 'translate-x-0'}"></span>
               </button>
             </td>
@@ -1155,8 +1219,10 @@
         });
         const target = cachedGroups.find(g => g.id === groupId);
         if (target) target.settings[key] = value;
+        renderPrayerSchedule();
         renderGroups();
-        showToast(`Pengaturan ${key} diperbarui.`);
+        const label = key === 'adzan' ? 'Adzan Jakarta (WIB)' : key;
+        showToast(`${label} ${value ? 'diaktifkan' : 'dimatikan'} untuk grup ini.`);
       } catch (err) {
         showToast(err?.message || 'Gagal mengubah pengaturan grup.', 'error');
       }

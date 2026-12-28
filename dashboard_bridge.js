@@ -249,11 +249,11 @@ export function startDashboardBridge(sock, ownerNumber) {
 
                     // 5️⃣ Reset flags supaya semua harian / adzan / hadits dianggap sudah terkirim
                     global.sentToday = {
-                        subuh: { wib: true, wita: true, wit: true },
-                        dzuhur: { wib: true, wita: true, wit: true },
-                        ashar: { wib: true, wita: true, wit: true },
-                        maghrib: { wib: true, wita: true, wit: true },
-                        isya: { wib: true, wita: true, wit: true },
+                        subuh: true,
+                        dzuhur: true,
+                        ashar: true,
+                        maghrib: true,
+                        isya: true,
                         morning: true,
                         night: true,
                         hadith: true
@@ -275,11 +275,11 @@ export function startDashboardBridge(sock, ownerNumber) {
 
                     // 2️⃣ Reset sentToday supaya semua scheduler bisa jalan lagi
                     global.sentToday = {
-                        subuh: { wib: false, wita: false, wit: false },
-                        dzuhur: { wib: false, wita: false, wit: false },
-                        ashar: { wib: false, wita: false, wit: false },
-                        maghrib: { wib: false, wita: false, wit: false },
-                        isya: { wib: false, wita: false, wit: false },
+                        subuh: false,
+                        dzuhur: false,
+                        ashar: false,
+                        maghrib: false,
+                        isya: false,
                         morning: false,
                         night: false,
                         hadith: false
