@@ -84,6 +84,23 @@ import {
 import {
     recordPrivateChatInteraction
 } from '../lib/steviaProactive.js';
+import {
+    saveLearnedAlias,
+    resolveLearnedAlias,
+    saveLearnedTerm,
+    deleteLearnedEntry,
+    getLearnedStats,
+    formatLearnedKnowledgeText,
+    buildLearnedKnowledgePromptHint,
+    setPendingTeach,
+    getPendingTeach,
+    clearPendingTeach,
+    parseTagPersonIntent,
+    parseTeachAliasMessage,
+    parseTeachTermMessage,
+    resolveGroupMemberByName,
+    formatWaMentionTag
+} from '../lib/steviaLearning.js';
 
 const SEARCH_SESSION_TTL = 15 * 60 * 1000;
 const searchSessionsByMsgId = new Map();
@@ -562,7 +579,7 @@ export async function sendTemperReply({ sock, msg, from, temper }) {
                     poolType: temper.poolType,
                     index: temper.variantIdx,
                     text: temper.rawReply || text,
-                    speed: useSpeed,
+                    speed: variantSpeed,
                     sid: prefs.speakerId
                 })
                 : await synthesizeVoiceNoteOpus(text, {
@@ -699,17 +716,18 @@ export async function handleIncomingCallReject({ sock, call }) {
     }
 }
 
-function buildSteviaSystemPrompt(baseSystem, { mood = 'santai', senderJid = '', senderName = '', isGroup = false } = {}) {
+function buildSteviaSystemPrompt(baseSystem, { mood = 'santai', senderJid = '', senderName = '', isGroup = false, chatId = '', promptText = '' } = {}) {
     const lifeHint = buildSteviaFictionalLifeHint();
     const timeHint = buildJakartaTimePromptHint();
     const moodHint = STEVIA_MOOD_PRESETS[mood]?.hint || STEVIA_MOOD_PRESETS.santai.hint;
     const memHint = senderJid ? buildMemoryPromptHint(senderJid) : '';
     const todoHint = senderJid ? buildTodoPromptHint(senderJid) : '';
+    const learnedHint = buildLearnedKnowledgePromptHint(chatId || senderJid, promptText);
     const cleanSender = cleanDisplayUsername(senderName);
     const userHint = (isGroup && cleanSender)
         ? `Nama kamu tetap Stevia. Lawan bicara saat ini bernama "${cleanSender}" (jangan mengaku bernama "${cleanSender}" dan jangan panggil dia Stevia/Stevi). Gunakan "aku" dan "kamu" secara santai.`
         : 'Nama kamu tetap Stevia. Jawab langsung ke lawan bicaramu memakai "aku" dan "kamu" secara akrab dan wajar tanpa menyebut nama lawan bicara di setiap kalimat.';
-    return [baseSystem, lifeHint, userHint, timeHint, moodHint, memHint, todoHint].filter(Boolean).join('\n');
+    return [baseSystem, lifeHint, userHint, timeHint, moodHint, memHint, todoHint, learnedHint].filter(Boolean).join('\n');
 }
 
 function getSenderIdFromMsg(msg, fallback = '') {
@@ -1479,6 +1497,13 @@ function parseSteviaControl(rawBody = '', { strictBare = false } = {}) {
         if (/^(?:gaya|mood|karakter)$/i.test(lower)) {
             return { type: 'mood_list' };
         }
+        if (/^(?:ilmu|pengetahuan|kamus|kata\s+baru|daftar\s+(?:ilmu|kamus|istilah)|list\s+(?:ilmu|kamus|istilah))$/i.test(lower)) {
+            return { type: 'learned_list' };
+        }
+        const delLearned = lower.match(/^(?:lupa|hapus|delete)\s+(?:ilmu|kamus|istilah|panggilan|kontak)\s+(.+)$/i);
+        if (delLearned && delLearned[1].trim()) {
+            return { type: 'learned_delete', key: delLearned[1].trim() };
+        }
         if (/^(?:status|cek\s*status|info)(?:\s+(?:stevia|stevi|ai))?$/i.test(lower)) {
             return { type: 'status' };
         }
@@ -1867,6 +1892,23 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
         return true;
     }
 
+    if (control.type === 'learned_list') {
+        await sock.sendMessage(from, {
+            text: formatLearnedKnowledgeText(from)
+        }, { quoted: msg });
+        return true;
+    }
+
+    if (control.type === 'learned_delete') {
+        const removed = deleteLearnedEntry(from, control.key);
+        await sock.sendMessage(from, {
+            text: removed
+                ? `Oke, ilmu/panggilan *${control.key}* sudah aku hapus.`
+                : `Aku nggak nemu catatan ilmu/panggilan *${control.key}*. Cek pakai *stevia ilmu*.`
+        }, { quoted: msg });
+        return true;
+    }
+
     if (control.type === 'reminder_list') {
         await sock.sendMessage(from, {
             text: formatReminderListText(from, senderJid)
@@ -2032,6 +2074,7 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
         const stt = await getSttStatus();
         const remCount = listActiveRemindersForUser(from, senderJid).length;
         const todoPending = getUserTodos(senderJid).filter(t => !t.done).length;
+        const learnedStats = getLearnedStats(from);
         const modeLabel = prefs.replyMode === 'vn'
             ? 'VN'
             : (prefs.replyMode === 'chat'
@@ -2056,6 +2099,7 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
 │ 🔊 Suara VN  : ${getTtsStatusLabel(prefs.speakerId)}
 │ ⏰ Pengingat : ${remCount} aktif
 │ 📋 To-Do     : ${todoPending} aktif
+│ 🧠 Belajar   : ${learnedStats.aliasesCount} kontak · ${learnedStats.termsCount} istilah
 │ 👂 Dengar VN : ${stt.available ? `🟢 ${stt.engine}` : '⚪ Belum aktif'}
 ╰⬣`
         }, { quoted: msg });
@@ -2072,6 +2116,7 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
 │ • *stevia ceritakan dongeng 3 menit* · *lanjutkan*
 │
 │ Fitur pintar:
+│ • *stevia tag <nama>* · *ilmu* · *lupa ilmu <kata>*
 │ • *stevia inget <info>* · *memori* · *lupa memori*
 │ • *stevia ingetin 30 menit lagi <pesan>* · *reminder*
 │ • *stevia tiap jam 8 pagi ingetin kerja* (rutin harian)
@@ -2322,6 +2367,149 @@ async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fr
     triggerExpressive();
 }
 
+function maybePrimeUnknownTermTeach(chatId = '', senderJid = '', userPrompt = '', aiReply = '') {
+    if (!chatId || !userPrompt || !aiReply) return;
+    const unsure = /(?:belum\s+tau|nggak\s+tau|ga\s+tau|gak\s+tau|kurang\s+paham|kurang\s+tau|nggak\s+ngerti|bingung|maksudnya\s+apa|belum\s+kenal)/i.test(aiReply);
+    if (!unsure) return;
+
+    const cleanQ = String(userPrompt || '').replace(/[?!.,]+$/g, '').trim();
+    const mAsk =
+        cleanQ.match(/^(?:apa(?:an)?\s+(?:sih\s+|itu\s+)?|arti(?:nya)?\s+(?:kata\s+)?|maksud(?:nya)?\s+(?:dari\s+|kata\s+)?|siapa\s+(?:itu\s+|sih\s+)?)([a-zA-Z0-9\s'-]{2,35})$/i) ||
+        cleanQ.match(/^([a-zA-Z0-9\s'-]{2,35})\s+(?:itu\s+)?(?:artinya|maksudnya|siapa)\s+apa$/i);
+    if (!mAsk) return;
+
+    const candidate = mAsk[1].trim();
+    if (/^(?:aku|kamu|dia|ini|itu|saya|stevia|stevi|bot|ai|yang)$/i.test(candidate)) return;
+    setPendingTeach({ chatId, senderJid, type: 'term_meaning', key: candidate });
+}
+
+async function handleTeachOrClarify({ sock, msg, from, senderJid, senderName, text, unwrappedMsg }) {
+    const contextInfo = getQuotedContextInfo(unwrappedMsg, msg);
+    const mentionedJids = Array.isArray(contextInfo?.mentionedJid) ? contextInfo.mentionedJid : [];
+    const quotedParticipant = contextInfo?.participant || '';
+    const botIds = [sock?.user?.id, sock?.user?.lid].filter(Boolean);
+    const pending = getPendingTeach({ chatId: from, senderJid });
+
+    const teachAlias = parseTeachAliasMessage({
+        text,
+        mentionedJids,
+        quotedParticipant,
+        botIds,
+        pending
+    });
+
+    if (teachAlias) {
+        let displayName = getCachedContactName([teachAlias.jid]) || '';
+        if (!displayName && from.endsWith('@g.us')) {
+            try {
+                displayName = await resolveMemberDisplayName(sock, from, teachAlias.jid);
+            } catch {}
+        }
+        const saved = saveLearnedAlias({
+            chatId: from,
+            alias: teachAlias.alias,
+            jid: teachAlias.jid,
+            displayName,
+            learnedBy: senderName
+        });
+        clearPendingTeach({ chatId: from, senderJid });
+
+        const mentionTag = formatWaMentionTag(teachAlias.jid);
+        const aliasLabel = saved?.alias || teachAlias.alias;
+        const replyMsg = teachAlias.messageTail
+            ? `Oke siap, udah aku inget *${aliasLabel}* itu ${mentionTag}! Langsung aku panggilin nih:\n${mentionTag} ${teachAlias.messageTail}`
+            : `Oke siap, udah aku update! Sekarang aku udah kenal *${aliasLabel}* itu ${mentionTag}. Nanti kalau suruh tag tinggal bilang *stevia tag ${aliasLabel}* ya!`;
+
+        await sock.sendMessage(from, {
+            text: replyMsg,
+            mentions: [teachAlias.jid]
+        }, { quoted: msg });
+        return true;
+    }
+
+    const teachTerm = parseTeachTermMessage({ text, pending });
+    if (teachTerm) {
+        const saved = saveLearnedTerm({
+            chatId: from,
+            term: teachTerm.term,
+            meaning: teachTerm.meaning,
+            learnedBy: senderName
+        });
+        clearPendingTeach({ chatId: from, senderJid });
+        await sock.sendMessage(from, {
+            text: `Oke siap, ilmu baru udah aku catet! Sekarang aku paham *${saved?.term || teachTerm.term}* artinya *${saved?.meaning || teachTerm.meaning}*.`
+        }, { quoted: msg });
+        return true;
+    }
+
+    return false;
+}
+
+async function handleTagPersonRequest({ sock, msg, from, isGroup, senderJid, activeName, body, mentionedJids = [] }) {
+    const tagReq = parseTagPersonIntent(body, mentionedJids);
+    if (!tagReq) return false;
+
+    const botIds = [sock?.user?.id, sock?.user?.lid].filter(Boolean);
+    const isBotJid = (jid) => Boolean(jid) && botIds.some(b => b && areJidsSameUser(b, jid));
+    const directJid = (tagReq.directMentionedJid && !isBotJid(tagReq.directMentionedJid))
+        ? tagReq.directMentionedJid
+        : '';
+
+    if (directJid) {
+        if (!/^(dia|orang|orangnya|ini|itu)$/i.test(tagReq.targetName)) {
+            saveLearnedAlias({
+                chatId: from,
+                alias: tagReq.targetName,
+                jid: directJid,
+                displayName: getCachedContactName([directJid]) || '',
+                learnedBy: activeName
+            });
+        }
+        clearPendingTeach({ chatId: from, senderJid });
+        await sock.sendMessage(from, {
+            text: `${formatWaMentionTag(directJid)}${tagReq.messageTail ? ` ${tagReq.messageTail}` : ''}`,
+            mentions: [directJid]
+        }, { quoted: msg });
+        return true;
+    }
+
+    let resolved = resolveLearnedAlias(from, tagReq.targetName);
+    if (!resolved && isGroup) {
+        const grpMatch = await resolveGroupMemberByName({ sock, from, targetName: tagReq.targetName });
+        if (grpMatch?.jid) {
+            resolved = saveLearnedAlias({
+                chatId: from,
+                alias: tagReq.targetName,
+                jid: grpMatch.jid,
+                displayName: grpMatch.displayName || '',
+                learnedBy: 'group_lookup'
+            }) || { jid: grpMatch.jid, alias: tagReq.targetName, displayName: grpMatch.displayName || '' };
+        }
+    }
+
+    if (resolved?.jid) {
+        clearPendingTeach({ chatId: from, senderJid });
+        await sock.sendMessage(from, {
+            text: `${formatWaMentionTag(resolved.jid)}${tagReq.messageTail ? ` ${tagReq.messageTail}` : ''}`,
+            mentions: [resolved.jid]
+        }, { quoted: msg });
+        return true;
+    }
+
+    setPendingTeach({
+        chatId: from,
+        senderJid,
+        type: 'tag_alias',
+        key: tagReq.targetName,
+        messageTail: tagReq.messageTail
+    });
+
+    await sock.sendMessage(from, {
+        text: `Aku belum tau nih *${tagReq.targetName}* itu yang mana 🤔 Coba kamu tag orangnya sekali (contoh: *ni yang saya tag @orangnya*) atau reply chat dia bilang *ini ${tagReq.targetName}*, nanti langsung aku inget dan bisa aku tag!`
+    }, { quoted: msg });
+    return true;
+}
+
 export async function steviaCommand({
     sock,
     msg,
@@ -2387,6 +2575,13 @@ export async function steviaCommand({
         unwrappedMsg?.extendedTextMessage?.contextInfo?.mentionedJid ||
         msg?.message?.extendedTextMessage?.contextInfo?.mentionedJid ||
         [];
+
+    if (await handleTeachOrClarify({ sock, msg, from, senderJid, senderName: activeName, text: body, unwrappedMsg })) {
+        return true;
+    }
+    if (await handleTagPersonRequest({ sock, msg, from, isGroup, senderJid, activeName, body, mentionedJids })) {
+        return true;
+    }
 
     let dmIntent = parseSendDmCommand(body, mentionedJids);
 
@@ -2656,7 +2851,7 @@ export async function steviaCommand({
                         : (identityQuestion
                             ? `${expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM}\n${STEVIA_WHOAMI_VOICE_HINT}`
                             : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM)),
-                    { mood: prefs.mood, senderJid, senderName: activeName, isGroup }
+                    { mood: prefs.mood, senderJid, senderName: activeName, isGroup, chatId: from, promptText: cleanPrompt }
                 ),
                 senderName: activeName,
                 isLongForm: Boolean(longReq),
@@ -2677,6 +2872,8 @@ export async function steviaCommand({
                 }, { quoted: msg });
                 return;
             }
+
+            maybePrimeUnknownTermTeach(from, senderJid, cleanPrompt, reply);
 
             const state = groupNimbrungState.get(from) || { lastAiAt: 0, msgCount: 0 };
             state.lastAiAt = Date.now();
@@ -2842,6 +3039,20 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         });
     }
 
+    // 1b. Tangkap jawaban ajaran atau koreksi istilah baru (mis. "ni yang saya tag @yusril", "kalau aku bilang X artinya Y")
+    const teachSenderJid = msg?.key?.participant || msg?.key?.remoteJid || from;
+    if (await handleTeachOrClarify({
+        sock,
+        msg,
+        from,
+        senderJid: teachSenderJid,
+        senderName: activeName || senderName,
+        text: cleanText,
+        unwrappedMsg
+    })) {
+        return true;
+    }
+
     // 2. Always intercept strict bare control phrases like "nimbrung off", "nimbung off", "auto balas off"
     const bareControl = parseSteviaControl(cleanText, { strictBare: true });
     if (bareControl) {
@@ -2884,8 +3095,11 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
             return handleSteviaApology({ sock, msg, from, senderJid, senderName: activeName, text: cleanText });
         }
         const pcControl = parseSteviaControl(cleanPrompt, { strictBare: false });
-        if (pcControl && ['todo_list', 'todo_done', 'todo_delete', 'todo_clear_done', 'todo_clear', 'reminder_list', 'reminder_cancel'].includes(pcControl.type)) {
+        if (pcControl && ['todo_list', 'todo_done', 'todo_delete', 'todo_clear_done', 'todo_clear', 'reminder_list', 'reminder_cancel', 'learned_list', 'learned_delete'].includes(pcControl.type)) {
             return handleSteviaControlAction({ sock, msg, from, control: pcControl, senderName: activeName });
+        }
+        if (await handleTagPersonRequest({ sock, msg, from, isGroup: false, senderJid, activeName, body: cleanPrompt, mentionedJids })) {
+            return true;
         }
         const pcReminderReq = parseReminderRequest(cleanPrompt);
         if (pcReminderReq) {
@@ -3029,7 +3243,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                             : (identityQuestion
                                 ? `${expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM}\n${STEVIA_WHOAMI_VOICE_HINT}`
                                 : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM)),
-                        { mood: prefs.mood, senderJid, senderName: '', isGroup: false }
+                        { mood: prefs.mood, senderJid, senderName: '', isGroup: false, chatId: from, promptText: cleanPrompt }
                     ),
                     maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 95 : 110),
                     temperature: longReq ? longReq.temperature : (identityQuestion ? 0.62 : 0.55),
@@ -3038,12 +3252,14 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                     timeoutMs: longReq ? longReq.timeoutMs : 45_000,
                     postProcessReply: applySanitizer
                 });
+                const cleanPcReply = applySanitizer(reply);
+                maybePrimeUnknownTermTeach(from, senderJid, cleanPrompt, cleanPcReply);
                 await sendSteviaReply({
                     sock,
                     msg,
                     from,
                     prompt: cleanPrompt,
-                    replyText: applySanitizer(reply),
+                    replyText: cleanPcReply,
                     channel: effectiveChannel,
                     fromIncomingVn: false,
                     isLongForm: Boolean(longReq),
@@ -3069,6 +3285,9 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         const { channel, prompt: cleanPrompt } = parseReplyChannel(cleanedCall);
         if (isApologyMessage(cleanPrompt) || isApologyMessage(cleanedCall)) {
             return handleSteviaApology({ sock, msg, from, senderJid, senderName: activeName, text: cleanedCall });
+        }
+        if (await handleTagPersonRequest({ sock, msg, from, isGroup: true, senderJid, activeName, body: cleanPrompt, mentionedJids })) {
+            return true;
         }
         learnFromUserMessage(senderJid, cleanPrompt);
         const longReq = detectLongFormRequest(cleanPrompt, from);
@@ -3184,7 +3403,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                             : (identityQuestion
                                 ? `${expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM}\n${STEVIA_WHOAMI_VOICE_HINT}`
                                 : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM)),
-                        { mood: prefs.mood, senderJid, senderName: activeName, isGroup: true }
+                        { mood: prefs.mood, senderJid, senderName: activeName, isGroup: true, chatId: from, promptText: cleanPrompt }
                     ),
                     maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 95 : 110),
                     temperature: longReq ? longReq.temperature : (identityQuestion ? 0.62 : 0.55),
@@ -3193,12 +3412,14 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                     timeoutMs: longReq ? longReq.timeoutMs : 45_000,
                     postProcessReply: applySanitizer
                 });
+                const cleanGrpReply = applySanitizer(reply);
+                maybePrimeUnknownTermTeach(from, senderJid, cleanPrompt, cleanGrpReply);
                 await sendSteviaReply({
                     sock,
                     msg,
                     from,
                     prompt: cleanPrompt,
-                    replyText: applySanitizer(reply),
+                    replyText: cleanGrpReply,
                     channel: effectiveChannel,
                     fromIncomingVn: false,
                     isLongForm: Boolean(longReq),

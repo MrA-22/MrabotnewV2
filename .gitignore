@@ -10,10 +10,16 @@ database/tts_context_pools.json
 database/stevia_temper_state.json
 database/private_intro_sent.json
 database/stevia_todos.json
+database/stevia_blocked_calls.json
+database/stevia_private_contacts.json
+database/stevia_learned_knowledge.json
+database/aichat_config.json
 bot/menu_greeting.ogg
 bot/menu_greeting.json
 bot/group_join_intro.ogg
 bot/group_join_intro.json
 bot/greeting*.ogg
 bot/greeting*.json
+bot/angry/
+bot/stickers/
 bot_status.txt

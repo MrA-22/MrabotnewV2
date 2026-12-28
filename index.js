@@ -885,6 +885,7 @@ const BOT_COMMANDS_CATALOG = [
     { cmd: "stevia gaya <santai|kalem|ceria|serius|humoris>", cat: "AI & Suara", desc: "Ubah gaya bicara Stevia di chat aktif" },
     { cmd: "stevia speaker <0-9> / speed <0.5-2.0>", cat: "AI & Suara", desc: "Atur preset suara dan kecepatan voice note Stevia" },
     { cmd: "stevia inget <info> / memori", cat: "AI & Suara", desc: "Simpan, lihat, atau hapus memori permanen tentang user" },
+    { cmd: "stevia tag <nama> / ilmu", cat: "AI & Suara", desc: "Panggil/tag member (jika belum kenal bisa diajari via @tag atau 'ini <nama>') dan pelajari istilah/kalimat baru otomatis" },
     { cmd: "stevia ingetin <waktu/jadwal> <pesan>", cat: "AI & Suara", desc: "Pasang pengingat sekali jalan atau rutin harian/kerja (cth: tiap jam 8 pagi ingetin kerja)" },
     { cmd: "stevia catat todo <tugas> / todo", cat: "AI & Suara", desc: "Catat, cek, tandai selesai, atau hapus daftar tugas pribadi (To-Do)" },
     { cmd: "stevia downloadin <link>", cat: "AI & Suara", desc: "Download media dari link di chat atau reply pesan berisi link" },
@@ -1344,8 +1345,7 @@ app.post("/api/stevia-vn-cache", (req, res) => {
         const action = String(req.body?.action || "check").toLowerCase();
         const scope = String(req.body?.scope || "all").toLowerCase();
         if (action === "clear") {
-            const removedCount = clearVnCache(scope);
-            const stats = getVnCacheStats();
+            const { removedCount, stats } = clearVnCache(scope);
             console.log(`🧹 Cache VN (${scope}) dibersihkan via dashboard (${removedCount} file dihapus).`);
             return res.json({ ok: true, action: "clear", scope, removedCount, stats });
         }

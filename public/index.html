@@ -366,7 +366,7 @@
               <div class="flex items-center justify-between gap-2">
                 <div>
                   <h2 class="text-sm font-semibold text-[#0F172A]">Cache Voice Note (VN)</h2>
-                  <p class="mt-0.5 text-xs text-[#64748B]">Simpanan audio instan agar VN marah spam (maks. 10/pool) dan VN sapaan langsung terkirim cepat.</p>
+                  <p class="mt-0.5 text-xs text-[#64748B]">Audio instan yang otomatis dibuat saat bot menyala: 10 VN marah manggil, 10 VN marah perintah, dan VN sapaan/intro.</p>
                 </div>
                 <button onclick="manageVnCache('check', 'all')" class="px-2.5 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] hover:bg-slate-50 rounded-lg shrink-0">
                   Cek Cache
@@ -377,7 +377,7 @@
                 <div class="p-3.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC]">
                   <div class="text-xs font-medium text-[#64748B]">VN Marah (Spam)</div>
                   <div id="vnCacheAngryStat" class="mt-1 text-base font-bold text-[#0F172A]">0 file</div>
-                  <div id="vnCacheAngrySub" class="mt-0.5 text-[11px] text-[#64748B]">0 KB · 0 call / 0 chat</div>
+                  <div id="vnCacheAngrySub" class="mt-0.5 text-[11px] text-[#64748B]">0 KB · 0 spam manggil · 0 spam perintah</div>
                 </div>
                 <div class="p-3.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC]">
                   <div class="text-xs font-medium text-[#64748B]">VN Sapaan &amp; Intro</div>
@@ -1024,7 +1024,7 @@
       const greetEl = document.getElementById('vnCacheGreetStat');
       const greetSub = document.getElementById('vnCacheGreetSub');
       if (angryEl) angryEl.textContent = `${angry.count || 0} file`;
-      if (angrySub) angrySub.textContent = `${fmtKb(angry.totalBytes)} · ${angry.callCount || 0} call / ${angry.cmdCount || 0} chat`;
+      if (angrySub) angrySub.textContent = `${fmtKb(angry.totalBytes)} · ${angry.callCount || 0} spam manggil · ${angry.cmdCount || 0} spam perintah`;
       if (greetEl) greetEl.textContent = `${greet.count || 0} file`;
       if (greetSub) greetSub.textContent = `${fmtKb(greet.totalBytes)} tersimpan`;
     }
