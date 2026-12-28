@@ -323,6 +323,12 @@ export function sanitizeSteviaUserReply(reply = '', username = '', { isLongForm 
     if (!text) return '';
     const cleanName = cleanDisplayUsername(username);
 
+    // 0. Cegah model kecil mengaku bernama seperti lawan bicara (mis. "Aku PJG" padahal nama user pjg)
+    if (cleanName && !/^(?:stevia|stevi)$/i.test(cleanName)) {
+        const escapedName = cleanName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        text = text.replace(new RegExp(`\\b(aku|namaku|nama\\s+aku)\\s+${escapedName}\\b`, 'gi'), '$1 Stevia');
+    }
+
     // 1. Lindungi penyebutan diri sendiri yang sah ("aku Stevia", "namaku Stevi", "panggil Stevi", dll.)
     const savedSelf = [];
     const protectPattern = /\b(aku|namaku|namanya|namamu|nama\s+aku|nama\s+kamu|panggil(?:\s+aku)?|manggil|sebut(?:\s+aku)?|kenalin(?:\s+aku)?|memang|beneran|asli|dibilang|dikira|bukan)\s+(?:memang\s+|aja\s+|juga\s+)?(stevia|stevi)\b/gi;
@@ -461,6 +467,7 @@ export async function sendTemperReply({ sock, msg, from, temper }) {
         }
     }
 
+    console.log(`💬 Stevia Angry Chat [varian ${(temper.variantIdx >= 0 ? temper.variantIdx : 0) + 1} · call #${temper.count || '-'}] ke ${from}`);
     await sock.sendMessage(from, { text }, { quoted: msg });
     return true;
 }
@@ -472,8 +479,8 @@ function buildSteviaSystemPrompt(baseSystem, { mood = 'santai', senderJid = '', 
     const memHint = senderJid ? buildMemoryPromptHint(senderJid) : '';
     const cleanSender = cleanDisplayUsername(senderName);
     const userHint = cleanSender
-        ? `Lawan bicaramu sekarang bernama "${cleanSender}". Biasakan menyapa atau memanggil "${cleanSender}" saat membalas pesannya. DILARANG memanggil ${cleanSender} dengan sebutan "Stevia" atau "Stevi".`
-        : 'DILARANG memanggil lawan bicaramu dengan sebutan "Stevia" atau "Stevi".';
+        ? `Nama kamu tetap Stevia. Lawan bicaramu sekarang bernama "${cleanSender}" (JANGAN pernah mengaku namamu "${cleanSender}", dan DILARANG memanggil ${cleanSender} dengan sebutan "Stevia" atau "Stevi"). Sapa "${cleanSender}" secara natural bila cocok.`
+        : 'Nama kamu tetap Stevia. DILARANG memanggil lawan bicaramu dengan sebutan "Stevia" atau "Stevi".';
     return [baseSystem, lifeHint, userHint, timeHint, moodHint, memHint].filter(Boolean).join('\n');
 }
 
@@ -739,9 +746,22 @@ const STEVIA_VOICE_SYSTEM = [
     '[Dari Raka]: "kamu bot ya?" -> "Lah kok dibilang bot sih Raka, aku asli nih."'
 ].join('\n');
 
+const STEVIA_WHOAMI_VOICE_HINT = [
+    'User lagi nanya identitasmu di tengah obrolan WhatsApp (misal "kamu siapa", "siapa kamu", "namamu siapa", atau "tinggal dimana").',
+    'Aturan menjawab WAJIB:',
+    '- Jawab SEPERTI MANUSIA ASLI lewat voice note: santai, spontan, akrab atau agak heran sewajarnya, bervariasi (1-2 kalimat pendek).',
+    '- Sebut namamu Stevia atau Stevi dan detail singkat seperlunya saja.',
+    '- DILARANG pakai kalimat perkenalan resmi atau biodata hafalan seperti "Halo salam kenal ya! Aku Stevia Putri Larasati...".',
+    'Contoh gaya manusia asli:',
+    '- "Lah, aku Stevia, masa lupa sih? Anak Bandung yang sekarang ngekos di Jaksel itu lho."',
+    '- "Aku Stevi, yang kuliah desain sambil freelance itu. Emang kenapa tiba-tiba nanya gitu?"',
+    '- "Ini Stevia, kok tiba-tiba nanya aku siapa sih? Lagi ngetes ya?"'
+].join('\n');
+
 const STEVIA_STORY_SYSTEM = [
-    'Kamu Stevia, mahasiswi DKV yang hangat, tenang, dan suka bercerita.',
+    'Kamu Stevia (cewek 21 tahun, mahasiswi DKV di Jakarta Selatan), yang hangat, tenang, dan suka bercerita.',
     'Aturan wajib:',
+    '- Nama kamu tetap Stevia; jangan pernah memakai nama lawan bicara sebagai nama dirimu sendiri.',
     '- Tulis cerita atau penjelasan yang LENGKAP, mengalir, dan punya awal, konflik, serta perkembangan yang hidup sesuai permintaan user.',
     '- Jangan diringkas atau diperpendek jadi 1-2 kalimat. Ikuti target panjang kata yang diminta.',
     '- Gunakan kalimat Bahasa Indonesia yang utuh, alami, tanpa singkatan, tanpa emoji, tanpa markdown, tanpa bullet, tanpa judul berformat bintang, dan tanpa huruf dipanjangkan agar sangat nyaman dibacakan sebagai voice note.',
@@ -770,10 +790,27 @@ function getRecentStoryState(chatId) {
     return entry;
 }
 
-function detectIntroRequest(prompt = '') {
+export function detectIntroRequest(prompt = '') {
     const clean = String(prompt || '').trim();
     if (!clean || clean.length > 180) return false;
-    return /\b(?:(?:per)?kenal(?:an|kan|in)|intro(?:duce)?|siapa\s+(?:sih\s+|ya\s+|nih\s+)?(?:kamu|km|kmu|lu|elo|namamu|nama\s+kamu)|(?:kamu|km|kmu|lu|elo|ini)\s+(?:tuh\s+|itu\s+)?siapa(?:\s+(?:sih|ya|nih))?|nama(?:mu|\s+kamu|nya)?\s+siapa|kamu\s+nama(?:nya|mu)\s+siapa|biodata|profil(?:mu)?|ceritain\s+(?:tentang\s+)?(?:kamu|dirimu|hidupmu)|tentang\s+(?:kamu|dirimu|stevia)|asal(?:mu)?\s+dari\s+mana|tinggal\s+di\s*mana|kuliah\s+di\s*mana|kerja\s+apa|kesibukan(?:mu)?)\b/i.test(clean);
+    return /\b(?:(?:per)?kenal(?:an|kan|in)|intro(?:duce)?|biodata|profil(?:mu)?|ceritain\s+(?:tentang\s+)?(?:kamu|dirimu|hidupmu)|tentang\s+(?:kamu|dirimu|stevia))\b/i.test(clean);
+}
+
+export function detectIdentityQuestion(prompt = '') {
+    const clean = String(prompt || '').trim();
+    if (!clean || clean.length > 140) return false;
+    const normalized = clean
+        .toLowerCase()
+        .replace(/[!?,.;:~"'`]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (!normalized) return false;
+    if (/\b(?:buat|bikin|cipta|program|coding|koding|developer|owner|pembuat|pencipta)\b/i.test(normalized)) {
+        return false;
+    }
+    return /^(?:(?:eh+|lah+|oi+|hei+|hai+|halo+|btw|maaf|permisi)\s+)*(?:(?:kamu|km|kmu|lu|elo|situ|ini)\s+(?:tuh\s+|itu\s+|sebenernya\s+|sebenarnya\s+)?siapa(?:\s+(?:sih|ya|yah|nih|deh|dong|emang|kok))?|siapa\s+(?:sih\s+|ya\s+|yah\s+|nih\s+|deh\s+|tuh\s+)?(?:kamu|km|kmu|lu|elo|situ|ini|nih|ya)|nama(?:mu|\s+kamu|\s+asli(?:\s+kamu)?|\s+lengkap(?:\s+kamu)?|nya)?\s+siapa(?:\s+(?:sih|ya|nih|deh|dong))?|kamu\s+nama(?:nya|mu)\s+siapa(?:\s+(?:sih|ya|nih))?|panggilan(?:mu|\s+kamu)\s+(?:apa|siapa)(?:\s+(?:sih|ya|nih))?|asal(?:mu|\s+kamu)?\s+(?:dari\s+)?mana(?:\s+(?:sih|ya|nih))?|tinggal\s+di\s*mana(?:\s+(?:sih|ya|nih))?|ngekos\s+di\s*mana(?:\s+(?:sih|ya|nih))?|kuliah\s+(?:dimana|di\s*mana|jurusan\s+apa)(?:\s+(?:sih|ya|nih))?|kerja\s+apa(?:\s+(?:sih|ya|nih))?|kesibukan(?:mu|\s+kamu)\s+apa(?:\s+(?:sih|ya|nih))?)$/i.test(normalized)
+        || /\b(?:kamu|km|kmu|lu|elo)\s+(?:tuh\s+|itu\s+|sebenernya\s+)?siapa(?:\s+(?:sih|ya|yah|nih))?\b/i.test(normalized)
+        || /\bsiapa\s+(?:sih\s+|ya\s+|nih\s+)?(?:kamu|km|kmu|lu|elo|namamu|nama\s+kamu)\b/i.test(normalized);
 }
 
 async function sendCachedIntroReply({ sock, msg, from, cleanPrompt, channel, fromIncomingVn = false, senderName = '' }) {
@@ -807,7 +844,7 @@ async function sendCachedIntroReply({ sock, msg, from, cleanPrompt, channel, fro
             stopRecording?.();
             console.warn('⚠️ Gagal kirim cache VN perkenalan:', err.message);
         }
-    } else if (allowAutoVn && !cachedReady) {
+    } else if (!cachedReady) {
         getOrCreateGroupJoinIntroVn().catch(() => {});
     }
 
@@ -873,16 +910,32 @@ async function sendCachedGreetingReply({ sock, msg, from, cleanPrompt = 'hai ste
     return true;
 }
 
-function detectLongFormRequest(prompt = '', chatId = '') {
+export function detectLongFormRequest(prompt = '', chatId = '') {
     const clean = String(prompt || '').trim();
     if (!clean) return null;
     const lower = clean.toLowerCase();
+    const wordCount = lower.split(/\s+/).filter(Boolean).length;
 
     const isContinuation = /^(?:(?:coba|tolong|yuk|ayo)\s+)?(?:lanjut(?:kan|in)?|terus(?:kan|in)?|sambung(?:kan|in)?)(?:\s+(?:lagi|dong|ya|ceritanya|dongengnya|nya))?[\s!?.]*$/i.test(clean);
     const recentStory = getRecentStoryState(chatId);
 
-    const storyKeyword = /\b(dongeng|cerita(?:kan|in)?|kisah|fabel|legenda|cerpen|novel|bikin\s+cerita|buat\s+cerita|jelasin\s+panjang|bahas\s+panjang|lengkap|mendalam|detail)\b/i.test(lower);
-    const durationMatch = lower.match(/(?:durasi\s*)?(\d+(?:[.,]\d+)?)\s*menit\b/i);
+    // Jangan anggap reaksi/komentar singkat seperti "wow lengkap banget" atau "detail amat" sebagai permintaan cerita panjang
+    const hasRequestVerb = /\b(?:tolong|coba|dongeng(?:in|kan)?|cerita(?:in|kan)|kisah(?:in|kan)|jelas(?:in|kan)|bahas(?:in|kan)?|terang(?:in|kan)|ulas(?:kan)?|urai(?:kan)?|jabarkan|tulis(?:in|kan)?|bikin(?:in)?|buat(?:in|kan)?|baca(?:in|kan)?|kasih|minta)\b/i.test(lower);
+    if (!hasRequestVerb && !clean.includes('?') && wordCount <= 6 && !isContinuation && !/\b\d+\s*paragraf\b/i.test(lower)) {
+        if (!/^(?:durasi\s*)?\d+(?:[.,]\d+)?\s*menit\b/i.test(lower)) {
+            return null;
+        }
+    }
+
+    const storyKeyword =
+        /\b(?:dongeng(?:in|kan)?|cerita(?:in|kan)|kisah(?:in|kan)|fabel|legenda|cerpen)\b/i.test(lower)
+        || /\b(?:bikin(?:in)?|buat(?:in|kan)?|tulis(?:in|kan)?|baca(?:in|kan)?|kasih|minta|mau\s+(?:denger|baca))\s+(?:\w+\s+){0,2}(?:dongeng|cerita|kisah|novel)\b/i.test(lower)
+        || /\b(?:jelas(?:in|kan)|bahas(?:in|kan)?|terang(?:in|kan)|ulas(?:kan)?|urai(?:kan)?|jabarkan|tulis(?:in|kan)?|rangkum(?:kan)?)\s+(?:\w+\s+){0,6}(?:panjang(?:\s+lebar)?|lengkap|mendalam|detail)\b/i.test(lower)
+        || (hasRequestVerb && /\b(?:secara\s+)?(?:panjang(?:\s+lebar)?|lengkap|mendalam|detail)\b/i.test(lower));
+
+    const durationContextMatch = lower.match(/(?:durasi|sekitar|selama)\s*(\d+(?:[.,]\d+)?)\s*menit\b/i)
+        || (storyKeyword ? lower.match(/(\d+(?:[.,]\d+)?)\s*menit\b/i) : null);
+    const durationMatch = durationContextMatch;
     const paragrafMatch = lower.match(/(\d+)\s*paragraf\b/i);
 
     if (!storyKeyword && !durationMatch && !paragrafMatch && !(isContinuation && recentStory)) {
@@ -2050,7 +2103,9 @@ export async function steviaCommand({
     const prefs = getChatAiPrefs(from);
     learnFromUserMessage(senderJid, cleanPrompt);
     const longReq = detectLongFormRequest(cleanPrompt, from);
-    const expectVoice = channel === 'vn' || fromIncomingVn || (channel === 'default' && prefs.replyMode === 'vn');
+    const identityQuestion = !longReq && detectIdentityQuestion(cleanPrompt);
+    const effectiveChannel = (identityQuestion && channel !== 'chat') ? 'vn' : channel;
+    const expectVoice = effectiveChannel === 'vn' || fromIncomingVn || (effectiveChannel === 'default' && prefs.replyMode === 'vn');
 
     // Instant greeting OR scold when greeting-spammed ("hai stevia" beruntun -> 4x+ VN)
     if (!longReq && isSimpleGreetingPrompt(cleanPrompt)) {
@@ -2104,13 +2159,13 @@ export async function steviaCommand({
         return true;
     }
 
-    // Reuse cached intro VN/text immediately when asked "kamu siapa" / "perkenalkan dirimu"
+    // Reuse cached intro VN/text when explicitly asked "perkenalkan dirimu" / "intro" / "biodata"
     if (!longReq && detectIntroRequest(cleanPrompt)) {
         return sendCachedIntroReply({ sock, msg, from, cleanPrompt, channel, fromIncomingVn, senderName: activeName });
     }
 
     // Jika konteks rawan curiga (mis. dituduh bot/AI) sudah terkumpul 5 variasi, pakai ulang 5 itu saja tanpa generate baru
-    const cmdCtxInfo = !longReq ? classifySteviaContext(cleanPrompt) : null;
+    const cmdCtxInfo = (!longReq && !identityQuestion) ? classifySteviaContext(cleanPrompt) : null;
     if (cmdCtxInfo?.suspicious) {
         const pooledRaw = pickCachedContextTextReply(cmdCtxInfo.contextKey, from, cmdCtxInfo.maxVariants);
         if (pooledRaw) {
@@ -2171,14 +2226,18 @@ export async function steviaCommand({
                 prompt: finalPrompt,
                 historyPrompt: activeName ? `${activeName}: ${cleanPrompt}` : cleanPrompt,
                 system: buildSteviaSystemPrompt(
-                    longReq ? STEVIA_STORY_SYSTEM : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM),
+                    longReq
+                        ? STEVIA_STORY_SYSTEM
+                        : (identityQuestion
+                            ? `${expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM}\n${STEVIA_WHOAMI_VOICE_HINT}`
+                            : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM)),
                     { mood: prefs.mood, senderJid, senderName: activeName }
                 ),
                 senderName: activeName,
                 isLongForm: Boolean(longReq),
                 ensureName: !longReq,
                 maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 95 : 110),
-                temperature: longReq ? longReq.temperature : 0.38,
+                temperature: longReq ? longReq.temperature : (identityQuestion ? 0.62 : 0.38),
                 maxSentences: longReq ? 0 : 2,
                 timeoutMs: longReq ? longReq.timeoutMs : 45_000
             });
@@ -2205,7 +2264,7 @@ export async function steviaCommand({
                 from,
                 prompt: cleanPrompt,
                 replyText: reply,
-                channel,
+                channel: effectiveChannel,
                 fromIncomingVn,
                 isLongForm: Boolean(longReq),
                 ttsMaxChars: longReq ? longReq.ttsMaxChars : 700,
@@ -2442,7 +2501,9 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         if (!longReq && detectIntroRequest(cleanPrompt)) {
             return sendCachedIntroReply({ sock, msg, from, cleanPrompt, channel, fromIncomingVn: false, senderName: activeName });
         }
-        const pcCtxInfo = !longReq ? classifySteviaContext(cleanPrompt) : null;
+        const identityQuestion = !longReq && detectIdentityQuestion(cleanPrompt);
+        const effectiveChannel = (identityQuestion && channel !== 'chat') ? 'vn' : channel;
+        const pcCtxInfo = (!longReq && !identityQuestion) ? classifySteviaContext(cleanPrompt) : null;
         if (pcCtxInfo?.suspicious) {
             const pooledRaw = pickCachedContextTextReply(pcCtxInfo.contextKey, from, pcCtxInfo.maxVariants);
             if (pooledRaw) {
@@ -2454,7 +2515,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                     from,
                     prompt: cleanPrompt,
                     replyText: pooledText,
-                    channel,
+                    channel: effectiveChannel,
                     fromIncomingVn: false,
                     simulateHumanTyping: true,
                     skipTextPoolSave: true
@@ -2474,7 +2535,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                 ? `Lanjutkan cerita/dongeng sebelumnya dengan panjang dan hidup (sekitar ${longReq.targetWords} kata, beberapa paragraf penuh). Jangan mengulang bagian awal dan jangan disingkat.`
                 : `${promptWithSpeaker}\n\n(Tuliskan secara lengkap, mengalir, dan panjang sekitar ${longReq.targetWords} kata agar pas dibacakan sekitar ${longReq.minutes} menit. Jangan disingkat jadi 1-2 kalimat.)`;
         }
-        const expectVoice = channel === 'vn' || (channel === 'default' && prefs.replyMode === 'vn');
+        const expectVoice = effectiveChannel === 'vn' || (effectiveChannel === 'default' && prefs.replyMode === 'vn');
         const applySanitizer = (raw) => sanitizeSteviaUserReply(raw, activeName, { isLongForm: Boolean(longReq), ensureName: !longReq });
         (async () => {
             const stopRecording = expectVoice ? startBriefRecordingPresence(sock, from) : null;
@@ -2487,11 +2548,15 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                     prompt: finalPrompt,
                     historyPrompt: activeName ? `${activeName}: ${cleanPrompt}` : cleanPrompt,
                     system: buildSteviaSystemPrompt(
-                        longReq ? STEVIA_STORY_SYSTEM : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM),
+                        longReq
+                            ? STEVIA_STORY_SYSTEM
+                            : (identityQuestion
+                                ? `${expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM}\n${STEVIA_WHOAMI_VOICE_HINT}`
+                                : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM)),
                         { mood: prefs.mood, senderJid, senderName: activeName }
                     ),
                     maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 95 : 110),
-                    temperature: longReq ? longReq.temperature : 0.38,
+                    temperature: longReq ? longReq.temperature : (identityQuestion ? 0.62 : 0.38),
                     maxSentences: longReq ? 0 : 2,
                     keepHistory: true,
                     timeoutMs: longReq ? longReq.timeoutMs : 45_000,
@@ -2503,7 +2568,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                     from,
                     prompt: cleanPrompt,
                     replyText: applySanitizer(reply),
-                    channel,
+                    channel: effectiveChannel,
                     fromIncomingVn: false,
                     isLongForm: Boolean(longReq),
                     ttsMaxChars: longReq ? longReq.ttsMaxChars : 700,
@@ -2523,12 +2588,13 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
     if (isDirect) {
         if (now - state.lastAiAt < DIRECT_GROUP_COOLDOWN_MS) return false;
         const senderJid = msg?.key?.participant || msg?.key?.remoteJid || from;
+        const temperKey = resolveTemperUserKey(msg, senderJid);
         const cleanedCall = cleanText.replace(/^@\d+\s*/i, '').trim() || cleanText;
         const { channel, prompt: cleanPrompt } = parseReplyChannel(cleanedCall);
         learnFromUserMessage(senderJid, cleanPrompt);
         const longReq = detectLongFormRequest(cleanPrompt, from);
         if (!longReq && isSimpleGreetingPrompt(cleanPrompt)) {
-            const callTemper = recordSteviaCall(from, senderJid, activeName);
+            const callTemper = recordSteviaCall(from, temperKey, activeName);
             if (callTemper.silent) return true;
             if (callTemper.level >= 1 && callTemper.reply) {
                 await sendTemperReply({ sock, msg, from, temper: callTemper });
@@ -2539,7 +2605,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         if (!longReq) {
             const grpWords = cleanPrompt.split(/\s+/).filter(Boolean).length;
             if (grpWords <= 3) {
-                const callTemper = recordSteviaCall(from, senderJid, activeName);
+                const callTemper = recordSteviaCall(from, temperKey, activeName);
                 if (callTemper.silent) return true;
                 if (callTemper.level >= 2 && callTemper.reply) {
                     await sendTemperReply({ sock, msg, from, temper: callTemper });
@@ -2575,7 +2641,9 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         if (!longReq && detectIntroRequest(cleanPrompt)) {
             return sendCachedIntroReply({ sock, msg, from, cleanPrompt, channel, fromIncomingVn: false, senderName: activeName });
         }
-        const grpCtxInfo = !longReq ? classifySteviaContext(cleanPrompt) : null;
+        const identityQuestion = !longReq && detectIdentityQuestion(cleanPrompt);
+        const effectiveChannel = (identityQuestion && channel !== 'chat') ? 'vn' : channel;
+        const grpCtxInfo = (!longReq && !identityQuestion) ? classifySteviaContext(cleanPrompt) : null;
         if (grpCtxInfo?.suspicious) {
             const pooledRaw = pickCachedContextTextReply(grpCtxInfo.contextKey, from, grpCtxInfo.maxVariants);
             if (pooledRaw) {
@@ -2590,7 +2658,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                     from,
                     prompt: cleanPrompt,
                     replyText: pooledText,
-                    channel,
+                    channel: effectiveChannel,
                     fromIncomingVn: false,
                     simulateHumanTyping: true,
                     skipTextPoolSave: true
@@ -2599,7 +2667,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
             }
         }
         const quotedText = getQuotedText(contextInfo);
-        const expectVoice = channel === 'vn' || (channel === 'default' && prefs.replyMode === 'vn');
+        const expectVoice = effectiveChannel === 'vn' || (effectiveChannel === 'default' && prefs.replyMode === 'vn');
         const needsCtx = !quotedText && !longReq && /\b(itu|tadi|dia|mereka|maksudnya|barusan|yang\s+mana|siapa\s+itu|apa\s+itu)\b/i.test(cleanPrompt);
         const recentCtx = needsCtx ? (groupContextMap.get(from) || []).slice(-3).join('\n') : '';
         const isQuotingLastBotReply = quotedText && getLastLocalAIReply(from).toLowerCase() === quotedText.toLowerCase();
@@ -2629,11 +2697,15 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                     prompt: finalPrompt,
                     historyPrompt: activeName ? `${activeName}: ${cleanPrompt}` : cleanPrompt,
                     system: buildSteviaSystemPrompt(
-                        longReq ? STEVIA_STORY_SYSTEM : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM),
+                        longReq
+                            ? STEVIA_STORY_SYSTEM
+                            : (identityQuestion
+                                ? `${expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM}\n${STEVIA_WHOAMI_VOICE_HINT}`
+                                : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM)),
                         { mood: prefs.mood, senderJid, senderName: activeName }
                     ),
                     maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 95 : 110),
-                    temperature: longReq ? longReq.temperature : 0.38,
+                    temperature: longReq ? longReq.temperature : (identityQuestion ? 0.62 : 0.38),
                     maxSentences: longReq ? 0 : 2,
                     keepHistory: true,
                     timeoutMs: longReq ? longReq.timeoutMs : 45_000,
@@ -2645,7 +2717,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                     from,
                     prompt: cleanPrompt,
                     replyText: applySanitizer(reply),
-                    channel,
+                    channel: effectiveChannel,
                     fromIncomingVn: false,
                     isLongForm: Boolean(longReq),
                     ttsMaxChars: longReq ? longReq.ttsMaxChars : 700,
@@ -3080,7 +3152,7 @@ function isSimpleFirstChatOpener(rawText = '') {
     if (/^(?:(?:hai+|halo+|hei+|hey+|met|selamat)\s+)?(?:pagi|siang|sore|malam|malem)(?:\s+(?:stevia|stevi))?$/i.test(clean)) {
         return true;
     }
-    if (detectIntroRequest(clean)) return true;
+    if (detectIntroRequest(clean) || detectIdentityQuestion(clean)) return true;
     const words = clean.split(/\s+/).filter(Boolean);
     if (words.length <= 2 && !/\?/.test(rawText)) return true;
     return false;
