@@ -332,7 +332,7 @@ export function tutorialMenu() {
 ┣ 🌸 stevia / stevi <obrolan> (tanpa titik)
 ┃ ➜ Ngobrol santai, Stevia sapa namamu otomatis:
 ┃   *stevia vn <pesan>*, *stevia chat <pesan>*,
-┃   *stevia mode auto/chat/vn*, *stevia gaya santai/kalem/ceria/serius/humoris*,
+┃   *stevia mode auto/1:2/chat/vn*, *stevia gaya santai/kalem/ceria/serius/humoris*,
 ┃   *stevia speaker 0-9*, *stevia speed 1.0*,
 ┃   *stevia auto on/off*, *stevia nimbrung on/off*,
 ┃   *stevia status*, *stevia reset*

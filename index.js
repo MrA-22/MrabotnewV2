@@ -18,7 +18,7 @@ import { isLocalAIOnline, getOllamaConfig, detectAvailableOllamaModel, resetLoca
 import { prewarmTtsEngines, getTtsStatusLabel, SUPERTONIC_SPEAKER_PRESETS, getPreferredTtsEngine, isF5TtsReady } from './lib/tts.js'
 import { getSttStatus } from './lib/stt.js'
 import { startSteviaReminderScheduler } from './lib/steviaReminder.js'
-import { sendGroupJoinIntroVn, STEVIA_MOOD_PRESETS, getChatAiPrefs, updateChatAiPrefs, loadAiChatConfig } from './commands/ai.js'
+import { sendGroupJoinIntroVn, STEVIA_MOOD_PRESETS, getChatAiPrefs, updateChatAiPrefs, loadAiChatConfig, handleIncomingCallReject } from './commands/ai.js'
 const origLog = console.log
 import express from "express";
 import qrcode from "qrcode"; 
@@ -872,11 +872,13 @@ const BOT_COMMANDS_CATALOG = [
     { cmd: ".tutorial", cat: "Utama", desc: "Panduan lengkap penggunaan perintah bot" },
     { cmd: ".owner", cat: "Utama", desc: "Informasi & kontak developer MR.A Dev" },
     { cmd: "!adminmenu", cat: "Admin Grup", desc: "Daftar perintah khusus admin grup" },
-    { cmd: "stevia / .stevia <pesan>", cat: "AI & Suara", desc: "Ngobrol dengan Stevia AI lokal (panggil username lawan bicara, anti-spam 4x VN marah 10 variasi)" },
+    { cmd: "stevia / .stevia <pesan>", cat: "AI & Suara", desc: "Ngobrol dengan Stevia AI lokal (sapa username, anti-spam 4x VN marah 10 variasi)" },
+    { cmd: "maaf stevia / sori", cat: "AI & Suara", desc: "Minta maaf setelah dimarahin spam untuk meluluhkan Stevia & mereset timer marahnya" },
     { cmd: "stevia vn <pesan>", cat: "AI & Suara", desc: "Minta Stevia balas langsung pakai voice note dengan emosi adaptif (manja, semangat, ngantuk malam)" },
     { cmd: "stevia status / reset", cat: "AI & Suara", desc: "Cek model Ollama aktif, TTS/STT, pengingat, atau reset riwayat obrolan" },
     { cmd: "stevia auto / nimbrung on|off", cat: "AI & Suara", desc: "Atur auto-balas dan nimbrung otomatis Stevia di chat atau grup" },
-    { cmd: "stevia mode auto|chat|vn", cat: "AI & Suara", desc: "Pilih mode balasan Stevia: Auto (1 VN : 4 Chat), selalu Chat, atau selalu VN" },
+    { cmd: "stevia mode auto|auto 1:2|chat|vn", cat: "AI & Suara", desc: "Pilih mode balasan: Auto (1 VN : 4 Chat), Auto (1 VN : 2 Chat), selalu Chat, atau selalu VN" },
+    { cmd: "Auto-Tolak Call & Video Call", cat: "Proteksi", desc: "Tolak telepon/VC otomatis, kirim VN alasan, ancaman di ke-4x, dan auto-blokir nomor di ke-5x berturut-turut (jeda 1.5m reset counter)" },
     { cmd: "stevia gaya <santai|kalem|ceria|serius|humoris>", cat: "AI & Suara", desc: "Ubah gaya bicara Stevia di chat aktif" },
     { cmd: "stevia speaker <0-9> / speed <0.5-2.0>", cat: "AI & Suara", desc: "Atur preset suara dan kecepatan voice note Stevia" },
     { cmd: "stevia inget <info> / memori", cat: "AI & Suara", desc: "Simpan, lihat, atau hapus memori permanen tentang user" },
@@ -1109,6 +1111,16 @@ app.get("/api/dashboard", async (req, res) => {
                     name: "Pencarian Pintar & Downloader (.play / .vid / .gam / !lirik)",
                     description: "Filter lagu ketat, PDF buku/artikel, film, cuaca tanpa API key",
                     ready: true
+                },
+                {
+                    name: "Proteksi Call & Video Call Otomatis",
+                    description: "Tolak call/VC otomatis, VN alasan adaptif, ancaman di ke-4 & blokir di ke-5 berturut-turut",
+                    ready: true
+                },
+                {
+                    name: "Respon Minta Maaf & Luluh Stevia",
+                    description: "Deteksi 'maaf stevia' / 'sori' saat kena marah/spam untuk luluh seketika & reset timer",
+                    ready: true
                 }
             ],
             broadcastProgress: progress,
@@ -1262,7 +1274,7 @@ app.post("/api/stevia-config", (req, res) => {
         const patch = {};
         if (typeof autoReply === "boolean") patch.autoReply = autoReply;
         if (typeof nimbrung === "boolean") patch.nimbrung = nimbrung;
-        if (["auto", "chat", "vn"].includes(replyMode)) patch.replyMode = replyMode;
+        if (["auto", "auto_1_2", "auto_1_4", "chat", "vn"].includes(replyMode)) patch.replyMode = replyMode;
         if (mood && STEVIA_MOOD_PRESETS[mood]) patch.mood = mood;
         if (speakerId === null || speakerId === "") {
             patch.speakerId = null;
@@ -1530,6 +1542,31 @@ async function startBot() {
             if (typeof t.unref === 'function') t.unref();
             startScheduler();
             startSteviaReminderScheduler(sock);
+        }
+    });
+
+    // ======================
+    // Incoming Call & Video Call Handler (Tolak Otomatis + Smart VN + Auto-Blokir)
+    // ======================
+    sock.ev.on("call", async (callEvents) => {
+        if (!global.BOT_ACTIVE || !Array.isArray(callEvents)) return;
+        for (const call of callEvents) {
+            if (!call || !call.id || !call.from) continue;
+            // Hanya tangani panggilan masuk ('offer')
+            if (call.status === "offer") {
+                try {
+                    // 1. Langsung tolak panggilan
+                    await sock.rejectCall(call.id, call.from);
+                    console.log(`📵 Panggilan ${call.isVideo ? "Video" : "Suara"} dari ${call.from} langsung ditolak.`);
+                } catch (rejErr) {
+                    console.warn(`⚠️ Gagal rejectCall ${call.id}:`, rejErr.message);
+                }
+
+                // 2. Balas VN alasan adaptif, ancaman di ke-4x, auto-blokir nomor di ke-5x berturut-turut
+                handleIncomingCallReject({ sock, call }).catch(err => {
+                    console.error("❌ Gagal proses penolakan call Stevia:", err?.message || err);
+                });
+            }
         }
     });
     

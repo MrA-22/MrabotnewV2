@@ -4,8 +4,8 @@ import { extractMessageContent, areJidsSameUser } from '@whiskeysockets/baileys'
 import { menuCommand, allMenu, menuStiker, tutorialMenu } from '../commands/menu.js';
 import { ownerCommand } from '../commands/owner.js';
 import { adminMenuCommand } from '../commands/admin.js';
-import { steviaCommand, handleIncomingVoiceNote, gambarCommand, cuacaCommand, vidCommand, handleAutoAIChat, handleSteviaSearchSelection, resolveSpeakerUsername, sendTemperReply, maybeSendFirstPrivateIntroVn, resolveTemperUserKey } from '../commands/ai.js';
-import { recordCommandBurst, getUserActiveTask, pickBusyScold } from '../lib/steviaTemper.js';
+import { steviaCommand, handleIncomingVoiceNote, gambarCommand, cuacaCommand, vidCommand, handleAutoAIChat, handleSteviaSearchSelection, resolveSpeakerUsername, sendTemperReply, maybeSendFirstPrivateIntroVn, resolveTemperUserKey, handleSteviaApology } from '../commands/ai.js';
+import { recordCommandBurst, getUserActiveTask, pickBusyScold, isApologyMessage, isUserInAngryMode } from '../lib/steviaTemper.js';
 import { downloaderCommand, play, handlePlaySelection, Apk } from '../commands/downloader.js';
 import { lirik } from '../commands/lirik_ai.js';
 import { userCommands, claimVidCommand, tflimitCommand, addLimitCommand, setLimitCommand, remLimitCommand, grantAutoXp } from "../commands/user.js";
@@ -252,6 +252,13 @@ export default async function messageHandler(m, sock,) {
         if (pickedPlay) return;
         const completedRstAudio = await handlePendingRstAudio({ sock, msg, from, sender, unwrappedMsg });
         if (completedRstAudio) return;
+    }
+
+    // RESPON MINTA MAAF (Jika user mengirim kata maaf/sori saat mode marah atau ke Stevia)
+    const temperKey = resolveTemperUserKey(msg, senderJid);
+    if (isApologyMessage(text) && (isUserInAngryMode(from, temperKey) || !isGroup || /^(!|\.|\/|#)?stevia\b/i.test(text))) {
+        await handleSteviaApology({ sock, msg, from, senderJid, senderName, text });
+        return;
     }
 
     // CEK SPAM / COMMAND BERTUMPUK (4x+ marah pakai VN + sebut username; stevia command punya tracker sendiri)

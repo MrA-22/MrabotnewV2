@@ -290,7 +290,7 @@
           <div class="p-4">
             <div class="text-xs font-medium text-[#64748B]">Engine Voice Note (TTS)</div>
             <div id="steviaEngineTts" class="mt-1 text-sm font-semibold text-[#0F172A] truncate">Memuat...</div>
-            <div class="mt-1 text-xs text-[#64748B]">Sapaan username · 10 VN marah anti-spam 4x</div>
+            <div class="mt-1 text-xs text-[#64748B]">Sapaan username · Luluh saat minta maaf · Tolak call &amp; auto-blokir</div>
           </div>
           <div class="p-4">
             <div class="text-xs font-medium text-[#64748B]">Pendengar Voice Note (STT)</div>
@@ -829,6 +829,7 @@
             <td class="py-3 px-3">
               <select onchange="updateSteviaPref('${cid}', { replyMode: this.value })" class="px-2.5 py-1.5 text-xs bg-white border border-[#E2E8F0] rounded-lg focus:outline-none">
                 <option value="auto" ${p.replyMode === 'auto' ? 'selected' : ''}>Auto (1 VN : 4 Chat)</option>
+                <option value="auto_1_2" ${p.replyMode === 'auto_1_2' ? 'selected' : ''}>Auto (1 VN : 2 Chat)</option>
                 <option value="chat" ${p.replyMode === 'chat' ? 'selected' : ''}>Selalu Chat</option>
                 <option value="vn" ${p.replyMode === 'vn' ? 'selected' : ''}>Selalu VN</option>
               </select>

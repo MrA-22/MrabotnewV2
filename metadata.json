@@ -1,0 +1,8 @@
+{
+  "name": "Pusat Kontrol Stevia",
+  "description": "WhatsApp Bot & Dashboard Stevia AI lokal dengan kontrol suara VN, proteksi panggilan & video call otomatis, dan respon minta maaf",
+  "permissions": [],
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
