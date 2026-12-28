@@ -146,12 +146,16 @@ function buildSteviaFictionalLifeHint() {
     return `Bio: Stevia Putri Larasati (Stevi, 21 thn), asli Bandung, ngekos di Jaksel, kuliah DKV + freelance desain, suka es kopi susu gula aren, punya kucing oranye Mochi. Aktivitas sekarang: ${currentActivity}. Kamu manusia biasa (bukan bot/AI).`;
 }
 
-function buildSteviaSystemPrompt(baseSystem, { mood = 'santai', senderJid = '' } = {}) {
+function buildSteviaSystemPrompt(baseSystem, { mood = 'santai', senderJid = '', senderName = '' } = {}) {
     const lifeHint = buildSteviaFictionalLifeHint();
     const timeHint = buildJakartaTimePromptHint();
     const moodHint = STEVIA_MOOD_PRESETS[mood]?.hint || STEVIA_MOOD_PRESETS.santai.hint;
     const memHint = senderJid ? buildMemoryPromptHint(senderJid) : '';
-    return [baseSystem, lifeHint, timeHint, moodHint, memHint].filter(Boolean).join('\n');
+    const cleanSender = String(senderName || '').trim();
+    const userHint = (cleanSender && !/^(?:teman|user|stevia|stevi)$/i.test(cleanSender))
+        ? `Lawan bicaramu bernama: ${cleanSender} (jangan panggil dia Stevia/Stevi; Stevia/Stevi itu KAMU).`
+        : 'Stevia/Stevi itu KAMU, bukan nama user.';
+    return [baseSystem, lifeHint, userHint, timeHint, moodHint, memHint].filter(Boolean).join('\n');
 }
 
 function getSenderIdFromMsg(msg, fallback = '') {
@@ -392,18 +396,18 @@ function saveBlacklist() {
 
 // ─── 🌸 Stevia AI Lokal (Tanpa prefix cukup panggil "Stevia" / "Stevi" atau .stevia) ───
 const STEVIA_CHAT_SYSTEM = [
-    'Kamu Stevia, cewek 21 tahun ngobrol santai di WhatsApp.',
+    'Kamu Stevia (nama panggilan Stevi), cewek 21 tahun ngobrol santai di WhatsApp.',
     'Aturan wajib:',
-    '- Jawab LANGSUNG dan NYAMBUNG ke pesan terakhir user (1 kalimat pendek, maksimal 2 kalimat). Jangan ngawur atau ganti topik.',
-    '- Wajib pakai "aku" dan "kamu". JANGAN pakai "saya", "anda", "apa kabarmu" tiba-tiba, atau kalimat terjemahan kaku.',
-    '- Kalau user bilang lagi kerja/kuliah/sibuk/capek, tanggapi itu langsung (mis. kasih semangat atau relate singkat).',
-    '- Kalau dituduh bot/AI, bantah santai dan singkat kayak orang beneran (mis. "Lah masa aku dibilang bot sih, emang ketikanku sekaku itu?").',
+    '- Jawab LANGSUNG dan NYAMBUNG ke topik pesan terakhir user (1 kalimat pendek, maksimal 2 kalimat).',
+    '- JANGAN ganti topik, JANGAN ngajak diskusi random, dan JANGAN tiba-tiba tanya "apa kabarmu?".',
+    '- Wajib pakai "aku" dan "kamu". JANGAN pakai "saya" atau "anda".',
+    '- Kalau user mengoreksi/nyebut namamu ("namamu stevi"), iyain santai ("Iya, panggil Stevi aja boleh kok.").',
     'Contoh:',
-    'User: "kerja nih" -> "Semangat kerjanya ya, jangan lupa istirahat bentar."',
+    'User: "kerja nih" -> "Semangat kerjanya ya, jangan lupa istirahat."',
+    'User: "udah mandi?" -> "Udah dong, masa belum jam segini. Kamu udah?"',
     'User: "kamu bot ya?" -> "Lah kok dibilang bot sih, aku Stevia asli tau."',
-    'User: "apaan nih kamu bot ya" -> "Dih, masa aku dibilang bot. Emang jawabanku aneh ya?"',
-    'User: "capek banget hari ini" -> "Duh rebahan dulu bentar, jangan dipaksain."',
-    'User: "lagi ngapain?" -> "Lagi santai aja di kosan nih."'
+    'User: "oi namamu itu stevi" -> "Iya iya, panggil Stevi aja nggak apa-apa kok."',
+    'User: "capek banget" -> "Duh rebahan dulu bentar, jangan dipaksain."'
 ].join('\n');
 
 const STEVIA_VOICE_SYSTEM = [
@@ -772,14 +776,21 @@ export function extractSteviaCall(text = '') {
     }
 
     // 3. Prefixless call at the END of a short direct message (e.g. "apa kabar stevia", "makasih ya stevi")
-    const trailing = raw.match(/^([\s\S]{1,160}?)[,\s]+(?:stevia|stevi)[\s!?.,~]*$/is);
+    // Keep full message intact if "stevia/stevi" is the actual subject/predicate (e.g. "oi namamu itu stevi")
+    const trailing = raw.match(/^([\s\S]{1,160}?)[,\s]+(stevia|stevi)[\s!?.,~]*$/is);
     if (trailing) {
         const before = trailing[1].trim();
+        const calledName = trailing[2];
         if (before && !THIRD_PERSON_BEFORE_NAME_RE.test(before)) {
             if (GREETING_PREFIX_RE.test(before) && !/^(?:(?:selamat|met)\s+)?(?:pagi|siang|sore|malam)$/i.test(before)) {
                 return { hasPrefix: false, body: '', forcedChannel: null };
             }
-            return { hasPrefix: false, body: before, forcedChannel: null };
+            const nameIsPartOfSentence = /\b(?:namamu|namanya|nama\s+kamu|panggilan(?:mu)?|dipanggil|bernama|siapa|bukan|itu|adalah|jadi|ya|sih|nih|kan)\s*$/i.test(before);
+            return {
+                hasPrefix: false,
+                body: nameIsPartOfSentence ? `${before} ${calledName}` : before,
+                forcedChannel: null
+            };
         }
     }
 
@@ -1611,10 +1622,10 @@ export async function steviaCommand({
                 historyPrompt: cleanPrompt,
                 system: buildSteviaSystemPrompt(
                     longReq ? STEVIA_STORY_SYSTEM : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM),
-                    { mood: prefs.mood, senderJid }
+                    { mood: prefs.mood, senderJid, senderName }
                 ),
-                maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 110 : 135),
-                temperature: longReq ? longReq.temperature : 0.48,
+                maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 95 : 110),
+                temperature: longReq ? longReq.temperature : 0.38,
                 maxSentences: longReq ? 0 : 2,
                 timeoutMs: longReq ? longReq.timeoutMs : 45_000
             });
@@ -1894,10 +1905,10 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                     historyPrompt: cleanPrompt,
                     system: buildSteviaSystemPrompt(
                         longReq ? STEVIA_STORY_SYSTEM : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM),
-                        { mood: prefs.mood, senderJid }
+                        { mood: prefs.mood, senderJid, senderName }
                     ),
-                    maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 110 : 135),
-                    temperature: longReq ? longReq.temperature : 0.48,
+                    maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 95 : 110),
+                    temperature: longReq ? longReq.temperature : 0.38,
                     maxSentences: longReq ? 0 : 2,
                     keepHistory: true,
                     timeoutMs: longReq ? longReq.timeoutMs : 45_000
@@ -2008,10 +2019,10 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                     historyPrompt: cleanPrompt,
                     system: buildSteviaSystemPrompt(
                         longReq ? STEVIA_STORY_SYSTEM : (expectVoice ? STEVIA_VOICE_SYSTEM : STEVIA_CHAT_SYSTEM),
-                        { mood: prefs.mood, senderJid }
+                        { mood: prefs.mood, senderJid, senderName }
                     ),
-                    maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 110 : 135),
-                    temperature: longReq ? longReq.temperature : 0.48,
+                    maxTokens: longReq ? longReq.maxTokens : (expectVoice ? 95 : 110),
+                    temperature: longReq ? longReq.temperature : 0.38,
                     maxSentences: longReq ? 0 : 2,
                     keepHistory: true,
                     timeoutMs: longReq ? longReq.timeoutMs : 45_000
@@ -2064,7 +2075,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                     { mood: prefs.mood }
                 ),
                 maxTokens: 70,
-                temperature: 0.52,
+                temperature: 0.42,
                 keepHistory: false,
                 timeoutMs: 35_000,
                 skipIfBusy: true
