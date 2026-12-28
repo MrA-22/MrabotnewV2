@@ -234,6 +234,12 @@ export default async function messageHandler(m, sock,) {
 
     // CEK SPAM / COMMAND BERTUMPUK (4x+ marah pakai VN + sebut username; stevia command punya tracker sendiri)
     if (isCommand && !["stevia", "stevi", "steviavn", "stevivn", "setlimit", "addlimit", "remlimit"].includes(cmd)) {
+        const burst = recordCommandBurst(from, senderJid, senderName);
+        if (burst.silent) return;
+        if (burst.annoyed && burst.reply) {
+            await sendTemperReply({ sock, msg, from, temper: burst });
+            if (burst.block) return;
+        }
         const heavyCmds = ["media", "play", "gam", "vid", "vids", "apk", "lirik", "cuaca", "stiker", "s", "sticker", "brat", "stmm", "stnim", "stkrnim", "toimg"];
         if (heavyCmds.includes(cmd)) {
             const activeTask = getUserActiveTask(from, senderJid);
@@ -242,12 +248,6 @@ export default async function messageHandler(m, sock,) {
                     text: pickBusyScold(activeTask.label, `${from}:${senderJid}`, senderName)
                 }, { quoted: msg });
             }
-        }
-        const burst = recordCommandBurst(from, senderJid, senderName);
-        if (burst.silent) return;
-        if (burst.annoyed && burst.reply) {
-            await sendTemperReply({ sock, msg, from, temper: burst });
-            if (burst.block) return;
         }
     }
 

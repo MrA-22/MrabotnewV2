@@ -19,7 +19,7 @@ import {
     searchImagesKeyless,
     fetchWeatherKeyless,
     isLocalAIBusy,
-    isLocalAIOnline,
+    detectAvailableOllamaModel,
     getOllamaConfig
 } from '../lib/localAI.js';
 import { synthesizeVoiceNoteOpus, isVoiceNoteCached, getCachedContextVn, queueBackgroundVoiceNote, registerContextTextReply, pickCachedContextTextReply, getTtsStatusLabel, getSpeakerPresetLabel, formatSpeakerPresetList, getOrCreateGreetingVn, isGreetingVnCached, getGreetingVnText, getOrCreateGroupJoinIntroVn, isGroupJoinIntroVnCached, getGroupJoinIntroText } from '../lib/tts.js';
@@ -413,10 +413,17 @@ export async function sendTemperReply({ sock, msg, from, temper }) {
     if (temper.useVn) {
         const prefs = getChatAiPrefs(from);
         const stopRecording = startBriefRecordingPresence(sock, from);
+        const isAngry = (temper.emotion || 'angry') === 'angry';
+        const variantSpeed = temper.speed || Math.min(1.15, Math.max(1.06, 1.07 + ((temper.variantIdx || 0) % 5) * 0.02));
+        const useSpeed = prefs.speechSpeed
+            ? (isAngry ? Math.min(1.28, prefs.speechSpeed * 1.08) : prefs.speechSpeed)
+            : variantSpeed;
         try {
             const vn = await synthesizeVoiceNoteOpus(text, {
                 sid: prefs.speakerId,
-                speed: prefs.speechSpeed,
+                speed: useSpeed,
+                emotion: isAngry ? 'angry' : 'neutral',
+                cfgStrength: isAngry ? 2.55 : null,
                 maxChars: 550
             });
             stopRecording?.();
@@ -1575,9 +1582,14 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
     }
 
     if (control.type === 'status') {
-        const online = await isLocalAIOnline(1500);
+        let detectedConn = null;
+        try {
+            detectedConn = await detectAvailableOllamaModel(1500);
+        } catch {}
+        const online = Boolean(detectedConn);
         const prefs = getChatAiPrefs(from);
         const cfg = getOllamaConfig();
+        const activeModel = detectedConn?.model || cfg.model;
         const stt = await getSttStatus();
         const remCount = listActiveRemindersForUser(from, senderJid).length;
         const modeLabel = prefs.replyMode === 'vn' ? 'VN' : (prefs.replyMode === 'chat' ? 'Chat' : 'Auto (1 VN : 4 Chat)');
@@ -1588,7 +1600,7 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
         await sock.sendMessage(from, {
             text: `╭──🌸 *STATUS STEVIA* ──⬣
 │ ⚙️ AI Lokal  : ${online ? '🟢 Online' : '🔴 Offline'}
-│ 🤖 Model     : ${cfg.model}
+│ 🤖 Model     : ${activeModel}
 │ 💬 Auto Balas: ${prefs.autoReply ? 'ON' : 'OFF'}
 │ 👥 Nimbrung  : ${nimbrungLabel}
 │ 🎙️ Mode Balas: ${modeLabel}
@@ -1986,18 +1998,18 @@ export async function steviaCommand({
         : '';
     const toolIntent = parseBotToolIntent(body, senderJid, earlyQuotedFullText);
     if (toolIntent) {
+        const burst = recordCommandBurst(from, senderJid, activeName);
+        if (burst.silent) return true;
+        if (burst.annoyed && burst.reply) {
+            await sendTemperReply({ sock, msg, from, temper: burst });
+            if (burst.block) return true;
+        }
         const activeTask = getUserActiveTask(from, senderJid);
         if (activeTask && ['download', 'play', 'video', 'buku', 'artikel', 'film'].includes(toolIntent.tool)) {
             await sock.sendMessage(from, {
                 text: pickBusyScold(activeTask.label, `${from}:${senderJid}`, activeName)
             }, { quoted: msg });
             return true;
-        }
-        const burst = recordCommandBurst(from, senderJid, activeName);
-        if (burst.silent) return true;
-        if (burst.annoyed && burst.reply) {
-            await sendTemperReply({ sock, msg, from, temper: burst });
-            if (burst.block) return true;
         }
         try {
             await executeBotToolIntent({ sock, msg, from, intent: toolIntent });
