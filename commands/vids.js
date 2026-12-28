@@ -1,7 +1,8 @@
 import fs from "fs";
 import axios from "axios";
 import { spawn } from "child_process";
-import { getSenderRawId, resolveToMainId } from '../moduls/user.js';
+import { getSenderRawId, resolveUserKeySmart } from '../moduls/user.js';
+import { isOwner } from './user.js';
 
 const adultSites = [
     "xvideos.com", "spankbang.com", "pornhub.com", "xnxx.com",
@@ -24,10 +25,14 @@ export async function vidsCommand({ sock, msg, from, text }) {
 
     // === CEK LIMIT USER ===
     const userDB = JSON.parse(fs.readFileSync('./database/user.json', 'utf-8'));
-    const rawId = getSenderRawId(msg); // bisa `msg.key.participant || msg.key.remoteJid`
-    const userKey = resolveToMainId(rawId);
-    const user = userDB?.[String(userKey)] ?? null;
-    if (!user) {
+    const rawId = getSenderRawId(msg);
+    const altId = msg?.key?.participantAlt || '';
+    const senderIsOwner = isOwner(rawId, altId);
+    const userKey = await resolveUserKeySmart(sock, from, rawId, userDB, {
+        extraAltIds: [altId].filter(Boolean)
+    });
+    const user = userKey ? (userDB?.[String(userKey)] ?? null) : null;
+    if (!user && !senderIsOwner) {
         return sock.sendMessage(from, {
             text: `
 ╭──🔞 *BOKEP* ──⬣
@@ -37,10 +42,12 @@ export async function vidsCommand({ sock, msg, from, text }) {
         }, { quoted: msg });
     }
 
-    // Inisialisasi nilai default jika belum ada
-    if (typeof user.Vidlimit !== 'number') user.Vidlimit = 0;
+    const userLimit = Number(user?.Vidlimit || 0);
+    const bypassLimit = senderIsOwner || userLimit >= 999999;
 
-    if (user.Vidlimit <= 0) {
+    if (user && typeof user.Vidlimit !== 'number') user.Vidlimit = 0;
+
+    if (!bypassLimit && userLimit <= 0) {
         return sock.sendMessage(from, {
             text: `
 ╭──🔞 *BOKEP* ──⬣
@@ -125,10 +132,11 @@ export async function vidsCommand({ sock, msg, from, text }) {
         }, { quoted: msg });
 
         // Kurangi limit
-        user.Vidlimit -= 1;
-        userDB[userKey] = user;
-        // pastikan update objek user di userDB
-        fs.writeFileSync('./database/user.json', JSON.stringify(userDB, null, 2));
+        if (user && userKey && !bypassLimit) {
+            user.Vidlimit = Math.max(0, Number(user.Vidlimit || 0) - 1);
+            userDB[userKey] = user;
+            fs.writeFileSync('./database/user.json', JSON.stringify(userDB, null, 2));
+        }
 
         await sock.sendMessage(from, {
             react: { text: '✅', key: msg.key }

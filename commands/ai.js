@@ -6,7 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import yts from 'yt-search';
 import { execFile } from 'child_process';
-import { getSenderRawId, resolveToMainId } from '../moduls/user.js';
+import { getSenderRawId, resolveUserKeySmart } from '../moduls/user.js';
 import { areJidsSameUser, downloadMediaMessage } from '@whiskeysockets/baileys';
 import { isOwner } from './user.js';
 import {
@@ -2108,10 +2108,14 @@ export async function gambarCommand({ sock, msg, from, text }) {
 
     const userDB = JSON.parse(fs.readFileSync('./database/user.json', 'utf-8'));
     const rawId = getSenderRawId(msg);
-    const userKey = resolveToMainId(rawId);
-    const user = userDB?.[String(userKey)] ?? null;
+    const altId = msg?.key?.participantAlt || '';
+    const senderIsOwner = isOwner(rawId, altId);
+    const userKey = await resolveUserKeySmart(sock, from, rawId, userDB, {
+        extraAltIds: [altId].filter(Boolean)
+    });
+    const user = userKey ? (userDB?.[String(userKey)] ?? null) : null;
 
-    if (!user) {
+    if (!user && !senderIsOwner) {
         return sock.sendMessage(from, {
             text: `
 ╭──🖼️ *GAMBAR* ──⬣
@@ -2121,9 +2125,12 @@ export async function gambarCommand({ sock, msg, from, text }) {
         }, { quoted: msg });
     }
 
-    if (typeof user.Vidlimit !== 'number') user.Vidlimit = 0;
+    const userLimit = Number(user?.Vidlimit || 0);
+    const bypassLimit = senderIsOwner || userLimit >= 999999;
 
-    if (user.Vidlimit <= 0) {
+    if (user && typeof user.Vidlimit !== 'number') user.Vidlimit = 0;
+
+    if (!bypassLimit && userLimit <= 0) {
         return sock.sendMessage(from, {
             text: `
 ╭──🖼️ *GAMBAR* ──⬣
@@ -2251,9 +2258,11 @@ export async function gambarCommand({ sock, msg, from, text }) {
             caption: `╭──📸 *Gambar:* ─⬣\n│ ${query}\n│🌐 Sumber: ${selectedImage.source}\n╰⬣`
         }, { quoted: msg });
 
-        user.Vidlimit -= 1;
-        userDB[userKey] = user;
-        fs.writeFileSync('./database/user.json', JSON.stringify(userDB, null, 2));
+        if (user && userKey && !bypassLimit) {
+            user.Vidlimit = Math.max(0, Number(user.Vidlimit || 0) - 1);
+            userDB[userKey] = user;
+            fs.writeFileSync('./database/user.json', JSON.stringify(userDB, null, 2));
+        }
 
         await sock.sendMessage(from, {
             react: { text: '✅', key: msg.key }
@@ -2324,10 +2333,14 @@ export async function vidCommand({ sock, msg, from, text }) {
 
     const userDB = JSON.parse(fs.readFileSync('./database/user.json', 'utf-8'));
     const rawId = getSenderRawId(msg);
-    const userKey = resolveToMainId(rawId);
-    const user = userDB?.[String(userKey)] ?? null;
+    const altId = msg?.key?.participantAlt || '';
+    const senderIsOwner = isOwner(rawId, altId);
+    const userKey = await resolveUserKeySmart(sock, from, rawId, userDB, {
+        extraAltIds: [altId].filter(Boolean)
+    });
+    const user = userKey ? (userDB?.[String(userKey)] ?? null) : null;
 
-    if (!user) {
+    if (!user && !senderIsOwner) {
         return sock.sendMessage(from, {
             text: `╭──🎬 VIDEO ──⬣
 │ 🚫 Kamu belum terdaftar.
@@ -2336,9 +2349,12 @@ export async function vidCommand({ sock, msg, from, text }) {
         }, { quoted: msg });
     }
 
-    if (typeof user.Vidlimit !== 'number') user.Vidlimit = 0;
+    const userLimit = Number(user?.Vidlimit || 0);
+    const bypassLimit = senderIsOwner || userLimit >= 999999;
 
-    if (user.Vidlimit <= 0) {
+    if (user && typeof user.Vidlimit !== 'number') user.Vidlimit = 0;
+
+    if (!bypassLimit && userLimit <= 0) {
         return sock.sendMessage(from, {
             text: `╭──🎬 VIDEO ──⬣
 │ 🚫 Limit unduhan video kamu habis.
@@ -2383,9 +2399,11 @@ export async function vidCommand({ sock, msg, from, text }) {
         }, { quoted: msg });
 
         fs.unlinkSync(filePath);
-        user.Vidlimit -= 1;
-        userDB[userKey] = user;
-        fs.writeFileSync('./database/user.json', JSON.stringify(userDB, null, 2));
+        if (user && userKey && !bypassLimit) {
+            user.Vidlimit = Math.max(0, Number(user.Vidlimit || 0) - 1);
+            userDB[userKey] = user;
+            fs.writeFileSync('./database/user.json', JSON.stringify(userDB, null, 2));
+        }
 
         await sock.sendMessage(from, {
             react: { text: '✅', key: msg.key }

@@ -4,7 +4,8 @@ import path from "path";
 import fs from "fs";
 import util from "util";
 import yts from "yt-search";
-import { getSenderRawId, resolveToMainId } from "../moduls/user.js";
+import { getSenderRawId, resolveUserKeySmart } from "../moduls/user.js";
+import { isOwner } from "./user.js";
 import { downloadAudioSmart } from "../lib/audioDownloader.js";
 import { downloadMediaSmart } from "../lib/mediaDownloader.js";
 
@@ -83,15 +84,20 @@ export async function downloaderCommand({ sock, msg, from, text }) {
     }
 
     const rawId = getSenderRawId(msg);
-    const userId = resolveToMainId(rawId);
+    const altId = msg?.key?.participantAlt || '';
+    const senderIsOwner = isOwner(rawId, altId);
 
     const users = JSON.parse(
-        fs.readFileSync("./database/user.json")
+        fs.readFileSync("./database/user.json", "utf-8")
     );
 
-    const user = users[userId];
+    const userId = await resolveUserKeySmart(sock, from, rawId, users, {
+        extraAltIds: [altId].filter(Boolean)
+    });
 
-    if (!user) {
+    const user = userId ? users[userId] : null;
+
+    if (!user && !senderIsOwner) {
         return sock.sendMessage(from, {
             text: `╭──📥 DOWNLOADER ──⬣
 │🚫 Kamu belum terdaftar.
@@ -100,11 +106,14 @@ export async function downloaderCommand({ sock, msg, from, text }) {
         }, { quoted: msg });
     }
 
-    if (typeof user.Vidlimit !== "number") {
+    const userLimit = Number(user?.Vidlimit || 0);
+    const bypassLimit = senderIsOwner || userLimit >= 999999;
+
+    if (user && typeof user.Vidlimit !== "number") {
         user.Vidlimit = 0;
     }
 
-    if (user.Vidlimit <= 0) {
+    if (!bypassLimit && userLimit <= 0) {
         return sock.sendMessage(from, {
             text: `╭──📥 DOWNLOADER ──⬣
 │🚫 Limit video kamu habis.
@@ -181,16 +190,19 @@ export async function downloaderCommand({ sock, msg, from, text }) {
                     continue;
                 }
 
+                const ext = path.extname(filePath).toLowerCase();
+                const isVideo = ext === ".mp4";
+                const mediaPayload = isVideo
+                    ? { video: fs.readFileSync(filePath), mimetype: "video/mp4" }
+                    : { image: fs.readFileSync(filePath), mimetype: ext === ".png" ? "image/png" : "image/jpeg" };
+
                 if (i === 0) {
                     await sock.sendMessage(from, {
-                        image: { url: filePath },
+                        ...mediaPayload,
                         caption: caption
                     }, { quoted: msg });
-
                 } else {
-                    await sock.sendMessage(from, {
-                        image: { url: filePath }
-                    });
+                    await sock.sendMessage(from, mediaPayload);
                 }
 
                 await new Promise(resolve => setTimeout(resolve, 150));
@@ -231,14 +243,14 @@ export async function downloaderCommand({ sock, msg, from, text }) {
         // KURANGI LIMIT
         // ==============================
 
-        user.Vidlimit -= 1;
-
-        users[userId] = user;
-
-        fs.writeFileSync(
-            "./database/user.json",
-            JSON.stringify(users, null, 2)
-        );
+        if (user && userId && !bypassLimit) {
+            user.Vidlimit = Math.max(0, Number(user.Vidlimit || 0) - 1);
+            users[userId] = user;
+            fs.writeFileSync(
+                "./database/user.json",
+                JSON.stringify(users, null, 2)
+            );
+        }
 
     } catch (err) {
         console.error("❌ DOWNLOAD VIDEO GAGAL:");

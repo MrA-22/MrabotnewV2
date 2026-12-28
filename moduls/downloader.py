@@ -47,6 +47,18 @@ IG_COOKIE_PATH = next(
     None
 )
 
+# COOKIE FACEBOOK
+FB_COOKIE_PATH = next(
+    (
+        p for p in (
+            os.path.join(BASE_DIR, "fb_cookies.txt"),
+            os.path.join(BASE_DIR, "cookiesfb.txt"),
+            os.path.join(BASE_DIR, "fb_cookies")
+        ) if os.path.isfile(p)
+    ),
+    None
+)
+
 # ============================================================
 # LOGGER
 # ============================================================
@@ -408,10 +420,17 @@ def download_video(url):
 
     is_tiktok = "tiktok.com" in url
     is_instagram = "instagram.com" in url
+    is_facebook = any(
+        d in url.lower() for d in ("facebook.com", "fb.watch", "fb.com", "fb.gg")
+    )
 
     opts = {
 
-        "format": "best[ext=mp4]/best",
+        "format": (
+            "best[ext=mp4][height<=720]/"
+            "bestvideo[ext=mp4][height<=720]+bestaudio[ext=m4a]/"
+            "best[ext=mp4]/best"
+        ),
 
         "merge_output_format": "mp4",
 
@@ -428,8 +447,8 @@ def download_video(url):
 
         "socket_timeout": 30,
 
-        "retries": 1,
-        "fragment_retries": 1,
+        "retries": 2,
+        "fragment_retries": 2,
 
         "continuedl": True,
         "overwrites": True
@@ -450,6 +469,12 @@ def download_video(url):
             ),
 
             "Referer": "https://www.youtube.com/"
+        }
+
+        opts["extractor_args"] = {
+            "youtube": {
+                "player_client": ["android", "ios", "web"]
+            }
         }
 
         if os.path.isfile(YOUTUBE_COOKIE_PATH):
@@ -473,7 +498,7 @@ def download_video(url):
 
         opts["http_headers"] = {
 
-            "User-Agent": "Mozilla/5.0 (iPhone)",
+            "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
 
             "Referer": "https://www.tiktok.com/"
         }
@@ -501,19 +526,45 @@ def download_video(url):
 
             log("[INSTAGRAM] Cookie ditemukan")
 
+    elif is_facebook:
+
+        opts["http_headers"] = {
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 Chrome/131.0.0.0 "
+                "Safari/537.36"
+            ),
+            "Referer": "https://www.facebook.com/"
+        }
+
+        if FB_COOKIE_PATH:
+
+            opts["cookiefile"] = FB_COOKIE_PATH
+
+            log("[FACEBOOK] Cookie ditemukan")
+
     # ========================================================
-    # RETRY
+    # RETRY (WITH COOKIE -> AUTOMATICALLY RETRY WITHOUT COOKIE)
     # ========================================================
 
-    for attempt in range(2):
+    attempt_configs = [dict(opts)]
+    if "cookiefile" in opts:
+        opts_no_cookie = dict(opts)
+        opts_no_cookie.pop("cookiefile", None)
+        attempt_configs.append(opts_no_cookie)
+    else:
+        attempt_configs.append(dict(opts))
+
+    for attempt, current_opts in enumerate(attempt_configs):
 
         try:
 
             log(
-                f"[YTDLP] Download attempt {attempt + 1}"
+                f"[YTDLP] Download attempt {attempt + 1}" +
+                (" (tanpa cookie)" if ("cookiefile" in opts and "cookiefile" not in current_opts) else "")
             )
 
-            with YoutubeDL(opts) as ydl:
+            with YoutubeDL(current_opts) as ydl:
 
                 info = ydl.extract_info(
                     url,
@@ -611,7 +662,7 @@ def download_video(url):
                 f"[YTDLP RETRY {attempt}] {error_message}"
             )
 
-            if "429" in error_message:
+            if "429" in error_message and "cookiefile" not in current_opts:
 
                 log(
                     "[RATE LIMIT] YouTube membatasi permintaan."
@@ -624,15 +675,19 @@ def download_video(url):
                 "confirm you're not a bot" in error_message
             ):
 
+                if attempt + 1 < len(attempt_configs) and "cookiefile" in current_opts:
+                    log("[YOUTUBE AUTH] Cookie gagal, mencoba ulang tanpa cookie...")
+                    continue
+
                 log(
                     "[YOUTUBE AUTH] YouTube meminta verifikasi."
                 )
 
                 return False
 
-            if attempt == 0:
+            if attempt + 1 < len(attempt_configs):
 
-                time.sleep(5)
+                time.sleep(2)
 
     return False
 
@@ -641,42 +696,95 @@ def download_video(url):
 # TIKTOK API FALLBACK
 # ============================================================
 
+def _normalize_tikwm_url(raw_url):
+    u = str(raw_url or "").strip()
+    if not u:
+        return ""
+    if u.startswith("//"):
+        return "https:" + u
+    if u.startswith("/"):
+        return "https://www.tikwm.com" + u
+    return u
+
+
 def tiktok_api_fallback(url):
 
-    # 1) TikWM API (supports both video and slideshow)
-    try:
-        response = session.post(
-            "https://www.tikwm.com/api/",
-            data={"url": url},
-            timeout=20
-        )
-        response.raise_for_status()
-        payload = response.json()
+    tikwm_headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "Referer": "https://www.tikwm.com/",
+        "Accept": "application/json, text/plain, */*"
+    }
+
+    payload = None
+    # 1) TikWM API POST (hd=1) -> fallback GET
+    for method in ("POST", "GET"):
+        try:
+            if method == "POST":
+                response = session.post(
+                    "https://www.tikwm.com/api/",
+                    data={"url": url, "hd": 1},
+                    headers=tikwm_headers,
+                    timeout=20
+                )
+            else:
+                response = session.get(
+                    "https://www.tikwm.com/api/",
+                    params={"url": url, "hd": 1},
+                    headers=tikwm_headers,
+                    timeout=20
+                )
+            response.raise_for_status()
+            candidate = response.json()
+            if candidate.get("code") == 0 and candidate.get("data"):
+                payload = candidate
+                break
+        except Exception as e:
+            log(f"[TIKWM API {method} ERROR] {e}")
+
+    if payload:
         data = payload.get("data") or {}
-        if payload.get("code") == 0 and data:
-            images = data.get("images") or []
-            if images:
-                files = []
-                for idx, img_url in enumerate(images[:10]):
+        images = data.get("images") or []
+        if images:
+            files = []
+            for idx, img_url in enumerate(images[:10]):
+                full_img_url = _normalize_tikwm_url(img_url)
+                if not full_img_url:
+                    continue
+                try:
                     filename = os.path.join(OUTPUT_DIR, f"tiktok_{int(time.time() * 1000)}_{idx}.jpg")
-                    img_res = session.get(img_url, timeout=REQUEST_TIMEOUT)
+                    img_res = session.get(full_img_url, headers={"Referer": "https://www.tikwm.com/"}, timeout=REQUEST_TIMEOUT)
                     img_res.raise_for_status()
+                    ctype = img_res.headers.get("content-type", "").lower()
+                    if "text/html" in ctype or len(img_res.content) < 2000:
+                        continue
                     with open(filename, "wb") as f:
                         f.write(img_res.content)
                     files.append(os.path.abspath(filename))
-                if files:
-                    emit("FILES", files)
-                    emit("INFO", {
-                        "title": data.get("title") or "TikTok Slideshow",
-                        "uploader": (data.get("author") or {}).get("nickname") or "TikTok"
-                    })
-                    return True
+                except Exception as e:
+                    log(f"[TIKWM IMAGE ERROR] {e}")
+            if files:
+                emit("FILES", files)
+                emit("INFO", {
+                    "title": data.get("title") or "TikTok Slideshow",
+                    "uploader": (data.get("author") or {}).get("nickname") or "TikTok"
+                })
+                return True
 
-            play_url = data.get("play") or data.get("wmplay")
-            if play_url:
+        for key in ("hdplay", "play", "wmplay"):
+            play_url = _normalize_tikwm_url(data.get(key))
+            if not play_url:
+                continue
+            try:
                 filename = os.path.join(OUTPUT_DIR, f"tiktok_{int(time.time() * 1000)}.mp4")
-                video = session.get(play_url, timeout=REQUEST_TIMEOUT)
+                video = session.get(play_url, headers={"Referer": "https://www.tikwm.com/"}, timeout=REQUEST_TIMEOUT)
                 video.raise_for_status()
+                ctype = video.headers.get("content-type", "").lower()
+                if "text/html" in ctype or len(video.content) < 20000:
+                    log(f"[TIKWM SKIP] Respons {key} bukan video valid ({ctype}, {len(video.content)} bytes)")
+                    continue
                 with open(filename, "wb") as f:
                     f.write(video.content)
                 emit("FILE", os.path.abspath(filename))
@@ -686,26 +794,8 @@ def tiktok_api_fallback(url):
                     "view_count": data.get("play_count") or 0
                 })
                 return True
-    except Exception as e:
-        log(f"[TIKWM API ERROR] {e}")
-
-    # 2) Legacy Tiklydown API fallback
-    try:
-        api = "https://api.tiklydown.eu.org/api/download?url=" + quote(url, safe="")
-        response = session.get(api, timeout=15)
-        response.raise_for_status()
-        data = response.json()
-        if data.get("video"):
-            filename = os.path.join(OUTPUT_DIR, f"tiktok_api_{int(time.time() * 1000)}.mp4")
-            video = session.get(data["video"], timeout=REQUEST_TIMEOUT)
-            video.raise_for_status()
-            with open(filename, "wb") as f:
-                f.write(video.content)
-            emit("FILE", os.path.abspath(filename))
-            emit("INFO", {"title": "TikTok Video", "uploader": "API"})
-            return True
-    except Exception as e:
-        log(f"[TIKTOK API ERROR] {e}")
+            except Exception as e:
+                log(f"[TIKWM {key.upper()} ERROR] {e}")
 
     return False
 
