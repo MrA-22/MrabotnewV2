@@ -194,7 +194,7 @@ const groupContextMap = new Map();
 const groupNimbrungState = new Map();
 const dmSendCooldownMap = new Map();
 
-function loadAiChatConfig() {
+export function loadAiChatConfig() {
     try {
         if (!fs.existsSync(AI_CONFIG_FILE)) return {};
         const parsed = JSON.parse(fs.readFileSync(AI_CONFIG_FILE, 'utf8'));
@@ -211,7 +211,7 @@ function saveAiChatConfig(cfg) {
     } catch {}
 }
 
-const STEVIA_MOOD_PRESETS = {
+export const STEVIA_MOOD_PRESETS = {
     santai: {
         label: 'Santai',
         hint: 'Gaya bicara: santai, wajar, apa adanya seperti teman biasa.'
@@ -460,7 +460,7 @@ function getSenderIdFromMsg(msg, fallback = '') {
     return String(jid).split('@')[0].split(':')[0];
 }
 
-function getChatAiPrefs(from) {
+export function getChatAiPrefs(from) {
     const cfg = loadAiChatConfig();
     const entry = cfg[from] || {};
     const mode = ['chat', 'vn', 'auto'].includes(entry.replyMode) ? entry.replyMode : 'auto';
@@ -479,7 +479,7 @@ function getChatAiPrefs(from) {
     };
 }
 
-function updateChatAiPrefs(from, patch) {
+export function updateChatAiPrefs(from, patch) {
     const cfg = loadAiChatConfig();
     cfg[from] = { ...(cfg[from] || {}), ...patch };
     saveAiChatConfig(cfg);

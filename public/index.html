@@ -34,11 +34,17 @@
   <!-- Mobile Backdrop -->
   <div id="mobileBackdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 bg-slate-900/40 z-30 hidden lg:hidden"></div>
 
+  <!-- Toast Notice -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
   <!-- Sidebar -->
   <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-64 shrink-0 bg-white border-r border-[#E2E8F0] flex flex-col justify-between transition-transform duration-200 -translate-x-full lg:translate-x-0">
     <div>
       <div class="h-16 px-5 flex items-center justify-between border-b border-[#E2E8F0]">
-        <span class="text-base font-bold tracking-tight text-[#0F172A] whitespace-nowrap">Stevia</span>
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-7 h-7 rounded-lg bg-[#0F172A] text-white flex items-center justify-center text-xs font-bold shrink-0">S</div>
+          <span class="text-base font-bold tracking-tight text-[#0F172A] whitespace-nowrap">Stevia Console</span>
+        </div>
         <button onclick="toggleMobileSidebar(false)" class="lg:hidden p-1.5 text-slate-500 hover:text-slate-900" aria-label="Tutup menu">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
         </button>
@@ -49,9 +55,13 @@
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
           <span>Ringkasan</span>
         </button>
+        <button data-tab="stevia" onclick="switchTab('stevia')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-[#475569] hover:bg-slate-100 hover:text-[#0F172A]">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/></svg>
+          <span>Kontrol Stevia AI</span>
+        </button>
         <button data-tab="grup" onclick="switchTab('grup')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-[#475569] hover:bg-slate-100 hover:text-[#0F172A]">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-          <span>Grup & Pengaturan</span>
+          <span>Grup &amp; Proteksi</span>
         </button>
         <button data-tab="broadcast" onclick="switchTab('broadcast')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-[#475569] hover:bg-slate-100 hover:text-[#0F172A]">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"/></svg>
@@ -69,7 +79,8 @@
     </div>
 
     <div class="p-4 border-t border-[#E2E8F0] text-xs text-[#64748B] space-y-1">
-      <div class="font-medium text-[#475569] tabular-nums">Waktu aktif: <span id="sidebarUptime">0d</span></div>
+      <div class="font-medium text-[#475569] tabular-nums">Waktu aktif: <span id="sidebarUptime">0m 0d</span></div>
+      <div class="truncate">Model: <span id="sidebarModel" class="font-mono text-[#0F172A]">-</span></div>
       <div>MR.A Dev · Multi-prefix ! . / #</div>
     </div>
   </aside>
@@ -101,15 +112,21 @@
     </header>
 
     <!-- Content Area -->
-    <main class="flex-1 px-4 sm:px-8 py-6 max-w-[1320px] w-full mx-auto">
+    <main class="flex-1 px-4 sm:px-8 py-6 max-w-[1360px] w-full mx-auto">
 
       <!-- TAB 1: RINGKASAN -->
       <section id="tab-ringkasan" class="space-y-6">
-        <div>
-          <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Pusat Kontrol Stevia</h1>
-          <p class="mt-1 text-sm text-[#64748B] max-w-3xl">
-            Pantau koneksi WhatsApp, pindai kode QR, atur perlindungan grup, kirim broadcast, dan salin perintah bot dengan cepat dari satu layar.
-          </p>
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Pusat Kontrol Stevia</h1>
+            <p class="mt-1 text-sm text-[#64748B] max-w-3xl">
+              Pantau koneksi WhatsApp, model Ollama lokal, engine suara VN, kontrol Stevia AI per chat, proteksi grup, dan broadcast dari satu layar.
+            </p>
+          </div>
+          <button onclick="switchTab('stevia')" class="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto">
+            <span>Atur Stevia AI &amp; Suara</span>
+            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+          </button>
         </div>
 
         <!-- 4 KPI Cards -->
@@ -117,7 +134,7 @@
           <div class="bg-white border border-[#E2E8F0] rounded-xl p-5">
             <div class="text-xs font-medium text-[#64748B]">Status Bot</div>
             <div id="kpiBotStatus" class="mt-2 text-2xl font-bold text-[#16A34A]">Aktif</div>
-            <div class="mt-1.5 text-xs text-[#64748B] tabular-nums">Uptime: <span id="kpiUptime">0d</span></div>
+            <div class="mt-1.5 text-xs text-[#64748B] tabular-nums">Uptime: <span id="kpiUptime">0m 0d</span></div>
           </div>
 
           <div class="bg-white border border-[#E2E8F0] rounded-xl p-5">
@@ -127,15 +144,15 @@
           </div>
 
           <div class="bg-white border border-[#E2E8F0] rounded-xl p-5">
-            <div class="text-xs font-medium text-[#64748B]">Total Grup</div>
-            <div id="kpiGroups" class="mt-2 text-2xl font-bold text-[#0F172A] tabular-nums">0</div>
-            <div class="mt-1.5 text-xs text-[#64748B]">Tercatat di daftar grup</div>
+            <div class="text-xs font-medium text-[#64748B]">Grup &amp; Jangkauan</div>
+            <div class="mt-2 text-2xl font-bold text-[#0F172A] tabular-nums"><span id="kpiGroups">0</span> <span class="text-sm font-medium text-[#64748B]">grup</span></div>
+            <div class="mt-1.5 text-xs text-[#64748B] tabular-nums"><span id="kpiUsers">0</span> anggota · <span id="kpiCmdCount">0</span> perintah</div>
           </div>
 
           <div class="bg-white border border-[#E2E8F0] rounded-xl p-5">
-            <div class="text-xs font-medium text-[#64748B]">Total Anggota</div>
-            <div id="kpiUsers" class="mt-2 text-2xl font-bold text-[#0F172A] tabular-nums">0</div>
-            <div class="mt-1.5 text-xs text-[#64748B] tabular-nums"><span id="kpiCmdCount">45</span> perintah tersedia</div>
+            <div class="text-xs font-medium text-[#64748B]">Stevia AI Lokal</div>
+            <div id="kpiAiModel" class="mt-2 text-xl font-bold font-mono text-[#0F172A] truncate">-</div>
+            <div id="kpiAiSub" class="mt-1.5 text-xs text-[#64748B] truncate">Memeriksa Ollama &amp; TTS...</div>
           </div>
         </div>
 
@@ -184,40 +201,35 @@
         <!-- Middle 2-Column Split -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
           <!-- Left: QR Card -->
-          <div class="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-col">
+          <div class="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-col">
             <div class="flex items-center justify-between gap-3 mb-4">
               <h2 class="text-base font-semibold text-[#0F172A]">Tautkan WhatsApp (QR)</h2>
-              <div class="flex items-center gap-2 shrink-0">
-                <a href="/get-qr" target="_blank" rel="noopener" class="px-3 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap">
-                  Buka Halaman QR
-                </a>
-              </div>
+              <a href="/get-qr" target="_blank" rel="noopener" class="px-3 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0">
+                Buka Halaman QR
+              </a>
             </div>
 
             <div id="qrPanelBox" class="flex-1 min-h-[260px] rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col items-center justify-center p-6 text-center">
-              <div class="w-11 h-11 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-[#16A34A] mb-3">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
-              </div>
               <div class="text-sm font-semibold text-[#0F172A]">Memuat status koneksi...</div>
               <p class="mt-1 text-xs text-[#64748B] max-w-xs">Mengambil status sesi lokal di ./session</p>
             </div>
 
             <div class="mt-3 flex items-center justify-between text-xs text-[#64748B]">
-              <span>Penyimpanan sesi: <code class="font-mono text-[#0F172A]">./session</code> (Disk VPS)</span>
+              <span>Penyimpanan sesi: <code class="font-mono text-[#0F172A]">./session</code></span>
               <button onclick="resetSession()" class="text-[#DC2626] hover:underline font-medium whitespace-nowrap">Reset Sesi</button>
             </div>
           </div>
 
           <!-- Right: Service Readiness & Broadcast Progress -->
-          <div class="lg:col-span-6 bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-col justify-between">
+          <div class="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-col justify-between">
             <div>
-              <div class="flex items-center justify-between gap-3 mb-4">
-                <h2 class="text-base font-semibold text-[#0F172A]">Kesiapan Layanan</h2>
-                <span class="text-xs text-[#64748B]">Variabel lingkungan server</span>
+              <div class="flex items-center justify-between gap-3 mb-3">
+                <h2 class="text-base font-semibold text-[#0F172A]">Kesiapan Mesin &amp; Layanan</h2>
+                <span class="text-xs text-[#64748B]">Deteksi langsung server VPS</span>
               </div>
 
               <div id="servicesList" class="divide-y divide-[#F1F5F9]">
-                <!-- Populated dynamically -->
+                <div class="py-6 text-xs text-[#64748B]">Memeriksa layanan aktif...</div>
               </div>
             </div>
 
@@ -247,18 +259,76 @@
               Lihat Semua Log
             </button>
           </div>
-          <div id="overviewLogs" class="bg-[#0B1120] text-slate-200 font-mono text-xs leading-6 rounded-xl p-4 h-64 overflow-y-auto space-y-0.5">
+          <div id="overviewLogs" class="bg-[#0B1120] text-slate-200 font-mono text-xs leading-6 rounded-xl p-4 h-60 overflow-y-auto space-y-0.5">
             <div class="text-slate-400">Memuat log bot...</div>
           </div>
         </div>
       </section>
 
-      <!-- TAB 2: GRUP & PENGATURAN -->
+      <!-- TAB 2: KONTROL STEVIA AI -->
+      <section id="tab-stevia" class="hidden space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Kontrol Stevia AI &amp; Suara</h1>
+            <p class="mt-1 text-sm text-[#64748B]">Atur auto-balas, nimbrung, mode teks/VN, gaya bicara, speaker, kecepatan suara, serta reset memori chat per grup.</p>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <input id="steviaSearch" type="text" oninput="renderSteviaChats()" placeholder="Cari grup atau ID chat..." class="px-3.5 py-2 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10 w-full sm:w-64" />
+            <button onclick="loadSteviaConfig()" class="px-3.5 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0">
+              Segarkan
+            </button>
+          </div>
+        </div>
+
+        <!-- Engine Summary Strip (Single-elevation bordered grid, no card sandwich) -->
+        <div class="bg-white border border-[#E2E8F0] rounded-xl grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#E2E8F0]">
+          <div class="p-4">
+            <div class="text-xs font-medium text-[#64748B]">Model Ollama Aktif</div>
+            <div id="steviaEngineModel" class="mt-1 text-sm font-semibold font-mono text-[#0F172A]">Memuat...</div>
+            <div id="steviaEngineAiState" class="mt-1 text-xs text-[#64748B]">Memeriksa koneksi Ollama</div>
+          </div>
+          <div class="p-4">
+            <div class="text-xs font-medium text-[#64748B]">Engine Voice Note (TTS)</div>
+            <div id="steviaEngineTts" class="mt-1 text-sm font-semibold text-[#0F172A] truncate">Memuat...</div>
+            <div class="mt-1 text-xs text-[#64748B]">Sapaan username · 10 VN marah anti-spam 4x</div>
+          </div>
+          <div class="p-4">
+            <div class="text-xs font-medium text-[#64748B]">Pendengar Voice Note (STT)</div>
+            <div id="steviaEngineStt" class="mt-1 text-sm font-semibold text-[#0F172A]">Memuat...</div>
+            <div class="mt-1 text-xs text-[#64748B]">Filter lagu ketat · Pengingat &amp; Memori aktif</div>
+          </div>
+        </div>
+
+        <!-- Per-Chat Stevia Table -->
+        <div class="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#64748B]">
+                  <th class="py-3 px-4">Grup / Chat</th>
+                  <th class="py-3 px-3 text-center">Auto Balas</th>
+                  <th class="py-3 px-3 text-center">Nimbrung</th>
+                  <th class="py-3 px-3">Mode Balas</th>
+                  <th class="py-3 px-3">Gaya Bahasa</th>
+                  <th class="py-3 px-3">Speaker</th>
+                  <th class="py-3 px-3">Kecepatan</th>
+                  <th class="py-3 px-4 text-right">Riwayat AI</th>
+                </tr>
+              </thead>
+              <tbody id="steviaTableBody" class="divide-y divide-[#F1F5F9] text-sm">
+                <tr><td colspan="8" class="py-8 text-center text-[#64748B]">Memuat konfigurasi Stevia AI...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: GRUP & PROTEKSI -->
       <section id="tab-grup" class="hidden space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Grup & Pengaturan</h1>
-            <p class="mt-1 text-sm text-[#64748B]">Atur proteksi otomatis dan notifikasi untuk setiap grup WhatsApp.</p>
+            <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Grup &amp; Proteksi</h1>
+            <p class="mt-1 text-sm text-[#64748B]">Atur proteksi otomatis dan notifikasi masuk/keluar untuk setiap grup WhatsApp.</p>
           </div>
           <div class="flex items-center gap-2.5">
             <input id="groupSearch" type="text" oninput="renderGroups()" placeholder="Cari nama grup..." class="px-3.5 py-2 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10 w-full sm:w-64" />
@@ -291,7 +361,7 @@
         </div>
       </section>
 
-      <!-- TAB 3: BROADCAST -->
+      <!-- TAB 4: BROADCAST -->
       <section id="tab-broadcast" class="hidden space-y-5">
         <div>
           <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Broadcast Grup</h1>
@@ -311,10 +381,10 @@
               <textarea id="bcMessage" rows="6" placeholder="Tulis pengumuman yang akan dikirim ke grup..." class="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10"></textarea>
             </div>
             <div class="flex items-center gap-3">
-              <button onclick="sendBroadcast()" class="px-4 py-2 text-xs font-semibold text-white bg-[#0F172A] hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap">
+              <button onclick="sendBroadcast()" class="px-4 py-2 text-xs font-semibold text-white bg-[#0F172A] hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0">
                 Kirim Broadcast
               </button>
-              <button onclick="stopBroadcast()" class="px-4 py-2 text-xs font-semibold text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg transition-colors whitespace-nowrap">
+              <button onclick="stopBroadcast()" class="px-4 py-2 text-xs font-semibold text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg transition-colors whitespace-nowrap shrink-0">
                 Hentikan Broadcast
               </button>
             </div>
@@ -337,12 +407,12 @@
         </div>
       </section>
 
-      <!-- TAB 4: LOG AKTIVITAS -->
+      <!-- TAB 5: LOG AKTIVITAS -->
       <section id="tab-log" class="hidden space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Log Aktivitas</h1>
-            <p class="mt-1 text-sm text-[#64748B]">Pantau log real-time dari proses bot dan handler pesan.</p>
+            <p class="mt-1 text-sm text-[#64748B]">Pantau log real-time dari proses bot, Stevia AI, TTS, dan handler pesan.</p>
           </div>
           <div class="flex items-center gap-2.5">
             <input id="logSearch" type="text" oninput="renderFullLogs()" placeholder="Filter kata di log..." class="px-3.5 py-2 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10 w-full sm:w-64" />
@@ -352,12 +422,14 @@
           </div>
         </div>
 
+        <div id="logFilterBar" class="flex flex-wrap items-center gap-1.5"></div>
+
         <div id="fullLogsBox" class="bg-[#0B1120] text-slate-200 font-mono text-xs leading-6 rounded-xl p-5 h-[540px] overflow-y-auto space-y-0.5 border border-slate-800">
           <div class="text-slate-400">Memuat log...</div>
         </div>
       </section>
 
-      <!-- TAB 5: DAFTAR PERINTAH -->
+      <!-- TAB 6: DAFTAR PERINTAH -->
       <section id="tab-perintah" class="hidden space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -380,7 +452,8 @@
   <script>
     const TAB_TITLES = {
       ringkasan: 'Ringkasan',
-      grup: 'Grup & Pengaturan',
+      stevia: 'Kontrol Stevia AI',
+      grup: 'Grup & Proteksi',
       broadcast: 'Broadcast',
       log: 'Log Aktivitas',
       perintah: 'Daftar Perintah'
@@ -389,9 +462,27 @@
     let currentTab = 'ringkasan';
     let botActiveState = false;
     let cachedGroups = [];
+    let cachedStevia = { engine: null, chats: [] };
     let cachedLogs = [];
     let cachedCommands = [];
     let selectedCmdCategory = 'Semua';
+    let selectedLogFilter = 'Semua';
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+      const el = document.createElement('div');
+      const tone = type === 'error'
+        ? 'bg-[#DC2626] text-white'
+        : (type === 'warning' ? 'bg-[#D97706] text-white' : 'bg-[#0F172A] text-white');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-lg text-xs font-medium shadow-md border border-black/10 transition-opacity duration-200 ${tone}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 220);
+      }, 2600);
+    }
 
     function formatUptime(sec) {
       sec = Number(sec) || 0;
@@ -408,7 +499,8 @@
       return String(str || '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
     }
 
     function toggleMobileSidebar(open) {
@@ -439,6 +531,7 @@
 
       toggleMobileSidebar(false);
 
+      if (tab === 'stevia') loadSteviaConfig();
       if (tab === 'grup') loadGroups();
       if (tab === 'broadcast') loadGroups();
       if (tab === 'log') loadLogs();
@@ -501,6 +594,15 @@
         document.getElementById('kpiUsers').textContent = Number(data.totalUsers || 0).toLocaleString('id-ID');
         document.getElementById('kpiCmdCount').textContent = data.commandCount || 0;
 
+        if (data.stevia) {
+          const activeModel = data.stevia.activeModel || '-';
+          document.getElementById('sidebarModel').textContent = activeModel;
+          const aiModelEl = document.getElementById('kpiAiModel');
+          aiModelEl.textContent = activeModel;
+          aiModelEl.className = `mt-2 text-xl font-bold font-mono truncate ${data.stevia.aiOnline ? 'text-[#0F172A]' : 'text-[#D97706]'}`;
+          document.getElementById('kpiAiSub').textContent = `${data.stevia.aiOnline ? 'Ollama Online' : 'Ollama Offline'} · ${data.stevia.ttsLabel || 'TTS'}`;
+        }
+
         // VPS Resources Card
         if (data.system) {
           const fmtBytes = (bytes) => {
@@ -552,7 +654,7 @@
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
             </div>
             <div class="text-sm font-semibold text-[#0F172A]">WhatsApp sudah terhubung</div>
-            <p class="mt-1 text-xs text-[#64748B] max-w-xs">Bot siap menerima pesan dan perintah di grup maupun chat pribadi.</p>
+            <p class="mt-1 text-xs text-[#64748B] max-w-xs">Bot aktif melayani chat pribadi, grup, VN, dan downloader.</p>
           `;
         } else if (data.qrDataUrl) {
           qrPanel.innerHTML = `
@@ -579,7 +681,7 @@
               <div class="text-xs text-[#64748B]">${escapeHtml(s.description)}</div>
             </div>
             <span class="text-xs font-semibold whitespace-nowrap shrink-0 ${s.ready ? 'text-[#16A34A]' : 'text-[#D97706]'}">
-              ${s.ready ? 'Siap' : 'Belum diatur'}
+              ${s.ready ? 'Siap' : 'Offline'}
             </span>
           </div>
         `).join('');
@@ -617,21 +719,179 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action })
         });
+        showToast(action === 'start' ? 'Bot dijalankan.' : 'Bot dihentikan.');
         await loadDashboard();
       } catch (err) {
-        console.warn('Gagal ubah status bot:', err?.message || err);
+        showToast(err?.message || 'Gagal mengubah status bot.', 'error');
       }
     }
 
     async function resetSession() {
       try {
         await fetchJson('/api/bot/reset-session', { method: 'POST' });
+        showToast('Sesi direset, menunggu QR baru...');
         setTimeout(loadDashboard, 1500);
       } catch (err) {
-        console.warn('Gagal reset sesi:', err?.message || err);
+        showToast(err?.message || 'Gagal mereset sesi.', 'error');
       }
     }
 
+    // ======================
+    // TAB: KONTROL STEVIA AI
+    // ======================
+    async function loadSteviaConfig() {
+      try {
+        const data = await fetchJson('/api/stevia');
+        cachedStevia = {
+          engine: data.engine || null,
+          chats: data.chats || []
+        };
+        renderSteviaEngine();
+        renderSteviaChats();
+      } catch (err) {
+        showToast(err?.message || 'Gagal memuat kontrol Stevia AI.', 'error');
+      }
+    }
+
+    function renderSteviaEngine() {
+      const eng = cachedStevia.engine;
+      if (!eng) return;
+      document.getElementById('steviaEngineModel').textContent = eng.activeModel || '-';
+      const stateEl = document.getElementById('steviaEngineAiState');
+      stateEl.textContent = eng.aiOnline ? 'Ollama aktif dan siap menjawab chat' : 'Ollama belum terhubung (cek service Ollama di VPS)';
+      stateEl.className = `mt-1 text-xs ${eng.aiOnline ? 'text-[#16A34A]' : 'text-[#D97706]'}`;
+      document.getElementById('steviaEngineTts').textContent = eng.ttsLabel || '-';
+      const sttEl = document.getElementById('steviaEngineStt');
+      sttEl.textContent = eng.sttAvailable ? eng.sttEngine : 'Belum aktif';
+      sttEl.className = `mt-1 text-sm font-semibold ${eng.sttAvailable ? 'text-[#0F172A]' : 'text-[#64748B]'}`;
+    }
+
+    function renderSteviaChats() {
+      const q = (document.getElementById('steviaSearch')?.value || '').toLowerCase();
+      const tbody = document.getElementById('steviaTableBody');
+      const chats = (cachedStevia.chats || []).filter(c =>
+        (c.name || '').toLowerCase().includes(q) || (c.id || '').toLowerCase().includes(q)
+      );
+
+      if (!chats.length) {
+        tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center text-[#64748B]">Belum ada grup atau chat aktif yang terdaftar.</td></tr>`;
+        return;
+      }
+
+      const moods = cachedStevia.engine?.moods || [
+        { id: 'santai', label: 'Santai' },
+        { id: 'kalem', label: 'Kalem' },
+        { id: 'ceria', label: 'Ceria' },
+        { id: 'serius', label: 'Serius' },
+        { id: 'humoris', label: 'Humoris' }
+      ];
+      const speakers = cachedStevia.engine?.speakers || [];
+      const speeds = [
+        { val: '', label: 'Default (1.0x)' },
+        { val: '0.8', label: '0.8x Lambat' },
+        { val: '0.9', label: '0.9x Santai' },
+        { val: '1.0', label: '1.0x Normal' },
+        { val: '1.1', label: '1.1x Cepat' },
+        { val: '1.2', label: '1.2x Lincah' },
+        { val: '1.3', label: '1.3x Ekstra' }
+      ];
+
+      tbody.innerHTML = chats.map(c => {
+        const p = c.prefs || {};
+        const cid = escapeHtml(c.id);
+        const autoOn = p.autoReply !== false;
+        const nimbrungOn = p.nimbrung !== false;
+        const speedVal = p.speechSpeed !== null && p.speechSpeed !== undefined ? String(Number(p.speechSpeed).toFixed(1)) : '';
+        const spkVal = p.speakerId !== null && p.speakerId !== undefined ? String(p.speakerId) : '';
+
+        return `
+          <tr class="hover:bg-slate-50/70">
+            <td class="py-3 px-4 min-w-[200px]">
+              <div class="font-medium text-[#0F172A]">${escapeHtml(c.name || c.id)}</div>
+              <div class="text-xs font-mono text-[#64748B] truncate max-w-[240px]">${cid}${c.size ? ` · ${c.size} anggota` : ''}</div>
+            </td>
+            <td class="py-3 px-3 text-center">
+              <button onclick="updateSteviaPref('${cid}', { autoReply: ${!autoOn} })"
+                class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${autoOn ? 'bg-[#16A34A]' : 'bg-slate-200'}"
+                title="Auto Balas Stevia">
+                <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${autoOn ? 'translate-x-5' : 'translate-x-0'}"></span>
+              </button>
+            </td>
+            <td class="py-3 px-3 text-center">
+              ${c.type === 'group' ? `
+                <button onclick="updateSteviaPref('${cid}', { nimbrung: ${!nimbrungOn} })"
+                  class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${nimbrungOn ? 'bg-[#16A34A]' : 'bg-slate-200'}"
+                  title="Nimbrung Otomatis">
+                  <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${nimbrungOn ? 'translate-x-5' : 'translate-x-0'}"></span>
+                </button>
+              ` : '<span class="text-xs text-[#94A3B8]">-</span>'}
+            </td>
+            <td class="py-3 px-3">
+              <select onchange="updateSteviaPref('${cid}', { replyMode: this.value })" class="px-2.5 py-1.5 text-xs bg-white border border-[#E2E8F0] rounded-lg focus:outline-none">
+                <option value="auto" ${p.replyMode === 'auto' ? 'selected' : ''}>Auto (1 VN : 4 Chat)</option>
+                <option value="chat" ${p.replyMode === 'chat' ? 'selected' : ''}>Selalu Chat</option>
+                <option value="vn" ${p.replyMode === 'vn' ? 'selected' : ''}>Selalu VN</option>
+              </select>
+            </td>
+            <td class="py-3 px-3">
+              <select onchange="updateSteviaPref('${cid}', { mood: this.value })" class="px-2.5 py-1.5 text-xs bg-white border border-[#E2E8F0] rounded-lg focus:outline-none">
+                ${moods.map(m => `<option value="${escapeHtml(m.id)}" ${p.mood === m.id ? 'selected' : ''}>${escapeHtml(m.label)}</option>`).join('')}
+              </select>
+            </td>
+            <td class="py-3 px-3">
+              <select onchange="updateSteviaPref('${cid}', { speakerId: this.value === '' ? null : Number(this.value) })" class="px-2.5 py-1.5 text-xs bg-white border border-[#E2E8F0] rounded-lg focus:outline-none max-w-[165px]">
+                <option value="" ${spkVal === '' ? 'selected' : ''}>Default</option>
+                ${speakers.map(sp => `<option value="${sp.id}" ${spkVal === String(sp.id) ? 'selected' : ''}>#${sp.id} ${escapeHtml(sp.label)}</option>`).join('')}
+              </select>
+            </td>
+            <td class="py-3 px-3">
+              <select onchange="updateSteviaPref('${cid}', { speechSpeed: this.value === '' ? null : Number(this.value) })" class="px-2.5 py-1.5 text-xs bg-white border border-[#E2E8F0] rounded-lg focus:outline-none">
+                ${speeds.map(sp => `<option value="${sp.val}" ${speedVal === sp.val ? 'selected' : ''}>${sp.label}</option>`).join('')}
+              </select>
+            </td>
+            <td class="py-3 px-4 text-right">
+              <button onclick="resetSteviaHistory('${cid}')" class="px-2.5 py-1.5 text-xs font-medium text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg transition-colors whitespace-nowrap shrink-0">
+                Reset Chat
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    async function updateSteviaPref(chatId, patch) {
+      try {
+        const res = await fetchJson('/api/stevia-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chatId, ...patch })
+        });
+        const target = (cachedStevia.chats || []).find(c => c.id === chatId);
+        if (target && res.prefs) target.prefs = res.prefs;
+        renderSteviaChats();
+        showToast('Pengaturan Stevia AI disimpan.');
+      } catch (err) {
+        showToast(err?.message || 'Gagal menyimpan pengaturan Stevia AI.', 'error');
+        loadSteviaConfig();
+      }
+    }
+
+    async function resetSteviaHistory(chatId) {
+      try {
+        await fetchJson('/api/stevia-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chatId, action: 'reset_history' })
+        });
+        showToast('Riwayat percakapan Stevia di chat tersebut direset.');
+      } catch (err) {
+        showToast(err?.message || 'Gagal mereset riwayat chat.', 'error');
+      }
+    }
+
+    // ======================
+    // TAB: GRUP & PROTEKSI
+    // ======================
     async function loadGroups() {
       try {
         const data = await fetchJson('/api/groups');
@@ -639,7 +899,7 @@
         renderGroups();
         populateBroadcastTargets();
       } catch (err) {
-        console.warn('Gagal memuat grup:', err?.message || err);
+        showToast(err?.message || 'Gagal memuat daftar grup.', 'error');
       }
     }
 
@@ -659,7 +919,7 @@
           const checked = Boolean(g.settings?.[k]);
           return `
             <td class="py-3 px-3 text-center">
-              <button onclick="toggleGroupSetting('${g.id}', '${k}', ${!checked})"
+              <button onclick="toggleGroupSetting('${escapeHtml(g.id)}', '${k}', ${!checked})"
                 class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${checked ? 'bg-[#16A34A]' : 'bg-slate-200'}"
                 title="${k}">
                 <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5' : 'translate-x-0'}"></span>
@@ -690,11 +950,15 @@
         const target = cachedGroups.find(g => g.id === groupId);
         if (target) target.settings[key] = value;
         renderGroups();
+        showToast(`Pengaturan ${key} diperbarui.`);
       } catch (err) {
-        console.warn('Gagal ubah pengaturan grup:', err?.message || err);
+        showToast(err?.message || 'Gagal mengubah pengaturan grup.', 'error');
       }
     }
 
+    // ======================
+    // TAB: BROADCAST
+    // ======================
     function populateBroadcastTargets() {
       const sel = document.getElementById('bcTarget');
       if (!sel) return;
@@ -726,6 +990,7 @@
           notice.textContent = 'Broadcast dimulai!';
           notice.className = 'text-xs text-[#16A34A]';
           document.getElementById('bcMessage').value = '';
+          showToast('Broadcast dimulai.');
           loadDashboard();
         } else {
           notice.textContent = data.error || 'Gagal mengirim broadcast.';
@@ -744,25 +1009,51 @@
         notice.classList.remove('hidden');
         notice.textContent = 'Broadcast dihentikan.';
         notice.className = 'text-xs text-[#64748B]';
+        showToast('Broadcast dihentikan.');
         loadDashboard();
       } catch (err) {
-        console.warn('Gagal menghentikan broadcast:', err?.message || err);
+        showToast(err?.message || 'Gagal menghentikan broadcast.', 'error');
       }
     }
 
+    // ======================
+    // TAB: LOG AKTIVITAS
+    // ======================
     async function loadLogs() {
       try {
         const data = await fetchJson('/api/logs');
         cachedLogs = data.logs || [];
         renderFullLogs();
       } catch (err) {
-        console.warn('Gagal memuat log:', err?.message || err);
+        showToast(err?.message || 'Gagal memuat log.', 'error');
       }
     }
 
+    function selectLogFilter(filter) {
+      selectedLogFilter = filter;
+      renderFullLogs();
+    }
+
     function renderFullLogs() {
+      const filters = ['Semua', 'Error', 'Stevia / AI', 'Broadcast'];
+      const bar = document.getElementById('logFilterBar');
+      if (bar) {
+        bar.innerHTML = filters.map(f => `
+          <button onclick="selectLogFilter('${f}')" class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+            selectedLogFilter === f ? 'bg-[#0F172A] text-white' : 'bg-white border border-[#E2E8F0] text-[#475569] hover:bg-slate-50'
+          }">${f}</button>
+        `).join('');
+      }
+
       const q = (document.getElementById('logSearch')?.value || '').toLowerCase();
-      const lines = cachedLogs.filter(l => l.toLowerCase().includes(q));
+      const lines = cachedLogs.filter(l => {
+        const lower = l.toLowerCase();
+        if (q && !lower.includes(q)) return false;
+        if (selectedLogFilter === 'Error') return lower.includes('error') || lower.includes('❌') || lower.includes('gagal') || lower.includes('🔥');
+        if (selectedLogFilter === 'Stevia / AI') return lower.includes('stevia') || lower.includes('ollama') || lower.includes('tts') || lower.includes('stt') || lower.includes('vn');
+        if (selectedLogFilter === 'Broadcast') return lower.includes('broadcast') || lower.includes('adzan') || lower.includes('hadits');
+        return true;
+      });
       const box = document.getElementById('fullLogsBox');
       box.innerHTML = lines.length
         ? lines.map(l => `<div class="break-all">${escapeHtml(l)}</div>`).join('')
@@ -770,6 +1061,9 @@
       box.scrollTop = box.scrollHeight;
     }
 
+    // ======================
+    // TAB: DAFTAR PERINTAH
+    // ======================
     async function loadCommands() {
       try {
         if (!cachedCommands.length) {
@@ -778,7 +1072,7 @@
         }
         renderCommands();
       } catch (err) {
-        console.warn('Gagal memuat daftar perintah:', err?.message || err);
+        showToast(err?.message || 'Gagal memuat daftar perintah.', 'error');
       }
     }
 
@@ -791,13 +1085,14 @@
       navigator.clipboard.writeText(text);
       const orig = btnEl.textContent;
       btnEl.textContent = 'Disalin';
+      showToast(`Disalin: ${text}`);
       setTimeout(() => { btnEl.textContent = orig; }, 1200);
     }
 
     function renderCommands() {
       const cats = ['Semua', ...new Set(cachedCommands.map(c => c.cat))];
       document.getElementById('cmdCategoryTabs').innerHTML = cats.map(c => `
-        <button onclick="selectCmdCategory('${c}')" class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+        <button onclick="selectCmdCategory('${escapeHtml(c)}')" class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
           selectedCmdCategory === c ? 'bg-[#0F172A] text-white' : 'bg-white border border-[#E2E8F0] text-[#475569] hover:bg-slate-50'
         }">${escapeHtml(c)}</button>
       `).join('');
@@ -818,14 +1113,14 @@
       grid.innerHTML = filtered.map(c => `
         <div class="bg-white border border-[#E2E8F0] rounded-xl p-4 flex flex-col justify-between gap-3">
           <div>
-            <div class="flex items-center justify-between gap-2">
-              <code class="font-mono text-sm font-semibold text-[#0F172A]">${escapeHtml(c.cmd)}</code>
-              <span class="text-[11px] font-medium text-[#64748B]">${escapeHtml(c.cat)}</span>
+            <div class="flex items-start justify-between gap-2">
+              <code class="font-mono text-sm font-semibold text-[#0F172A] break-words">${escapeHtml(c.cmd)}</code>
+              <span class="text-[11px] font-medium text-[#64748B] whitespace-nowrap shrink-0">${escapeHtml(c.cat)}</span>
             </div>
             <p class="mt-1.5 text-xs text-[#64748B] leading-relaxed">${escapeHtml(c.desc)}</p>
           </div>
           <div class="flex justify-end">
-            <button onclick="copyCmd('${escapeHtml(c.cmd.split(' ')[0])}', this)" class="px-3 py-1 text-xs font-medium text-[#0F172A] bg-[#F8FAFC] border border-[#E2E8F0] rounded-md hover:bg-slate-100 transition-colors">
+            <button onclick="copyCmd('${escapeHtml(c.cmd.split(' ')[0])}', this)" class="px-3 py-1 text-xs font-medium text-[#0F172A] bg-[#F8FAFC] border border-[#E2E8F0] rounded-md hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0">
               Salin
             </button>
           </div>
@@ -835,6 +1130,7 @@
 
     async function refreshAll() {
       await loadDashboard();
+      if (currentTab === 'stevia') await loadSteviaConfig();
       if (currentTab === 'grup' || currentTab === 'broadcast') await loadGroups();
       if (currentTab === 'log') await loadLogs();
       if (currentTab === 'perintah') await loadCommands();

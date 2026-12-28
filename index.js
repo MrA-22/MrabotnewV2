@@ -14,10 +14,11 @@ const logStream = fs.createWriteStream("bot.log", { flags: "a" })
 import antiStatusMention, { rememberStatusPermission } from './lib/AntiStatus.js'
 import { generateGroupEventCard } from './lib/profileCard.js'
 import { rememberContactsBatch, rememberMessagePushName, resolveMemberDisplayName } from './lib/contactCache.js'
-import { isLocalAIOnline, getOllamaConfig, prewarmLocalAI } from './lib/localAI.js'
-import { prewarmTtsEngines } from './lib/tts.js'
+import { isLocalAIOnline, getOllamaConfig, detectAvailableOllamaModel, resetLocalAIChat, prewarmLocalAI } from './lib/localAI.js'
+import { prewarmTtsEngines, getTtsStatusLabel, SUPERTONIC_SPEAKER_PRESETS, getPreferredTtsEngine, isF5TtsReady } from './lib/tts.js'
+import { getSttStatus } from './lib/stt.js'
 import { startSteviaReminderScheduler } from './lib/steviaReminder.js'
-import { sendGroupJoinIntroVn } from './commands/ai.js'
+import { sendGroupJoinIntroVn, STEVIA_MOOD_PRESETS, getChatAiPrefs, updateChatAiPrefs, loadAiChatConfig } from './commands/ai.js'
 const origLog = console.log
 import express from "express";
 import qrcode from "qrcode"; 
@@ -866,17 +867,28 @@ app.use(express.json());
 app.use(express.static(path.resolve("public")));
 
 const BOT_COMMANDS_CATALOG = [
-    { cmd: ".menu", cat: "Utama", desc: "Menampilkan menu interaktif dengan tombol cepat" },
+    { cmd: ".menu", cat: "Utama", desc: "Menampilkan menu interaktif dengan tombol cepat & sapaan VN" },
     { cmd: ".allmenu", cat: "Utama", desc: "Menampilkan daftar lengkap seluruh fitur bot" },
     { cmd: ".tutorial", cat: "Utama", desc: "Panduan lengkap penggunaan perintah bot" },
     { cmd: ".owner", cat: "Utama", desc: "Informasi & kontak developer MR.A Dev" },
     { cmd: "!adminmenu", cat: "Admin Grup", desc: "Daftar perintah khusus admin grup" },
-    { cmd: "stevia / .stevia <pesan>", cat: "AI & Tools", desc: "Stevia AI lokal (tanpa titik, bisa chat atau VN cewek) + auto/nimbrung/status/reset" },
-    { cmd: "stevia vn <pesan>", cat: "AI & Tools", desc: "Minta Stevia balas langsung pakai voice note suara cewek (juga bisa sebut Stevia di VN)" },
-    { cmd: ".gam <kata kunci>", cat: "AI & Tools", desc: "Pencarian gambar gratis tanpa API key" },
-    { cmd: ".cuaca <kota>", cat: "AI & Tools", desc: "Info cuaca real-time gratis (Open-Meteo)" },
-    { cmd: ".vid <kata kunci>", cat: "AI & Tools", desc: "Pencarian & unduh video tanpa API key (yt-search)" },
-    { cmd: "!lirik <judul lagu>", cat: "AI & Tools", desc: "Cari lirik lagu gratis (LRCLIB) dengan cache" },
+    { cmd: "stevia / .stevia <pesan>", cat: "AI & Suara", desc: "Ngobrol dengan Stevia AI lokal (panggil username lawan bicara, anti-spam 4x VN marah 10 variasi)" },
+    { cmd: "stevia vn <pesan>", cat: "AI & Suara", desc: "Minta Stevia balas langsung pakai voice note (juga aktif saat sebut Stevia di VN)" },
+    { cmd: "stevia status / reset", cat: "AI & Suara", desc: "Cek model Ollama aktif, TTS/STT, pengingat, atau reset riwayat obrolan" },
+    { cmd: "stevia auto / nimbrung on|off", cat: "AI & Suara", desc: "Atur auto-balas dan nimbrung otomatis Stevia di chat atau grup" },
+    { cmd: "stevia mode auto|chat|vn", cat: "AI & Suara", desc: "Pilih mode balasan Stevia: Auto (1 VN : 4 Chat), selalu Chat, atau selalu VN" },
+    { cmd: "stevia gaya <santai|kalem|ceria|serius|humoris>", cat: "AI & Suara", desc: "Ubah gaya bicara Stevia di chat aktif" },
+    { cmd: "stevia speaker <0-9> / speed <0.5-2.0>", cat: "AI & Suara", desc: "Atur preset suara dan kecepatan voice note Stevia" },
+    { cmd: "stevia inget <info> / memori", cat: "AI & Suara", desc: "Simpan, lihat, atau hapus memori permanen tentang user" },
+    { cmd: "stevia ingetin <waktu> <pesan>", cat: "AI & Suara", desc: "Pasang pengingat otomatis berbasis waktu (cth: 30 menit lagi)" },
+    { cmd: "stevia downloadin <link>", cat: "AI & Suara", desc: "Download media dari link di chat atau reply pesan berisi link" },
+    { cmd: "stevia cariin buku / artikel <judul>", cat: "AI & Suara", desc: "Cari buku & artikel PDF gratis lalu reply angka untuk kirim dokumen" },
+    { cmd: "stevia cariin film <judul>", cat: "AI & Suara", desc: "Cari informasi film, sinopsis, dan tautan streaming legal" },
+    { cmd: "stevia puterin lagu <judul>", cat: "AI & Suara", desc: "Cari & putar lagu dengan filter ketat khusus musik/audio resmi" },
+    { cmd: ".gam <kata kunci>", cat: "AI & Suara", desc: "Pencarian gambar gratis tanpa API key" },
+    { cmd: ".cuaca <kota>", cat: "AI & Suara", desc: "Info cuaca real-time gratis (Open-Meteo)" },
+    { cmd: ".vid <kata kunci>", cat: "AI & Suara", desc: "Pencarian & unduh video YouTube tanpa API key (reply angka)" },
+    { cmd: "!lirik <judul lagu>", cat: "AI & Suara", desc: "Cari lirik lagu gratis (LRCLIB) dengan cache" },
     { cmd: ".stkr", cat: "Stiker", desc: "Ubah gambar atau reply foto menjadi stiker" },
     { cmd: ".strss <teks>", cat: "Stiker", desc: "Ubah teks & emoji menjadi stiker besar" },
     { cmd: ".stmm <atas>|<bawah>", cat: "Stiker", desc: "Buat stiker meme dari gambar" },
@@ -884,14 +896,16 @@ const BOT_COMMANDS_CATALOG = [
     { cmd: ".rstkr <pack>|<author>", cat: "Stiker", desc: "Ubah metadata pack & author stiker" },
     { cmd: ".stkaudio <teks / reply video/audio>", cat: "Stiker", desc: "Buat Stiker Bersuara asli WA (ikon speaker) · Stevia" },
     { cmd: ".stkmusik <judul lagu / reply media>", cat: "Stiker", desc: "Buat Stiker Musik langsung dari lagu YouTube · Stevia" },
+    { cmd: ".rstaudio <nama sound>", cat: "Stiker", desc: "Gabungkan stiker/gambar dengan sound meme MyInstants" },
     { cmd: ".toimg", cat: "Stiker", desc: "Ubah stiker kembali menjadi gambar PNG" },
-    { cmd: ".media <url>", cat: "Downloader", desc: "Unduh media TikTok, YouTube, Instagram, dll" },
-    { cmd: ".play <judul/penyanyi>", cat: "Downloader", desc: "Cari daftar lagu YouTube lalu reply angka 1–10 untuk unduh MP3" },
+    { cmd: ".media <url>", cat: "Downloader", desc: "Unduh media TikTok, YouTube, Instagram, Facebook, dll" },
+    { cmd: ".play <judul/penyanyi>", cat: "Downloader", desc: "Cari lagu YouTube (filter khusus musik, bebas podcast/vlog) lalu reply angka" },
     { cmd: "!apk <nama aplikasi>", cat: "Downloader", desc: "Unduh file APK Android" },
     { cmd: "!daftar <Nama> | <Umur>", cat: "Profil & Saldo", desc: "Daftar akun bot & bonus saldo Rp 500.000" },
     { cmd: ".profil", cat: "Profil & Saldo", desc: "Tampilkan kartu profil visual (Level, Saldo, Limit, XP)" },
     { cmd: "!lmclaim", cat: "Profil & Saldo", desc: "Klaim +10 limit media harian" },
     { cmd: "!tflimit @user <jumlah>", cat: "Profil & Saldo", desc: "Transfer limit media ke pengguna lain" },
+    { cmd: "!comblang", cat: "Bucin", desc: "Cari pasangan acak sesama anggota grup" },
     { cmd: "!pacaran yuk @user", cat: "Bucin", desc: "Ajak pengguna lain berpasangan di bot" },
     { cmd: "!putus yuk @user", cat: "Bucin", desc: "Akhiri status berpasangan" },
     { cmd: "!tebaklagu", cat: "Game", desc: "Tebak judul lagu dari cuplikan audio" },
@@ -907,6 +921,7 @@ const BOT_COMMANDS_CATALOG = [
     { cmd: "!antilink on/off", cat: "Admin Grup", desc: "Blokir & peringatkan tautan tanpa izin" },
     { cmd: "!antistatus on/off", cat: "Admin Grup", desc: "Hapus tag status WhatsApp grup" },
     { cmd: "!badword on/off", cat: "Admin Grup", desc: "Filter kata kasar otomatis" },
+    { cmd: "!antibot on/off", cat: "Admin Grup", desc: "Deteksi dan blokir bot lain di grup" },
     { cmd: "!notif on/off", cat: "Admin Grup", desc: "Kartu selamat datang & perpisahan member" },
     { cmd: "!gruppic on/off", cat: "Admin Grup", desc: "Izinkan/nonaktifkan gambar sistem di grup" },
     { cmd: "!clg / !opg", cat: "Admin Grup", desc: "Tutup atau buka izin kirim pesan grup" },
@@ -1042,6 +1057,17 @@ app.get("/api/dashboard", async (req, res) => {
             ? groups.reduce((acc, g) => acc + (Number(g.size) || 0), 0)
             : (stats.users || 0);
 
+        let detectedConn = null;
+        try {
+            detectedConn = await detectAvailableOllamaModel(900);
+        } catch {}
+        const ollamaCfg = getOllamaConfig();
+        const activeModel = detectedConn?.model || ollamaCfg.model;
+        const aiOnline = Boolean(detectedConn);
+        const ttsLabel = getTtsStatusLabel();
+        const sttStatus = await getSttStatus().catch(() => ({ available: false, engine: "Belum aktif" }));
+        const ttsReady = getPreferredTtsEngine() === "f5" ? isF5TtsReady() : true;
+
         res.json({
             botActive: Boolean(global.BOT_ACTIVE),
             statusText,
@@ -1053,20 +1079,34 @@ app.get("/api/dashboard", async (req, res) => {
             totalUsers,
             commandCount: BOT_COMMANDS_CATALOG.length,
             sessionPath: "./session",
+            stevia: {
+                aiOnline,
+                activeModel,
+                configuredModel: ollamaCfg.model,
+                ttsLabel,
+                ttsReady,
+                sttAvailable: Boolean(sttStatus?.available),
+                sttEngine: sttStatus?.engine || "Belum aktif"
+            },
             services: [
                 {
-                    name: `Stevia AI Lokal Ollama (.stevia · ${getOllamaConfig().model})`,
-                    description: "Standalone di VPS tanpa API key",
-                    ready: await isLocalAIOnline(800)
+                    name: `Stevia AI Lokal (${activeModel})`,
+                    description: "Ollama lokal VPS · sapa username user, nimbrung & anti-spam 4x VN",
+                    ready: aiOnline
                 },
                 {
-                    name: "Cari Gambar, Video & Lirik (.gam / .vid / !lirik)",
-                    description: "Tanpa API key (DDG/Openverse/Wikimedia, yt-search, LRCLIB)",
-                    ready: true
+                    name: `Suara Voice Note (${ttsLabel})`,
+                    description: "VN natural & 10 variasi VN marah manusiawi saat spam",
+                    ready: ttsReady
                 },
                 {
-                    name: "Cuaca Real-Time (.cuaca)",
-                    description: "Tanpa API key (Open-Meteo)",
+                    name: `Pendengar VN / STT (${sttStatus?.engine || "Belum aktif"})`,
+                    description: "Transkripsi voice note masuk saat memanggil Stevia",
+                    ready: Boolean(sttStatus?.available)
+                },
+                {
+                    name: "Pencarian Pintar & Downloader (.play / .vid / .gam / !lirik)",
+                    description: "Filter lagu ketat, PDF buku/artikel, film, cuaca tanpa API key",
                     ready: true
                 }
             ],
@@ -1150,6 +1190,96 @@ app.post("/api/group-config", (req, res) => {
     saveGroupConfig(config);
     console.log(`⚙️ Pengaturan grup ${groupId}: ${key} = ${Boolean(value)}`);
     res.json({ ok: true, groupId, key, value: Boolean(value) });
+});
+
+app.get("/api/stevia", async (req, res) => {
+    try {
+        const groups = readJsonSafe("./group_list.json", []);
+        const aiCfg = loadAiChatConfig();
+        const chatMap = new Map();
+
+        for (const g of Array.isArray(groups) ? groups : []) {
+            if (!g?.id) continue;
+            chatMap.set(g.id, {
+                id: g.id,
+                name: g.name || g.id,
+                type: "group",
+                size: g.size || 0,
+                prefs: getChatAiPrefs(g.id)
+            });
+        }
+
+        for (const cid of Object.keys(aiCfg)) {
+            if (!cid || chatMap.has(cid)) continue;
+            const isGroup = cid.endsWith("@g.us");
+            chatMap.set(cid, {
+                id: cid,
+                name: isGroup ? cid : `Chat Pribadi (${cid.split("@")[0]})`,
+                type: isGroup ? "group" : "private",
+                size: 0,
+                prefs: getChatAiPrefs(cid)
+            });
+        }
+
+        let detectedConn = null;
+        try {
+            detectedConn = await detectAvailableOllamaModel(900);
+        } catch {}
+        const ollamaCfg = getOllamaConfig();
+        const sttStatus = await getSttStatus().catch(() => ({ available: false, engine: "Belum aktif" }));
+
+        res.json({
+            engine: {
+                aiOnline: Boolean(detectedConn),
+                activeModel: detectedConn?.model || ollamaCfg.model,
+                ttsLabel: getTtsStatusLabel(),
+                sttAvailable: Boolean(sttStatus?.available),
+                sttEngine: sttStatus?.engine || "Belum aktif",
+                moods: Object.entries(STEVIA_MOOD_PRESETS).map(([id, v]) => ({ id, label: v.label })),
+                speakers: Object.entries(SUPERTONIC_SPEAKER_PRESETS).map(([id, label]) => ({ id: Number(id), label }))
+            },
+            chats: Array.from(chatMap.values())
+        });
+    } catch (err) {
+        res.status(500).json({ ok: false, error: err?.message || "Gagal memuat konfigurasi Stevia" });
+    }
+});
+
+app.post("/api/stevia-config", (req, res) => {
+    try {
+        const { chatId, action, autoReply, nimbrung, replyMode, mood, speakerId, speechSpeed } = req.body || {};
+        if (!chatId || typeof chatId !== "string") {
+            return res.status(400).json({ ok: false, error: "chatId tidak valid" });
+        }
+
+        if (action === "reset_history") {
+            resetLocalAIChat(chatId);
+            console.log(`🧹 Riwayat AI Stevia direset via dashboard: ${chatId}`);
+            return res.json({ ok: true, chatId, action: "reset_history" });
+        }
+
+        const patch = {};
+        if (typeof autoReply === "boolean") patch.autoReply = autoReply;
+        if (typeof nimbrung === "boolean") patch.nimbrung = nimbrung;
+        if (["auto", "chat", "vn"].includes(replyMode)) patch.replyMode = replyMode;
+        if (mood && STEVIA_MOOD_PRESETS[mood]) patch.mood = mood;
+        if (speakerId === null || speakerId === "") {
+            patch.speakerId = null;
+        } else if (speakerId !== undefined && Number.isFinite(Number(speakerId))) {
+            patch.speakerId = Math.max(0, Math.min(9, Math.round(Number(speakerId))));
+        }
+        if (speechSpeed === null || speechSpeed === "") {
+            patch.speechSpeed = null;
+        } else if (speechSpeed !== undefined && Number.isFinite(Number(speechSpeed))) {
+            patch.speechSpeed = Math.max(0.5, Math.min(2.0, Number(speechSpeed)));
+        }
+
+        const updated = updateChatAiPrefs(chatId, patch);
+        console.log(`🌸 Pengaturan Stevia ${chatId} diperbarui:`, JSON.stringify(patch));
+        res.json({ ok: true, chatId, prefs: updated });
+    } catch (err) {
+        res.status(500).json({ ok: false, error: err?.message || "Gagal menyimpan pengaturan Stevia" });
+    }
 });
 
 app.post("/api/broadcast", (req, res) => {

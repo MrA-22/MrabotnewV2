@@ -228,37 +228,44 @@ export function allMenu({ senderName }) {
 ╰════════════════════⬣
 
 📌 *MENU UTAMA*
-┣ 📜 !allmenu
+┣ 📜 .menu / !allmenu
 ┣ 📋 !listmenu
 ┣ 👑 .owner
 ┣ 🛠 !adminmenu
 ╰──────────────⬣
 
-🧠 *AI & TOOLS*
-┣ 🌸 stevia / .stevia (AI lokal tanpa titik, chat & VN cewek)
+🧠 *STEVIA AI & PENCARIAN*
+┣ 🌸 stevia / .stevia (panggil langsung tanpa titik)
 ┣ 🎙️ stevia vn <pesan> / sebut Stevia di VN
-┣ 🎨 .gam
-┣ 🌦 .cuaca
+┣ 🎭 stevia mode / gaya / speaker / speed / status / reset
+┣ 🧠 stevia inget <info> / memori · ingetin <waktu> <pesan>
+┣ 🎵 stevia puterin lagu <judul> · !lirik <judul>
+┣ 📚 stevia cariin buku / artikel <judul> (reply angka → PDF)
+┣ 🎬 stevia cariin film <judul> · .vid <kata kunci>
+┣ 🎨 .gam <kata kunci> · .cuaca <kota>
 ╰──────────────⬣
 
 🎨 *STIKER*
-┣ 🖼 .stkr
-┣ 😵 .strss
-┣ 😂 .stmm
+┣ 🖼 .stkr · .toimg
+┣ 😵 .strss <teks>
+┣ 😂 .stmm <atas>|<bawah>
 ┣ ✨ .stnim
-┣ 🧹 .rstkr
+┣ 🧹 .rstkr <pack>|<author>
 ┣ 🔊 .stkaudio [teks/reply video/audio]
 ┣ 🎵 .stkmusik [judul lagu / reply media]
+┣ 🎧 .rstaudio [nama sound meme]
 ╰──────────────⬣
 
 📥 *DOWNLOADER*
-┣ ⬇️ .media [semua link]
+┣ ⬇️ .media [link] / stevia downloadin [link]
+┣ 🎧 .play [judul lagu] (filter musik ketat)
+┣ 📦 !apk [nama aplikasi]
 ╰──────────────⬣
 
 💘 *BUCIN ZONE*
 ┣ 💞 !comblang
-┣ ❤️ !pacaran yuk 
-┣ 💔 !putus yuk 
+┣ ❤️ !pacaran yuk @user
+┣ 💔 !putus yuk @user
 ╰──────────────⬣
 
 🎮 *GAME*
@@ -282,8 +289,9 @@ export function allMenu({ senderName }) {
 ╰──────────────⬣
 
 💰 *SALDO & PROFIL*
-┣ 📝 !daftar
-┣ 👤 !profil
+┣ 📝 !daftar Nama | Umur
+┣ 👤 .profil / !profil
+┣ 🎁 !lmclaim · !tflimit @user <jumlah>
 ╰──────────────⬣
 
 🔧 *ADMIN TOOLS*
@@ -292,12 +300,12 @@ export function allMenu({ senderName }) {
 ╰──────────────⬣
 
 📚 *PANDUAN*
-┣ 📖 !tutorial
+┣ 📖 .tutorial
 ╰──────────────⬣
 
 ✦ Trust your ideas  
 Enjoy the experience ☁️  
-> \`© Mr.A Dev – 2025\`
+> \`© MR.A Dev – 2026\`
 `.trim();
 }
 
@@ -309,8 +317,8 @@ export function tutorialMenu() {
 ╰════════════════════⬣
 
 📌 *MENU UTAMA*
-┣ 📜 !allmenu
-┃ ➜ Menampilkan semua menu bot
+┣ 📜 .menu / !allmenu
+┃ ➜ Menampilkan menu utama & semua fitur bot
 ┃
 ┣ 📋 !listmenu
 ┃ ➜ Menampilkan menu ringkas
@@ -319,29 +327,37 @@ export function tutorialMenu() {
 ┃ ➜ Menghubungi owner bot
 ╰──────────────⬣
 
-🧠 *AI & TOOLS*
-┣ 🌸 stevia / stevi <obrolan> (atau .stevia)
-┃ ➜ Tanpa titik! Bisa balas chat atau VN cewek:
-┃   *stevia vn <pesan>*, *stevia kirim pesan pribadi ke ...*,
-┃   *.stevia auto on/off*, *.stevia nimbrung on/off*,
-┃   *.stevia mode vn/chat/auto*, *.stevia status*, *.stevia reset*
+🧠 *STEVIA AI & VOICE NOTE*
+┣ 🌸 stevia / stevi <obrolan> (tanpa titik)
+┃ ➜ Ngobrol santai, Stevia sapa namamu otomatis:
+┃   *stevia vn <pesan>*, *stevia chat <pesan>*,
+┃   *stevia mode auto/chat/vn*, *stevia gaya santai/kalem/ceria/serius/humoris*,
+┃   *stevia speaker 0-9*, *stevia speed 1.0*,
+┃   *stevia auto on/off*, *stevia nimbrung on/off*,
+┃   *stevia status*, *stevia reset*
 ┃
 ┣ 🎙️ Sebut "Stevia" di Voice Note
-┃ ➜ Stevia dengar & balas langsung pakai VN cewek
+┃ ➜ Stevia dengar & balas langsung pakai VN suara cewek
 ┃
-┣ 🎨 .gam kata kunci
-┃ ➜ Cari gambar gratis tanpa API key
+┣ 🧠 Memori & Pengingat
+┃ ➜ *stevia inget <info>* · *stevia memori* · *stevia lupa memori*
+┃ ➜ *stevia ingetin 30 menit lagi <pesan>* · *stevia reminder*
 ┃
-┣ 🌦 .cuaca kota
-┃ ➜ Melihat cuaca kota real-time
+┣ 🔎 Pencarian Pintar Stevia
+┃ ➜ *stevia cariin buku <judul>* / *artikel <topik>* (reply angka → kirim PDF)
+┃ ➜ *stevia cariin film <judul>* (info & tautan streaming)
+┃ ➜ *stevia puterin lagu <judul>* / *stevia cari video <judul>*
+┃
+┣ 🎨 .gam <kata kunci> · 🌦 .cuaca <kota> · 🎶 !lirik <judul>
+┃ ➜ Gratis real-time tanpa API key
 ╰──────────────⬣
 
 🎨 *STIKER*
-┣ 🖼 .stkr
-┃ ➜ Reply gambar/video jadi stiker
+┣ 🖼 .stkr / .toimg
+┃ ➜ Reply gambar/video jadi stiker, atau stiker ke PNG
 ┃
-┣ 😵 .strss
-┃ ➜ Stiker dengan efek stress
+┣ 😵 .strss <teks>
+┃ ➜ Stiker teks & emoji besar
 ┃
 ┣ 😂 .stmm teks atas | teks bawah
 ┃ ➜ Membuat stiker meme
@@ -349,23 +365,25 @@ export function tutorialMenu() {
 ┣ ✨ .stnim
 ┃ ➜ Membuat stiker animasi
 ┃
-┣ 🧹 .rstkr
-┃ ➜ Menganti pack dan autor stiker
+┣ 🧹 .rstkr <pack>|<author>
+┃ ➜ Mengganti pack dan author stiker
 ┃
 ┣ 🔊 .stkaudio <teks> / reply video/audio
 ┃ ➜ Stiker bersuara asli WA (ikon speaker mute/unmute)
 ┃
 ┣ 🎵 .stkmusik <judul lagu> / reply media
 ┃ ➜ Stiker musik langsung dari lagu YouTube
+┃
+┣ 🎧 .rstaudio <nama sound>
+┃ ➜ Reply stiker/gambar + sound meme MyInstants
 ╰──────────────⬣
 
 📥 *DOWNLOADER*
-┣ ⬇️ .media link
-┃ ➜ Download media dari:
-┃   YouTube, TikTok, Instagram, dll
+┣ ⬇️ .media <link> atau *stevia downloadin <link>*
+┃ ➜ Download media TikTok, YouTube, Instagram, Facebook, dll (bisa reply link)
 ┃
-┣ 📌 Contoh
-┃ ➜ .media https://youtube.com/xxxx
+┣ 🎵 .play <judul/penyanyi> & 🎬 .vid <kata kunci>
+┃ ➜ Cari lagu (filter musik ketat) / video YouTube lalu reply angka 1–10
 ╰──────────────⬣
 
 💘 *BUCIN ZONE*
@@ -386,94 +404,42 @@ export function tutorialMenu() {
 ┣ 🖼 !tebakgambar
 ┃ ➜ Tebak gambar yang dikirim bot
 ┃
-┣ 🎵 !sambungkata
-┃ ➜ Susun huruf yang tersedia hingga menjadi sebuah kalimat
+┣ 🔠 !sambungkata
+┃ ➜ Susun kata berantai bersama member grup
 ┃
-┣ 🎣 !mancing
-┃ ➜ Game memancing ikan
-┃
-┣ 🎰 !slot
-┃ ➜ Game mesin slot
-┃
-┣ 💣 !bom
-┃ ➜ Game bom keberuntungan
-┃
-┣ 🧠 !fam100
-┃ ➜ Game Family 100
-┃
-┣ 🤔 !truth
-┃ ➜ Pertanyaan jujur
-┃
-┣ 🔥 !dare
-┃ ➜ Tantangan lucu
-┃
-┣ ❓ !Mister
-┃ ➜ Jawaban random
-┃
-┣ 🖐️ !tampar
-┃ ➜ minigame untuk menampar
-┃
-┣ 👊 !pukul
-┃ ➜ minigame untuk memukul
-┃
-┣ 😘 !cium
-┃ ➜ minigame untuk mencium
-┃
-┣ 🫂 !peluk
-┃ ➜ minigame untuk memeluk
+┣ 🎣 !mancing · 🎰 !slot · 💣 !bom · 🧠 !fam100
+┣ 🤔 !truth · 🔥 !dare · ❓ !mister · 😈 !roast · 🔮 !ramal
+┣ 🖐️ !tampar · 👊 !pukul · 😘 !cium · 🫂 !peluk
 ╰──────────────⬣
 
 💰 *SALDO & PROFIL*
 ┣ 📝 !daftar Nama | Umur
 ┃ ➜ Daftar akun di bot
 ┃
-┣ 👤 !profil
-┃ ➜ Melihat profil & saldo
+┣ 👤 .profil / !profil
+┃ ➜ Melihat profil, XP & saldo
+┃
+┣ 🎁 !lmclaim · !tflimit @user <jumlah>
+┃ ➜ Klaim & transfer limit media harian
 ╰──────────────⬣
 
 🔧 *ADMIN TOOLS*
-┣ 🚪 !kick @user
-┃ ➜ Mengeluarkan member
-┃
-┣ 📣 !tagall
-┃ ➜ Tag semua anggota
-┃
-┣ 👻 !hidetag pesan
-┃ ➜ Kirim pesan tanpa terlihat tag
-┃
-┣ 🔒 !clg
-┃ ➜ Menutup grup
-┃
-┣ 🔓 !opg
-┃ ➜ Membuka grup
-┃
-┣ 🎴 !setintrocard / !setoutcard
-┃ ➜ !setintrocard : Mengatur kartu intro member masuk
-┃ ➜ !setoutcard   : Mengatur kartu keluar member
-┃
-┣ 🔔 !notif on/off
-┃ ➜ On  : Mengaktifkan notifikasi member masuk/keluar
-┃ ➜ Off : Fitur dimatikan
-┃
-┣ 🖼️ !gruppic on/off
-┃ ➜ On  : Bot akan mengirim gambar di grup
-┃ ➜ Off : Fitur dimatikan
-┃
-┣ 🚫 !antistatus on/off
-┃ ➜ On  : semua member dapat mentag grup status
-┃ ➜ Off : Fitur dimatikan
+┣ 🚪 !kick @user · 📣 !tagall · 👻 !hidetag <pesan>
+┣ 🔒 !clg / 🔓 !opg · ⏰ !setqc <HH:MM>|<judul>|<isi>
+┣ 🎴 !setintrocard / !setoutcard · 🔔 !notif on/off
+┣ 🖼️ !gruppic on/off · 🛡️ !antilink / !antistatus / !badword / !antibot on/off
 ╰──────────────⬣
 
 ✨ *TIPS PENGGUNAAN*
-┣ 📌 Reply pesan jika fitur butuh media
+┣ 📌 Reply pesan jika fitur butuh media atau link
 ┣ 📌 Tag user jika fitur butuh target
-┣ 📌 Gunakan link lengkap untuk downloader
+┣ 📌 Jangan spam Stevia 4x berturut-turut biar gak diomelin pakai VN 😅
 ╰──────────────⬣
 
 🤖 Selamat menggunakan bot!
 
 Enjoy the experience ☁️  
-> © Mr.A Dev – 2025
+> © MR.A Dev – 2026
 `.trim();
 
 }

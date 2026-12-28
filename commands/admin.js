@@ -54,7 +54,7 @@ export async function adminMenuCommand({ sock, msg, from, mentionJid }) {
 
 📌 Gunakan perintah ini dengan bijak.
 📍 Hanya Admin yang bisa mengakses.
-> © Mr.A Dev – 2025
+> © MR.A Dev – 2026
 `.trim();
 
     // Kirim reaksi 🛡️ ke pesan
