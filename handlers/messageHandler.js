@@ -4,7 +4,8 @@ import { extractMessageContent, areJidsSameUser } from '@whiskeysockets/baileys'
 import { menuCommand, allMenu, menuStiker, tutorialMenu } from '../commands/menu.js';
 import { ownerCommand } from '../commands/owner.js';
 import { adminMenuCommand } from '../commands/admin.js';
-import { steviaCommand, handleIncomingVoiceNote, gambarCommand, cuacaCommand, vidCommand, handleAutoAIChat } from '../commands/ai.js';
+import { steviaCommand, handleIncomingVoiceNote, gambarCommand, cuacaCommand, vidCommand, handleAutoAIChat, handleSteviaSearchSelection } from '../commands/ai.js';
+import { recordCommandBurst, getUserActiveTask, pickBusyScold } from '../lib/steviaTemper.js';
 import { downloaderCommand, play, handlePlaySelection, Apk } from '../commands/downloader.js';
 import { lirik } from '../commands/lirik_ai.js';
 import { userCommands, claimVidCommand, tflimitCommand, addLimitCommand, setLimitCommand, remLimitCommand, grantAutoXp } from "../commands/user.js";
@@ -221,12 +222,33 @@ export default async function messageHandler(m, sock,) {
     const sender = senderJid.split('@')[0].split(':')[0];
     const reply = (text) => sock.sendMessage(from, { text }, { quoted: msg });
 
-    // HANDLE REPLY ANGKA UNTUK LIST .play & SESI .rstaudio
+    // HANDLE REPLY ANGKA UNTUK LIST .play, BUKU/ARTIKEL STEVIA & SESI .rstaudio
     if (!isCommand) {
+        const pickedSearch = await handleSteviaSearchSelection(sock, msg, from, sender, text, unwrappedMsg);
+        if (pickedSearch) return;
         const pickedPlay = await handlePlaySelection(sock, msg, from, sender, text, unwrappedMsg);
         if (pickedPlay) return;
         const completedRstAudio = await handlePendingRstAudio({ sock, msg, from, sender, unwrappedMsg });
         if (completedRstAudio) return;
+    }
+
+    // CEK SPAM / COMMAND BERTUMPUK (kecuali kontrol penting & menu dasar)
+    if (isCommand && !["menu", "allmenu", "profil", "daftar", "stevia", "stevi", "steviavn", "stevivn", "setlimit", "addlimit", "remlimit"].includes(cmd)) {
+        const heavyCmds = ["media", "play", "gam", "vid", "vids", "apk", "lirik", "cuaca", "stiker", "s", "sticker", "brat", "stmm", "stnim", "stkrnim", "toimg"];
+        if (heavyCmds.includes(cmd)) {
+            const activeTask = getUserActiveTask(from, senderJid);
+            if (activeTask && cmd !== "media" && cmd !== "play") {
+                return sock.sendMessage(from, {
+                    text: pickBusyScold(activeTask.label, `${from}:${senderJid}`)
+                }, { quoted: msg });
+            }
+            const burst = recordCommandBurst(from, senderJid);
+            if (burst.silent) return;
+            if (burst.annoyed && burst.reply) {
+                await sock.sendMessage(from, { text: burst.reply }, { quoted: msg });
+                if (burst.block) return;
+            }
+        }
     }
 
     // MENU UTAMA

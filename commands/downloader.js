@@ -8,6 +8,7 @@ import { getSenderRawId, resolveUserKeySmart } from "../moduls/user.js";
 import { isOwner } from "./user.js";
 import { downloadAudioSmart } from "../lib/audioDownloader.js";
 import { downloadMediaSmart } from "../lib/mediaDownloader.js";
+import { markUserTaskStart, markUserTaskEnd, getUserActiveTask, pickBusyScold } from "../lib/steviaTemper.js";
 
 const execPromise = util.promisify(exec);
 const pythonCmd = process.platform === "win32" ? "py" : "python3";
@@ -122,15 +123,16 @@ export async function downloaderCommand({ sock, msg, from, text }) {
         }, { quoted: msg });
     }
 
-    if (downloadingUsers.has(userId)) {
+    const activeTask = getUserActiveTask(from, rawId || userId);
+    if (downloadingUsers.has(userId) || activeTask) {
+        const scold = pickBusyScold(activeTask?.label || "download media", `${from}:${rawId || userId}`);
         return sock.sendMessage(from, {
-            text: `╭──📥 DOWNLOADER ──⬣
-│⏳ Kamu masih mengunduh media.
-╰⬣`
+            text: scold
         }, { quoted: msg });
     }
 
     downloadingUsers.add(userId);
+    markUserTaskStart(from, rawId || userId, "download media");
 
     await sock.sendMessage(from, {
         react: {
@@ -271,6 +273,7 @@ export async function downloaderCommand({ sock, msg, from, text }) {
 
     } finally {
         downloadingUsers.delete(userId);
+        markUserTaskEnd(from, rawId || userId);
     }
 }
 
@@ -302,32 +305,150 @@ function extractYouTubeVideoId(url = "") {
     return match ? match[1] : null;
 }
 
-export async function searchYouTubeTracks(query, limit = 10) {
-    const res = await yts(query);
-    const videos = Array.isArray(res?.videos) ? res.videos : [];
-    const singles = videos.filter(v => v && v.url && !v.live && (v.seconds || 0) > 0 && (v.seconds || 0) <= 1200);
-    const picked = (singles.length >= 3 ? singles : videos.filter(v => v && v.url)).slice(0, limit);
+const NON_SONG_REGEX = /\b(podcast|wawancara|interview|ngobrol|curhat|cerita\s+dibalik|kisah\s+di\s+balik|berita|news|gosip|infotainment|klarifikasi|reaction|reaksi|react\b|review|bedah\s+lagu|tutorial|vlog|behind\s+the\s+scenes?|unboxing|prank|parodi|parody|komedi|meme|talk\s*show|q\s*&\s*a|press\s+conference|konferensi\s+pers|meet\s+and\s+greet|backstage|soundcheck|cek\s+sound|rehearsal|latihan|fancam|shorts?|status\s+wa|story\s+wa|jedag\s+jedug|full\s+album|kumpulan\s+lagu|koleksi\s+lagu|playlist|kompilasi|compilation|mixtape|non\s*stop|terbaik\s+dan\s+terhits|viral\s+terhits|\d+\s*(?:jam|hours?)|live\s+streaming|misteri|sejarah|profil|biodata|siapa\s+itu|fakta\s+unik)\b/i;
 
-    return picked.map(v => ({
-        title: v.title || query,
-        url: v.url,
-        thumbnail: v.thumbnail || v.image || null,
-        uploader: v.author?.name || "-",
-        duration: Number(v.seconds) || 0,
-        timestamp: v.timestamp || formatDuration(Number(v.seconds) || 0)
-    }));
+const OFFICIAL_LABEL_REGEX = /\b(vevo|official|records?|music|musica|aquarius|sony|universal|warner|trinity|hits\s+records|nagaswara|ascada|pro-?m|mymusic|emotion|falcon|starhits)\b/i;
+
+function normalizeSongTitleKey(title = "") {
+    return String(title || "")
+        .toLowerCase()
+        .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
+        .replace(/\b(official|music|video|lyric|lyrics|lirik|audio|mv|m\/v|hd|4k|visualizer|full|terbaru|20\d{2})\b/g, " ")
+        .replace(/[^a-z0-9]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+}
+
+export async function searchYouTubeTracks(query, limit = 10) {
+    const cleanQuery = String(query || "").trim();
+    if (!cleanQuery) return [];
+    const qLower = cleanQuery.toLowerCase();
+    const qTokens = qLower.split(/\s+/).filter(w => w.length >= 2);
+
+    const userWantsCover = /\bcover\b/i.test(cleanQuery);
+    const userWantsRemix = /\b(remix|dj|koplo|jedag)\b/i.test(cleanQuery);
+    const userWantsKaraoke = /\b(karaoke|instrumental|minus\s*one)\b/i.test(cleanQuery);
+    const userWantsLive = /\b(live|konser|concert|acoustic|akustik)\b/i.test(cleanQuery);
+
+    // Fetch from 2 music-oriented queries in parallel for clean song results
+    const queries = [
+        `${cleanQuery} official audio`,
+        `${cleanQuery} official music video lyric`
+    ];
+    const settled = await Promise.allSettled(queries.map(q => yts(q)));
+    const rawList = [];
+    const seenIds = new Set();
+    for (const s of settled) {
+        if (s.status !== "fulfilled") continue;
+        for (const v of (s.value?.videos || [])) {
+            if (!v || !v.url || !v.videoId || seenIds.has(v.videoId)) continue;
+            seenIds.add(v.videoId);
+            rawList.push(v);
+        }
+    }
+
+    const scoreTrack = (v, { strictDuration = true } = {}) => {
+        if (v.live) return null;
+        const dur = Number(v.seconds) || 0;
+        if (strictDuration) {
+            if (dur < 90 || dur > 480) return null; // 1:30 - 8:00
+        } else {
+            if (dur < 60 || dur > 600) return null; // 1:00 - 10:00
+        }
+
+        const title = String(v.title || "");
+        const author = String(v.author?.name || "");
+        const combined = `${title} ${author}`;
+        const combinedLower = combined.toLowerCase();
+
+        // Hard reject non-song content (podcasts, interviews, gossip, compilations, full albums, news, etc.)
+        if (NON_SONG_REGEX.test(combined)) return null;
+        if (/^#?shorts?\b/i.test(title.trim())) return null;
+
+        // Require at least one query word to match title or channel
+        if (qTokens.length) {
+            const matchedAny = qTokens.some(tok => combinedLower.includes(tok));
+            if (!matchedAny) return null;
+        }
+
+        let score = 0;
+        const isTopic = /\s-\s*topic$/i.test(author.trim());
+        const isOfficialChannel = OFFICIAL_LABEL_REGEX.test(author);
+        const hasOfficialMusicTag = /\b(official\s+music\s+video|official\s+video|official\s+audio|official\s+lyric|official\s+mv|visualizer|\bm\/v\b|\bmv\b)\b/i.test(title);
+        const hasLyricOrAudio = /\b(lyric|lyrics|lirik|audio|single|feat\.?|ft\.?|video\s+lirik)\b/i.test(title);
+
+        if (isTopic) score += 55;
+        if (isOfficialChannel) score += 40;
+        if (hasOfficialMusicTag) score += 45;
+        else if (hasLyricOrAudio) score += 25;
+
+        // Real song signal: require at least one genuine music indicator OR "Artist - Song" format
+        const hasArtistTitleSep = /\s[-–|]\s/.test(title);
+        if (!isTopic && !isOfficialChannel && !hasOfficialMusicTag && !hasLyricOrAudio) {
+            if (!hasArtistTitleSep) return null;
+            score -= 10;
+        }
+
+        // Exact token relevance bonus (helps avoid unrelated artist names like "Afghan Jalebi" when searching "afgan")
+        const matchedCount = qTokens.filter(tok => combinedLower.includes(tok)).length;
+        score += matchedCount * 15;
+        if (author.toLowerCase().includes(qLower)) score += 30;
+        if (title.toLowerCase().includes(qLower)) score += 20;
+
+        // Sweet spot duration bonus (2:30 - 5:30)
+        if (dur >= 150 && dur <= 330) score += 20;
+
+        // Penalize covers / remixes / karaoke / live unless user asked for them
+        if (!userWantsCover && /\bcover\b/i.test(title)) score -= 45;
+        if (!userWantsRemix && /\b(remix|dj\b|koplo|sped\s*up|slowed|reverb|8d)\b/i.test(title)) score -= 45;
+        if (!userWantsKaraoke && /\b(karaoke|instrumental|minus\s*one)\b/i.test(title)) score -= 60;
+        if (!userWantsLive && /\b(live\s+at|live\s+performance|live\s+session|konser)\b/i.test(title)) score -= 25;
+
+        if (score < 15) return null;
+        return { v, score };
+    };
+
+    let scored = rawList.map(v => scoreTrack(v, { strictDuration: true })).filter(Boolean);
+    if (scored.length < 3) {
+        scored = rawList.map(v => scoreTrack(v, { strictDuration: false })).filter(Boolean);
+    }
+
+    scored.sort((a, b) => b.score - a.score || (Number(b.v.views) || 0) - (Number(a.v.views) || 0));
+
+    // Deduplicate identical songs across channels (keep highest-scoring official version)
+    const finalItems = [];
+    const seenTitleKeys = new Set();
+    for (const { v } of scored) {
+        const key = normalizeSongTitleKey(v.title);
+        if (key && key.length >= 4 && seenTitleKeys.has(key)) continue;
+        if (key) seenTitleKeys.add(key);
+        finalItems.push({
+            title: v.title || cleanQuery,
+            url: v.url,
+            thumbnail: v.thumbnail || v.image || null,
+            uploader: v.author?.name || "-",
+            duration: Number(v.seconds) || 0,
+            timestamp: v.timestamp || formatDuration(Number(v.seconds) || 0)
+        });
+        if (finalItems.length >= limit) break;
+    }
+
+    return finalItems;
 }
 
 async function downloadAndSendTrack(sock, msg, from, track) {
+    const senderRaw = getSenderRawId(msg) || from;
     const senderKey = `${from}:play`;
-    if (downloadingUsers.has(senderKey)) {
+    const activeTask = getUserActiveTask(from, senderRaw);
+    if (downloadingUsers.has(senderKey) || activeTask) {
         await sock.sendMessage(from, {
-            text: "⏳ Sedang mengunduh lagu sebelumnya, tunggu sebentar ya."
+            text: pickBusyScold(activeTask?.label || "download lagu", `${from}:${senderRaw}`)
         }, { quoted: msg });
         return;
     }
 
     downloadingUsers.add(senderKey);
+    markUserTaskStart(from, senderRaw, "download lagu");
 
     await sock.sendMessage(from, {
         react: { text: "⏳", key: msg.key }
@@ -404,6 +525,7 @@ async function downloadAndSendTrack(sock, msg, from, track) {
         }).catch(() => {});
     } finally {
         downloadingUsers.delete(senderKey);
+        markUserTaskEnd(from, senderRaw);
     }
 }
 

@@ -43,11 +43,143 @@ import { lirik } from './lirik_ai.js';
 import {
     searchBooksKeyless,
     formatBooksReply,
+    downloadBookDocument,
     searchArticlesKeyless,
     formatArticlesReply,
+    downloadArticleDocument,
     searchMoviesKeyless,
     formatMoviesReply
 } from '../lib/steviaSearch.js';
+import {
+    recordSteviaCall,
+    recordCommandBurst,
+    markUserTaskStart,
+    markUserTaskEnd,
+    getUserActiveTask,
+    pickBusyScold
+} from '../lib/steviaTemper.js';
+
+const SEARCH_SESSION_TTL = 15 * 60 * 1000;
+const searchSessionsByMsgId = new Map();
+const searchSessionsByUser = new Map();
+const downloadingSearchKeys = new Set();
+
+function cleanupSearchSessions() {
+    const now = Date.now();
+    for (const [k, v] of searchSessionsByMsgId.entries()) {
+        if (now - v.createdAt > SEARCH_SESSION_TTL) searchSessionsByMsgId.delete(k);
+    }
+    for (const [k, v] of searchSessionsByUser.entries()) {
+        if (now - v.createdAt > SEARCH_SESSION_TTL) searchSessionsByUser.delete(k);
+    }
+}
+
+function saveSearchSession({ from, sender, type, query, results, sentMsg }) {
+    if (!Array.isArray(results) || !results.length) return;
+    cleanupSearchSessions();
+    const session = { from, sender, type, query, results, createdAt: Date.now() };
+    if (sentMsg?.key?.id) {
+        searchSessionsByMsgId.set(sentMsg.key.id, session);
+    }
+    searchSessionsByUser.set(`${from}:${sender}`, {
+        ...session,
+        msgId: sentMsg?.key?.id || null
+    });
+}
+
+function clearSearchUserSession(from, sender) {
+    searchSessionsByUser.delete(`${from}:${sender}`);
+}
+
+export async function handleSteviaSearchSelection(sock, msg, from, sender, text, unwrappedMsg) {
+    const trimmed = String(text || '').trim();
+    if (!/^\d{1,2}$/.test(trimmed)) return false;
+
+    cleanupSearchSessions();
+
+    const contextInfo = unwrappedMsg?.extendedTextMessage?.contextInfo
+        || msg?.message?.extendedTextMessage?.contextInfo;
+    const quotedId = contextInfo?.stanzaId || null;
+
+    let session = null;
+    let matchedByQuote = false;
+
+    if (quotedId && searchSessionsByMsgId.has(quotedId)) {
+        session = searchSessionsByMsgId.get(quotedId);
+        matchedByQuote = true;
+    } else if (!quotedId) {
+        const userSession = searchSessionsByUser.get(`${from}:${sender}`);
+        if (userSession) session = userSession;
+    }
+
+    if (!session || !Array.isArray(session.results) || !session.results.length) {
+        return false;
+    }
+
+    const choice = parseInt(trimmed, 10);
+    if (choice < 1 || choice > session.results.length) {
+        if (matchedByQuote) {
+            await sock.sendMessage(from, {
+                text: `❗ Pilih angka antara *1* sampai *${session.results.length}*.`
+            }, { quoted: msg });
+            return true;
+        }
+        return false;
+    }
+
+    const selected = session.results[choice - 1];
+
+    // Video selection -> reuse downloaderCommand (.media <url>)
+    if (session.type === 'video') {
+        if (!selected?.url) {
+            await sock.sendMessage(from, {
+                text: '❌ Link video tidak ditemukan pada pilihan itu.'
+            }, { quoted: msg });
+            return true;
+        }
+        await downloaderCommand({ sock, msg, from, text: `.media ${selected.url}` });
+        return true;
+    }
+
+    const lockKey = `${from}:${sender}:searchdl`;
+    const activeTask = getUserActiveTask(from, sender);
+    if (downloadingSearchKeys.has(lockKey) || activeTask) {
+        await sock.sendMessage(from, {
+            text: pickBusyScold(activeTask?.label || 'siapin PDF', `${from}:${sender}`)
+        }, { quoted: msg });
+        return true;
+    }
+
+    downloadingSearchKeys.add(lockKey);
+    markUserTaskStart(from, sender, session.type === 'buku' ? 'siapin PDF buku' : 'siapin PDF artikel');
+
+    try {
+        await sock.sendMessage(from, { react: { text: '⏳', key: msg.key } }).catch(() => {});
+        const doc = session.type === 'buku'
+            ? await downloadBookDocument(selected)
+            : await downloadArticleDocument(selected);
+
+        await sock.sendMessage(from, {
+            document: doc.buffer,
+            mimetype: doc.mimetype || 'application/pdf',
+            fileName: doc.fileName || 'dokumen.pdf',
+            caption: doc.caption
+        }, { quoted: msg });
+
+        await sock.sendMessage(from, { react: { text: '✅', key: msg.key } }).catch(() => {});
+    } catch (err) {
+        console.error('❌ Gagal kirim PDF buku/artikel:', err.message);
+        await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {});
+        await sock.sendMessage(from, {
+            text: `❌ Gagal mengunduh ${session.type === 'buku' ? 'buku' : 'artikel'}: ${err.message}`
+        }, { quoted: msg });
+    } finally {
+        downloadingSearchKeys.delete(lockKey);
+        markUserTaskEnd(from, sender);
+    }
+
+    return true;
+}
 
 const AI_CONFIG_FILE = path.join('./database/aichat_config.json');
 const NIMBRUNG_COOLDOWN_MS = 120_000; // 2 menit antar nimbrung otomatis di grup
@@ -918,11 +1050,25 @@ function parseBotToolIntent(rawBody = '', senderJid = '', quotedText = '') {
 
     if (clean.length > 220) return null;
 
-    // 1. Music: "puterin lagu <q>", "putar <q>", "play <q>", "carikan lagu <q>"
-    const playMatch = clean.match(/^(?:tolong\s+)?(?:puter(?:in|kan)?|putar(?:in|kan)?|play|setel(?:in)?|carikan|cariin)\s+(?:lagu|musik|song)\s+(.+)$/i)
+    // 1. Music: "puterin lagu <q>", "downloadin lagu <q>", "cariin lagu <q>", "lagu <q>", "play <q>"
+    const playMatch = clean.match(/^(?:tolong\s+|coba\s+)?(?:puter(?:in|kan)?|putar(?:in|kan)?|play|setel(?:in)?|cari(?:in|kan)?|download(?:in|kan)?|unduh(?:in|kan)?|kasih)\s+(?:lagu|musik|song|mp3|audio)\s+(?:judul(?:nya)?\s+)?(.+)$/i)
+        || clean.match(/^(?:tolong\s+|coba\s+)?(?:lagu|musik|song)\s+(?:judul(?:nya)?\s+)?(.+)$/i)
         || clean.match(/^(?:tolong\s+)?(?:puterin|putar|play|setel)\s+(.+)$/i);
     if (playMatch && playMatch[1].trim().length >= 2) {
-        return { tool: 'play', query: cleanSearchTail(playMatch[1]) };
+        const q = cleanSearchTail(playMatch[1]);
+        if (q && !/^(apa|yang|bagus|seru|dong|ya)$/i.test(q)) {
+            return { tool: 'play', query: q };
+        }
+    }
+
+    // 1b. Video by title: "cariin video <q>", "downloadin video <q>", "video <q>", "vid <q>", "youtube <q>"
+    const videoMatch = clean.match(/^(?:tolong\s+|coba\s+)?(?:cari(?:in|kan)?|download(?:in|kan)?|unduh(?:in|kan)?|kasih|ambil(?:in)?)\s+(?:video|vid|yt|youtube)\s+(?:judul(?:nya)?\s+)?(.+)$/i)
+        || clean.match(/^(?:tolong\s+|coba\s+)?(?:video|vid|youtube|yt)\s+(?:judul(?:nya)?\s+)?(.+)$/i);
+    if (videoMatch && videoMatch[1].trim().length >= 2) {
+        const q = cleanSearchTail(videoMatch[1]);
+        if (q && !/^(apa|yang|bagus|seru|ini|dong|ya)$/i.test(q)) {
+            return { tool: 'video', query: q };
+        }
     }
 
     // 2. Weather: "cuaca <kota>", "cek cuaca di <kota>", "gimana cuaca di <kota>"
@@ -992,7 +1138,51 @@ async function executeBotToolIntent({ sock, msg, from, intent }) {
         return true;
     }
     if (intent.tool === 'play') {
+        clearSearchUserSession(from, sender);
         await play(sock, msg, from, sender, 'play', intent.query.split(/\s+/));
+        return true;
+    }
+    if (intent.tool === 'video') {
+        await sock.sendMessage(from, { react: { text: '🔍', key: msg.key } }).catch(() => {});
+        const ytRes = await yts(intent.query);
+        const videos = (Array.isArray(ytRes?.videos) ? ytRes.videos : [])
+            .filter(v => v && v.url && !v.live)
+            .slice(0, 8)
+            .map(v => ({
+                title: v.title || intent.query,
+                url: v.url,
+                uploader: v.author?.name || '-',
+                timestamp: v.timestamp || '-',
+                views: Number(v.views || 0)
+            }));
+
+        if (!videos.length) {
+            await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {});
+            await sock.sendMessage(from, {
+                text: `❌ Video tidak ditemukan untuk judul *${intent.query}*.`
+            }, { quoted: msg });
+            return true;
+        }
+
+        const listBody = videos
+            .map((v, i) => {
+                const shortTitle = v.title.length > 65 ? v.title.slice(0, 62) + '...' : v.title;
+                const viewsStr = v.views ? ` · ${v.views.toLocaleString('id-ID')} views` : '';
+                return `│ *${i + 1}.* ${shortTitle}\n│    ↳ ${v.uploader} · ${v.timestamp}${viewsStr}`;
+            })
+            .join('\n│\n');
+
+        const listText = `╭──🎬 *HASIL PENCARIAN VIDEO* ──⬣
+│ 🔎 Judul: *${intent.query}*
+│
+${listBody}
+╰────────────────⬣
+
+💡 *Reply pesan ini dengan angka 1 - ${videos.length}* untuk mendownload videonya!`;
+
+        const sentMsg = await sock.sendMessage(from, { text: listText }, { quoted: msg });
+        saveSearchSession({ from, sender, type: 'video', query: intent.query, results: videos, sentMsg });
+        await sock.sendMessage(from, { react: { text: '📋', key: msg.key } }).catch(() => {});
         return true;
     }
     if (intent.tool === 'cuaca') {
@@ -1010,14 +1200,16 @@ async function executeBotToolIntent({ sock, msg, from, intent }) {
     if (intent.tool === 'buku') {
         await sock.sendMessage(from, { react: { text: '📚', key: msg.key } }).catch(() => {});
         const books = await searchBooksKeyless(intent.query, 5);
-        await sock.sendMessage(from, { text: formatBooksReply(intent.query, books) }, { quoted: msg });
+        const sentMsg = await sock.sendMessage(from, { text: formatBooksReply(intent.query, books) }, { quoted: msg });
+        saveSearchSession({ from, sender, type: 'buku', query: intent.query, results: books, sentMsg });
         await sock.sendMessage(from, { react: { text: books.length ? '✅' : '🔎', key: msg.key } }).catch(() => {});
         return true;
     }
     if (intent.tool === 'artikel') {
         await sock.sendMessage(from, { react: { text: '📰', key: msg.key } }).catch(() => {});
         const articles = await searchArticlesKeyless(intent.query, 5);
-        await sock.sendMessage(from, { text: formatArticlesReply(intent.query, articles) }, { quoted: msg });
+        const sentMsg = await sock.sendMessage(from, { text: formatArticlesReply(intent.query, articles) }, { quoted: msg });
+        saveSearchSession({ from, sender, type: 'artikel', query: intent.query, results: articles, sentMsg });
         await sock.sendMessage(from, { react: { text: articles.length ? '✅' : '🔎', key: msg.key } }).catch(() => {});
         return true;
     }
@@ -1517,10 +1709,16 @@ export async function steviaCommand({
         return handleSteviaControlAction({ sock, msg, from, control, senderName });
     }
 
-    // Bare "stevia" / "stevi" (no prefix dot) -> instant permanently cached greeting VN/text!
+    // Bare "stevia" / "stevi" (no prefix dot) -> instant greeting OR scold when spammed!
     if (!body) {
         if (hasPrefix && detectedForced !== 'vn') {
             return handleSteviaControlAction({ sock, msg, from, control: { type: 'help' } });
+        }
+        const callTemper = recordSteviaCall(from, senderJid);
+        if (callTemper.silent) return true;
+        if (callTemper.level >= 1 && callTemper.reply) {
+            await sock.sendMessage(from, { text: callTemper.reply }, { quoted: msg });
+            return true;
         }
         const wantVn = detectedForced === 'vn' || fromIncomingVn;
         return sendCachedGreetingReply({
@@ -1624,6 +1822,19 @@ export async function steviaCommand({
         : '';
     const toolIntent = parseBotToolIntent(body, senderJid, earlyQuotedFullText);
     if (toolIntent) {
+        const activeTask = getUserActiveTask(from, senderJid);
+        if (activeTask && ['download', 'play', 'video', 'buku', 'artikel', 'film'].includes(toolIntent.tool)) {
+            await sock.sendMessage(from, {
+                text: pickBusyScold(activeTask.label, `${from}:${senderJid}`)
+            }, { quoted: msg });
+            return true;
+        }
+        const burst = recordCommandBurst(from, senderJid);
+        if (burst.silent) return true;
+        if (burst.annoyed && burst.reply) {
+            await sock.sendMessage(from, { text: burst.reply }, { quoted: msg });
+            if (burst.block) return true;
+        }
         try {
             await executeBotToolIntent({ sock, msg, from, intent: toolIntent });
             return true;
@@ -1639,9 +1850,24 @@ export async function steviaCommand({
     const longReq = detectLongFormRequest(cleanPrompt, from);
     const expectVoice = channel === 'vn' || fromIncomingVn || (channel === 'default' && prefs.replyMode === 'vn');
 
-    // Instant permanently cached greeting for "hai stevia" / "halo stevi" / simple hellos
+    // Instant greeting OR scold when greeting-spammed ("hai stevia" beruntun)
     if (!longReq && isSimpleGreetingPrompt(cleanPrompt)) {
+        const callTemper = recordSteviaCall(from, senderJid);
+        if (callTemper.silent) return true;
+        if (callTemper.level >= 1 && callTemper.reply) {
+            await sock.sendMessage(from, { text: callTemper.reply }, { quoted: msg });
+            return true;
+        }
         return sendCachedGreetingReply({ sock, msg, from, cleanPrompt, channel, fromIncomingVn });
+    }
+
+    // Marah-marah kalau user masih kirim perintah/chat bertumpuk saat download/tugas berjalan
+    const activeTaskBeforeChat = getUserActiveTask(from, senderJid);
+    if (activeTaskBeforeChat) {
+        await sock.sendMessage(from, {
+            text: pickBusyScold(activeTaskBeforeChat.label, `${from}:${senderJid}`)
+        }, { quoted: msg });
+        return true;
     }
 
     // Instant varied natural reply for simple check-ins (avoids small-model hallucinations!)
