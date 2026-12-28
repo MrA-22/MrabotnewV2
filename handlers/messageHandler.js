@@ -4,7 +4,7 @@ import { extractMessageContent, areJidsSameUser } from '@whiskeysockets/baileys'
 import { menuCommand, allMenu, menuStiker, tutorialMenu } from '../commands/menu.js';
 import { ownerCommand } from '../commands/owner.js';
 import { adminMenuCommand } from '../commands/admin.js';
-import { steviaCommand, handleIncomingVoiceNote, gambarCommand, cuacaCommand, vidCommand, handleAutoAIChat, handleSteviaSearchSelection, resolveSpeakerUsername, sendTemperReply } from '../commands/ai.js';
+import { steviaCommand, handleIncomingVoiceNote, gambarCommand, cuacaCommand, vidCommand, handleAutoAIChat, handleSteviaSearchSelection, resolveSpeakerUsername, sendTemperReply, maybeSendFirstPrivateIntroVn, resolveTemperUserKey } from '../commands/ai.js';
 import { recordCommandBurst, getUserActiveTask, pickBusyScold } from '../lib/steviaTemper.js';
 import { downloaderCommand, play, handlePlaySelection, Apk } from '../commands/downloader.js';
 import { lirik } from '../commands/lirik_ai.js';
@@ -110,13 +110,35 @@ export default async function messageHandler(m, sock,) {
             }
         });
 
-        // Opsional: juga balas dengan teks atau stiker
-        return sock.sendMessage(from, {
+        await sock.sendMessage(from, {
             text: `Wa'alaikumussalam warahmatullahi wabarakatuh 🌟`,
         }, { quoted: msg });
+
+        if (!isGroup && !msg.key.fromMe) {
+            const pcIntroName = resolveSpeakerUsername(msg, msg.pushName || '') || "Pengguna";
+            await maybeSendFirstPrivateIntroVn({ sock, msg, from, isGroup, senderName: pcIntroName, text, isCommand: false });
+        }
+        return;
     }
     // ANTI SPAM — Jangan balas pesan bot sendiri
     if (msg.key.fromMe) return;
+
+    // VN PERKENALAN OTOMATIS SAAT CHAT PRIBADI PERTAMA KALI (sebelum rule sapaan / AI)
+    const multiPrefixEarly = ['!', '.', '/', '#'];
+    const isCmdEarly = Boolean(text && multiPrefixEarly.includes(text[0]));
+    if (!isGroup && !isCmdEarly) {
+        const pcIntroName = resolveSpeakerUsername(msg, msg.pushName || '') || "Pengguna";
+        const pcIntroResult = await maybeSendFirstPrivateIntroVn({
+            sock,
+            msg,
+            from,
+            isGroup,
+            senderName: pcIntroName,
+            text,
+            isCommand: false
+        });
+        if (pcIntroResult === 'sent_only') return;
+    }
 
     const sapaan = pesanMasuk.toLowerCase().trim();
     let balasan = '';
@@ -234,7 +256,8 @@ export default async function messageHandler(m, sock,) {
 
     // CEK SPAM / COMMAND BERTUMPUK (4x+ marah pakai VN + sebut username; stevia command punya tracker sendiri)
     if (isCommand && !["stevia", "stevi", "steviavn", "stevivn", "setlimit", "addlimit", "remlimit"].includes(cmd)) {
-        const burst = recordCommandBurst(from, senderJid, senderName);
+        const temperKey = resolveTemperUserKey(msg, senderJid);
+        const burst = recordCommandBurst(from, temperKey, senderName);
         if (burst.silent) return;
         if (burst.annoyed && burst.reply) {
             await sendTemperReply({ sock, msg, from, temper: burst });

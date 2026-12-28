@@ -404,6 +404,27 @@ export function sanitizeSteviaUserReply(reply = '', username = '', { isLongForm 
         .trim();
 }
 
+export function resolveTemperUserKey(msg, fallbackJid = '') {
+    const rawCandidates = [
+        msg?.key?.participantAlt,
+        msg?.key?.remoteJidAlt,
+        msg?.key?.participant,
+        msg?.key?.remoteJid,
+        fallbackJid
+    ].filter(Boolean);
+    for (const cand of rawCandidates) {
+        try {
+            const mainId = resolveToMainId(cand);
+            if (mainId) return mainId;
+        } catch {}
+    }
+    for (const cand of rawCandidates) {
+        const cleaned = String(cand).split('@')[0].split(':')[0];
+        if (/^\d{7,16}$/.test(cleaned)) return cleaned;
+    }
+    return String(rawCandidates[0] || fallbackJid || 'anon');
+}
+
 export async function sendTemperReply({ sock, msg, from, temper }) {
     if (!temper) return false;
     if (temper.silent) return true;
@@ -418,6 +439,7 @@ export async function sendTemperReply({ sock, msg, from, temper }) {
         const useSpeed = prefs.speechSpeed
             ? (isAngry ? Math.min(1.28, prefs.speechSpeed * 1.08) : prefs.speechSpeed)
             : variantSpeed;
+        console.log(`😡 Stevia Angry VN [varian ${(temper.variantIdx >= 0 ? temper.variantIdx : 0) + 1}/10 · call #${temper.count || '-'}] ke ${from}`);
         try {
             const vn = await synthesizeVoiceNoteOpus(text, {
                 sid: prefs.speakerId,
@@ -1876,6 +1898,7 @@ export async function steviaCommand({
     }
 
     const senderJid = msg?.key?.participant || msg?.key?.remoteJid || from;
+    const temperKey = resolveTemperUserKey(msg, senderJid);
     const activeName = resolveSpeakerUsername(msg, senderName);
 
     // 1. Check control commands FIRST (never forwarded to AI!)
@@ -1884,13 +1907,17 @@ export async function steviaCommand({
         return handleSteviaControlAction({ sock, msg, from, control, senderName: activeName || senderName });
     }
 
-    // Bare "stevia" / "stevi" (no prefix dot) -> instant greeting OR scold when spammed (4x+ VN)!
+    // Bare "stevia" / "stevi" -> instant greeting OR scold when spammed (4x+ VN)!
     if (!body) {
+        const callTemper = recordSteviaCall(from, temperKey, activeName);
+        if (callTemper.silent) return true;
         if (hasPrefix && detectedForced !== 'vn') {
+            if (callTemper.level >= 2 && callTemper.reply) {
+                await sendTemperReply({ sock, msg, from, temper: callTemper });
+                return true;
+            }
             return handleSteviaControlAction({ sock, msg, from, control: { type: 'help' }, senderName: activeName || senderName });
         }
-        const callTemper = recordSteviaCall(from, senderJid, activeName);
-        if (callTemper.silent) return true;
         if (callTemper.level >= 1 && callTemper.reply) {
             await sendTemperReply({ sock, msg, from, temper: callTemper });
             return true;
@@ -1998,7 +2025,7 @@ export async function steviaCommand({
         : '';
     const toolIntent = parseBotToolIntent(body, senderJid, earlyQuotedFullText);
     if (toolIntent) {
-        const burst = recordCommandBurst(from, senderJid, activeName);
+        const burst = recordCommandBurst(from, temperKey, activeName);
         if (burst.silent) return true;
         if (burst.annoyed && burst.reply) {
             await sendTemperReply({ sock, msg, from, temper: burst });
@@ -2028,7 +2055,7 @@ export async function steviaCommand({
 
     // Instant greeting OR scold when greeting-spammed ("hai stevia" beruntun -> 4x+ VN)
     if (!longReq && isSimpleGreetingPrompt(cleanPrompt)) {
-        const callTemper = recordSteviaCall(from, senderJid, activeName);
+        const callTemper = recordSteviaCall(from, temperKey, activeName);
         if (callTemper.silent) return true;
         if (callTemper.level >= 1 && callTemper.reply) {
             await sendTemperReply({ sock, msg, from, temper: callTemper });
@@ -2040,7 +2067,7 @@ export async function steviaCommand({
     // Track panggilan/spam beruntun pada panggilan "stevia <pesan>" agar 4x spam tetap marah pakai VN
     if (!longReq) {
         const promptWords = cleanPrompt.split(/\s+/).filter(Boolean).length;
-        const callTemper = recordSteviaCall(from, senderJid, activeName);
+        const callTemper = recordSteviaCall(from, temperKey, activeName);
         if (callTemper.silent) return true;
         if ((callTemper.level >= 2 || (promptWords <= 5 && callTemper.level >= 1)) && callTemper.reply) {
             await sendTemperReply({ sock, msg, from, temper: callTemper });
@@ -2367,11 +2394,12 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
     if (!isGroup) {
         // Private chat: Stevia replies naturally without blocking other messages
         const senderJid = msg?.key?.participant || msg?.key?.remoteJid || from;
+        const temperKey = resolveTemperUserKey(msg, senderJid);
         const { channel, prompt: cleanPrompt } = parseReplyChannel(cleanText);
         learnFromUserMessage(senderJid, cleanPrompt);
         const longReq = detectLongFormRequest(cleanPrompt, from);
         if (!longReq && isSimpleGreetingPrompt(cleanPrompt)) {
-            const callTemper = recordSteviaCall(from, senderJid, activeName);
+            const callTemper = recordSteviaCall(from, temperKey, activeName);
             if (callTemper.silent) return true;
             if (callTemper.level >= 1 && callTemper.reply) {
                 await sendTemperReply({ sock, msg, from, temper: callTemper });
@@ -2382,7 +2410,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         if (!longReq) {
             const pcWords = cleanPrompt.split(/\s+/).filter(Boolean).length;
             if (pcWords <= 3) {
-                const callTemper = recordSteviaCall(from, senderJid, activeName);
+                const callTemper = recordSteviaCall(from, temperKey, activeName);
                 if (callTemper.silent) return true;
                 if (callTemper.level >= 2 && callTemper.reply) {
                     await sendTemperReply({ sock, msg, from, temper: callTemper });
@@ -3009,6 +3037,111 @@ export async function vidCommand({ sock, msg, from, text }) {
 
 const groupJoinIntroSentAt = new Map();
 const GROUP_JOIN_INTRO_COOLDOWN_MS = 5 * 60 * 1000;
+
+const PRIVATE_INTRO_FILE = path.resolve('./database/private_intro_sent.json');
+const privateIntroInFlight = new Set();
+let privateIntroCache = null;
+
+function loadPrivateIntroSentMap() {
+    if (privateIntroCache) return privateIntroCache;
+    try {
+        if (fs.existsSync(PRIVATE_INTRO_FILE)) {
+            const raw = JSON.parse(fs.readFileSync(PRIVATE_INTRO_FILE, 'utf8'));
+            if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+                privateIntroCache = raw;
+                return privateIntroCache;
+            }
+        }
+    } catch {}
+    privateIntroCache = {};
+    return privateIntroCache;
+}
+
+function savePrivateIntroSentMap() {
+    try {
+        const map = loadPrivateIntroSentMap();
+        fs.mkdirSync(path.dirname(PRIVATE_INTRO_FILE), { recursive: true });
+        fs.writeFileSync(PRIVATE_INTRO_FILE, JSON.stringify(map, null, 2));
+    } catch {}
+}
+
+function isSimpleFirstChatOpener(rawText = '') {
+    const clean = String(rawText || '')
+        .replace(/[\u200B-\u200D\uFEFF]/g, '')
+        .replace(/[!?,.;:~"'`]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+    if (!clean) return true;
+    if (/https?:\/\//i.test(clean)) return false;
+    if (parseBotToolIntent(clean)) return false;
+    if (/^(?:assalamualaikum|assalamu'?alaikum|p+|oi+|hai+|halo+|hallo+|hi+|hey+|hei+|hello+|hy+|uy+|euy+|permisi+|yo+|tes+|test+|woy+|stevia|stevi)(?:\s+(?:stevia|stevi|bot|kak|mbak|sis))?$/i.test(clean)) {
+        return true;
+    }
+    if (/^(?:(?:hai+|halo+|hei+|hey+|met|selamat)\s+)?(?:pagi|siang|sore|malam|malem)(?:\s+(?:stevia|stevi))?$/i.test(clean)) {
+        return true;
+    }
+    if (detectIntroRequest(clean)) return true;
+    const words = clean.split(/\s+/).filter(Boolean);
+    if (words.length <= 2 && !/\?/.test(rawText)) return true;
+    return false;
+}
+
+export async function maybeSendFirstPrivateIntroVn({ sock, msg, from, isGroup = false, senderName = '', text = '', isCommand = false }) {
+    if (!sock || !from || isGroup || from.endsWith('@g.us') || from === 'status@broadcast' || isCommand) {
+        return 'skip';
+    }
+    if (msg?.key?.fromMe) return 'skip';
+    const prefs = getChatAiPrefs(from);
+    if (!prefs.autoReply) return 'skip';
+
+    const userKey = resolveTemperUserKey(msg, from);
+    if (!userKey) return 'skip';
+
+    const sentMap = loadPrivateIntroSentMap();
+    if (sentMap[userKey] || sentMap[from] || privateIntroInFlight.has(userKey)) {
+        return 'skip';
+    }
+
+    privateIntroInFlight.add(userKey);
+    const activeName = resolveSpeakerUsername(msg, senderName);
+    const introText = sanitizeSteviaUserReply(getGroupJoinIntroText(), activeName, { ensureName: false });
+    const stopRecording = !isGroupJoinIntroVnCached()
+        ? startBriefRecordingPresence(sock, from)
+        : null;
+
+    try {
+        sentMap[userKey] = new Date().toISOString();
+        sentMap[from] = sentMap[userKey];
+        savePrivateIntroSentMap();
+
+        const vn = await getOrCreateGroupJoinIntroVn();
+        stopRecording?.();
+
+        await sock.sendMessage(from, {
+            audio: vn.buffer,
+            mimetype: vn.mimetype,
+            ptt: true
+        }, { quoted: msg });
+
+        recordLocalAIExchange(
+            from,
+            activeName ? `${activeName}: ${String(text || 'hai').trim()}` : String(text || 'hai').trim(),
+            introText
+        );
+        console.log(`🎙️ VN perkenalan chat pribadi pertama dikirim ke ${from} (${userKey})`);
+        return isSimpleFirstChatOpener(text) ? 'sent_only' : 'sent_and_continue';
+    } catch (err) {
+        stopRecording?.();
+        delete sentMap[userKey];
+        delete sentMap[from];
+        savePrivateIntroSentMap();
+        console.warn(`⚠️ Gagal kirim VN perkenalan PC ke ${from}:`, err.message);
+        return 'skip';
+    } finally {
+        privateIntroInFlight.delete(userKey);
+    }
+}
 
 export async function sendGroupJoinIntroVn({ sock, groupId }) {
     if (!sock || !groupId) return false;
