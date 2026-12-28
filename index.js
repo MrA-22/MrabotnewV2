@@ -18,7 +18,7 @@ import { isLocalAIOnline, getOllamaConfig, detectAvailableOllamaModel, resetLoca
 import { prewarmTtsEngines, getTtsStatusLabel, SUPERTONIC_SPEAKER_PRESETS, getPreferredTtsEngine, isF5TtsReady } from './lib/tts.js'
 import { getSttStatus } from './lib/stt.js'
 import { startSteviaReminderScheduler } from './lib/steviaReminder.js'
-import { sendGroupJoinIntroVn, STEVIA_MOOD_PRESETS, getChatAiPrefs, updateChatAiPrefs, loadAiChatConfig } from './commands/ai.js'
+import { sendGroupJoinIntroVn, handleIncomingCallRejection, STEVIA_MOOD_PRESETS, getChatAiPrefs, updateChatAiPrefs, loadAiChatConfig } from './commands/ai.js'
 const origLog = console.log
 import express from "express";
 import qrcode from "qrcode"; 
@@ -872,15 +872,16 @@ const BOT_COMMANDS_CATALOG = [
     { cmd: ".tutorial", cat: "Utama", desc: "Panduan lengkap penggunaan perintah bot" },
     { cmd: ".owner", cat: "Utama", desc: "Informasi & kontak developer MR.A Dev" },
     { cmd: "!adminmenu", cat: "Admin Grup", desc: "Daftar perintah khusus admin grup" },
-    { cmd: "stevia / .stevia <pesan>", cat: "AI & Suara", desc: "Ngobrol dengan Stevia AI lokal (panggil username lawan bicara, anti-spam 4x VN marah 10 variasi)" },
-    { cmd: "stevia vn <pesan>", cat: "AI & Suara", desc: "Minta Stevia balas langsung pakai voice note (juga aktif saat sebut Stevia di VN)" },
+    { cmd: "stevia / .stevia <pesan>", cat: "AI & Suara", desc: "Ngobrol dengan Stevia AI lokal (anti-spam marah/memaafkan saat bilang maaf/sori, auto-tolak call/VC pakai VN)" },
+    { cmd: "stevia vn <pesan>", cat: "AI & Suara", desc: "Minta Stevia balas langsung pakai voice note dengan emosi adaptif (manja, semangat, ngantuk malam)" },
     { cmd: "stevia status / reset", cat: "AI & Suara", desc: "Cek model Ollama aktif, TTS/STT, pengingat, atau reset riwayat obrolan" },
     { cmd: "stevia auto / nimbrung on|off", cat: "AI & Suara", desc: "Atur auto-balas dan nimbrung otomatis Stevia di chat atau grup" },
     { cmd: "stevia mode auto|chat|vn", cat: "AI & Suara", desc: "Pilih mode balasan Stevia: Auto (1 VN : 4 Chat), selalu Chat, atau selalu VN" },
     { cmd: "stevia gaya <santai|kalem|ceria|serius|humoris>", cat: "AI & Suara", desc: "Ubah gaya bicara Stevia di chat aktif" },
     { cmd: "stevia speaker <0-9> / speed <0.5-2.0>", cat: "AI & Suara", desc: "Atur preset suara dan kecepatan voice note Stevia" },
     { cmd: "stevia inget <info> / memori", cat: "AI & Suara", desc: "Simpan, lihat, atau hapus memori permanen tentang user" },
-    { cmd: "stevia ingetin <waktu> <pesan>", cat: "AI & Suara", desc: "Pasang pengingat otomatis berbasis waktu (cth: 30 menit lagi)" },
+    { cmd: "stevia ingetin <waktu/jadwal> <pesan>", cat: "AI & Suara", desc: "Pasang pengingat sekali jalan atau rutin harian/kerja (cth: tiap jam 8 pagi ingetin kerja)" },
+    { cmd: "stevia catat todo <tugas> / todo", cat: "AI & Suara", desc: "Catat, cek, tandai selesai, atau hapus daftar tugas pribadi (To-Do)" },
     { cmd: "stevia downloadin <link>", cat: "AI & Suara", desc: "Download media dari link di chat atau reply pesan berisi link" },
     { cmd: "stevia cariin buku / artikel <judul>", cat: "AI & Suara", desc: "Cari buku & artikel PDF gratis lalu reply angka untuk kirim dokumen" },
     { cmd: "stevia cariin film <judul>", cat: "AI & Suara", desc: "Cari informasi film, sinopsis, dan tautan streaming legal" },
@@ -1756,6 +1757,17 @@ async function startBot() {
 
     sock.ev.on('contacts.update', (contacts) => {
         try { rememberContactsBatch(contacts) } catch {}
+    })
+
+    sock.ev.on('call', async (calls) => {
+        if (!Array.isArray(calls) || !calls.length) return
+        for (const call of calls) {
+            try {
+                await handleIncomingCallRejection({ sock, call })
+            } catch (err) {
+                console.warn('⚠️ Error handler call Stevia:', err?.message || err)
+            }
+        }
     })
 
     sock.ev.on('messages.upsert', async ({ messages }) => {

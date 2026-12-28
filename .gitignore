@@ -9,6 +9,7 @@ database/tts_cache
 database/tts_context_pools.json
 database/stevia_temper_state.json
 database/private_intro_sent.json
+database/stevia_todos.json
 bot/menu_greeting.ogg
 bot/menu_greeting.json
 bot/group_join_intro.ogg

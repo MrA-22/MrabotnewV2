@@ -236,9 +236,10 @@ export function allMenu({ senderName }) {
 
 🧠 *STEVIA AI & PENCARIAN*
 ┣ 🌸 stevia / .stevia (panggil langsung tanpa titik)
-┣ 🎙️ stevia vn <pesan> / sebut Stevia di VN
+┣ 🎙️ stevia vn <pesan> / sebut Stevia di VN (emosi adaptif otomatis)
 ┣ 🎭 stevia mode / gaya / speaker / speed / status / reset
-┣ 🧠 stevia inget <info> / memori · ingetin <waktu> <pesan>
+┣ 🧠 stevia inget <info> / memori · ingetin / tiap jam 8 pagi ingetin <pesan>
+┣ 📋 stevia catat todo <tugas> · todo · selesai todo <no> · hapus todo <no>
 ┣ 🎵 stevia puterin lagu <judul> · !lirik <judul>
 ┣ 📚 stevia cariin buku / artikel <judul> (reply angka → PDF)
 ┣ 🎬 stevia cariin film <judul> · .vid <kata kunci>
@@ -337,11 +338,12 @@ export function tutorialMenu() {
 ┃   *stevia status*, *stevia reset*
 ┃
 ┣ 🎙️ Sebut "Stevia" di Voice Note
-┃ ➜ Stevia dengar & balas langsung pakai VN suara cewek
+┃ ➜ Stevia dengar & balas langsung pakai VN suara cewek (emosi adaptif + auto tolak call/VC pakai VN & luluh saat bilang *maaf*/*sori*)
 ┃
-┣ 🧠 Memori & Pengingat
+┣ 🧠 Memori, Pengingat Rutin & To-Do
 ┃ ➜ *stevia inget <info>* · *stevia memori* · *stevia lupa memori*
-┃ ➜ *stevia ingetin 30 menit lagi <pesan>* · *stevia reminder*
+┃ ➜ *stevia ingetin 30 menit lagi <pesan>* · *stevia tiap jam 8 pagi ingetin kerja* · *reminder*
+┃ ➜ *stevia catat todo <tugas>* · *todo* · *selesai todo 1* · *hapus todo 1*
 ┃
 ┣ 🔎 Pencarian Pintar Stevia
 ┃ ➜ *stevia cariin buku <judul>* / *artikel <topik>* (reply angka → kirim PDF)

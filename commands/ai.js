@@ -22,7 +22,7 @@ import {
     detectAvailableOllamaModel,
     getOllamaConfig
 } from '../lib/localAI.js';
-import { synthesizeVoiceNoteOpus, isVoiceNoteCached, getCachedContextVn, queueBackgroundVoiceNote, registerContextTextReply, pickCachedContextTextReply, getTtsStatusLabel, getSpeakerPresetLabel, formatSpeakerPresetList, getOrCreateGreetingVn, isGreetingVnCached, getGreetingVnText, getOrCreateGroupJoinIntroVn, isGroupJoinIntroVnCached, getGroupJoinIntroText } from '../lib/tts.js';
+import { synthesizeVoiceNoteOpus, isVoiceNoteCached, getCachedContextVn, queueBackgroundVoiceNote, registerContextTextReply, pickCachedContextTextReply, getTtsStatusLabel, getSpeakerPresetLabel, formatSpeakerPresetList, getOrCreateGreetingVn, isGreetingVnCached, getGreetingVnText, getOrCreateGroupJoinIntroVn, isGroupJoinIntroVnCached, getGroupJoinIntroText, detectVoiceEmotionProfile } from '../lib/tts.js';
 import { transcribeVoiceNote, getSttStatus } from '../lib/stt.js';
 import {
     getUserMemory,
@@ -40,6 +40,16 @@ import {
     cancelReminderByIndex,
     formatReminderListText
 } from '../lib/steviaReminder.js';
+import {
+    parseTodoAddRequest,
+    getUserTodos,
+    addTodos,
+    markTodoDoneByIndex,
+    deleteTodoByIndex,
+    clearTodos,
+    buildTodoPromptHint,
+    formatTodoListText
+} from '../lib/steviaTodo.js';
 import { play, downloaderCommand } from './downloader.js';
 import { lirik } from './lirik_ai.js';
 import {
@@ -55,11 +65,13 @@ import {
 import {
     recordSteviaCall,
     recordCommandBurst,
+    tryForgiveUser,
     markUserTaskStart,
     markUserTaskEnd,
     getUserActiveTask,
     pickBusyScold,
-    cleanDisplayUsername
+    cleanDisplayUsername,
+    withCallerName
 } from '../lib/steviaTemper.js';
 
 const SEARCH_SESSION_TTL = 15 * 60 * 1000;
@@ -280,10 +292,11 @@ function buildJakartaTimePromptHint() {
 function buildSteviaFictionalLifeHint() {
     const { hour } = getJakartaTimeInfo();
     let currentActivity = 'santai di kosan';
-    if (hour >= 0 && hour < 5) currentActivity = 'susah tidur di kosan';
+    if (hour >= 0 && hour < 5) currentActivity = 'udah agak ngantuk di kosan, suasana larut malam';
     else if (hour >= 5 && hour < 11) currentActivity = 'pagi di kosan, siap-siap kuliah';
     else if (hour >= 11 && hour < 15) currentActivity = 'istirahat siang di kosan';
     else if (hour >= 15 && hour < 18) currentActivity = 'santai sore di kosan';
+    else if (hour >= 23) currentActivity = 'mulai ngantuk larut malam di kosan, santai di kasur';
     else currentActivity = 'rebahan malam di kosan';
 
     return `Identitasmu: Kamu bernama Stevia (cewek 21 thn, asli Bandung, ngekos di Jaksel, kuliah DKV + freelance desain, suka es kopi susu gula aren, punya kucing oranye Mochi). Aktivitas sekarang: ${currentActivity}. Kamu manusia biasa (bukan bot/AI).`;
@@ -437,20 +450,29 @@ export async function sendTemperReply({ sock, msg, from, temper }) {
     const text = String(temper.reply || '').trim();
     if (!text) return true;
 
+    const isForgive = Boolean(temper.isForgive);
+    const isAngry = !isForgive && (temper.emotion || 'angry') === 'angry';
+
     if (temper.useVn) {
         const prefs = getChatAiPrefs(from);
         const stopRecording = startBriefRecordingPresence(sock, from);
-        const isAngry = (temper.emotion || 'angry') === 'angry';
-        const variantSpeed = temper.speed || Math.min(1.15, Math.max(1.06, 1.07 + ((temper.variantIdx || 0) % 5) * 0.02));
+        const variantSpeed = temper.speed || (isForgive
+            ? 0.98
+            : Math.min(1.15, Math.max(1.06, 1.07 + ((temper.variantIdx || 0) % 5) * 0.02)));
         const useSpeed = prefs.speechSpeed
             ? (isAngry ? Math.min(1.28, prefs.speechSpeed * 1.08) : prefs.speechSpeed)
             : variantSpeed;
-        console.log(`😡 Stevia Angry VN [varian ${(temper.variantIdx >= 0 ? temper.variantIdx : 0) + 1}/10 · call #${temper.count || '-'}] ke ${from}`);
+        const ttsEmotion = isForgive ? 'playful' : (isAngry ? 'angry' : 'neutral');
+        if (isForgive) {
+            console.log(`🥹 Stevia Forgive VN [varian ${(temper.variantIdx >= 0 ? temper.variantIdx : 0) + 1}/8] ke ${from}`);
+        } else {
+            console.log(`😡 Stevia Angry VN [varian ${(temper.variantIdx >= 0 ? temper.variantIdx : 0) + 1}/10 · call #${temper.count || '-'}] ke ${from}`);
+        }
         try {
             const vn = await synthesizeVoiceNoteOpus(text, {
                 sid: prefs.speakerId,
                 speed: useSpeed,
-                emotion: isAngry ? 'angry' : 'neutral',
+                emotion: ttsEmotion,
                 cfgStrength: isAngry ? 2.55 : null,
                 maxChars: 550
             });
@@ -463,12 +485,29 @@ export async function sendTemperReply({ sock, msg, from, temper }) {
             return true;
         } catch (err) {
             stopRecording?.();
-            console.warn('⚠️ Gagal kirim VN marah Stevia, fallback teks:', err.message);
+            console.warn(`⚠️ Gagal kirim VN ${isForgive ? 'maaf' : 'marah'} Stevia, fallback teks:`, err.message);
         }
     }
 
-    console.log(`💬 Stevia Angry Chat [varian ${(temper.variantIdx >= 0 ? temper.variantIdx : 0) + 1} · call #${temper.count || '-'}] ke ${from}`);
+    if (isForgive) {
+        console.log(`💬 Stevia Forgive Chat [varian ${(temper.variantIdx >= 0 ? temper.variantIdx : 0) + 1}/8] ke ${from}`);
+    } else {
+        console.log(`💬 Stevia Angry Chat [varian ${(temper.variantIdx >= 0 ? temper.variantIdx : 0) + 1} · call #${temper.count || '-'}] ke ${from}`);
+    }
     await sock.sendMessage(from, { text }, { quoted: msg });
+    return true;
+}
+
+async function maybeHandleApologyAfterScold({ sock, msg, from, temperKey, rawText = '', activeName = '', forcedChannel = null }) {
+    const channelArg = forcedChannel === 'vn' || forcedChannel === 'chat' ? forcedChannel : null;
+    const forgive = tryForgiveUser(from, temperKey, rawText, activeName, { forcedChannel: channelArg });
+    if (!forgive) return false;
+    recordLocalAIExchange(
+        from,
+        activeName ? `${activeName}: ${String(rawText || '').trim()}` : String(rawText || '').trim(),
+        forgive.reply
+    );
+    await sendTemperReply({ sock, msg, from, temper: forgive });
     return true;
 }
 
@@ -477,11 +516,12 @@ function buildSteviaSystemPrompt(baseSystem, { mood = 'santai', senderJid = '', 
     const timeHint = buildJakartaTimePromptHint();
     const moodHint = STEVIA_MOOD_PRESETS[mood]?.hint || STEVIA_MOOD_PRESETS.santai.hint;
     const memHint = senderJid ? buildMemoryPromptHint(senderJid) : '';
+    const todoHint = senderJid ? buildTodoPromptHint(senderJid) : '';
     const cleanSender = cleanDisplayUsername(senderName);
     const userHint = cleanSender
         ? `Nama kamu tetap Stevia. Lawan bicaramu sekarang bernama "${cleanSender}" (JANGAN pernah mengaku namamu "${cleanSender}", dan DILARANG memanggil ${cleanSender} dengan sebutan "Stevia" atau "Stevi"). Sapa "${cleanSender}" secara natural bila cocok.`
         : 'Nama kamu tetap Stevia. DILARANG memanggil lawan bicaramu dengan sebutan "Stevia" atau "Stevi".';
-    return [baseSystem, lifeHint, userHint, timeHint, moodHint, memHint].filter(Boolean).join('\n');
+    return [baseSystem, lifeHint, userHint, timeHint, moodHint, memHint, todoHint].filter(Boolean).join('\n');
 }
 
 function getSenderIdFromMsg(msg, fallback = '') {
@@ -1195,6 +1235,23 @@ function parseSteviaControl(rawBody = '', { strictBare = false } = {}) {
         if (delRem) {
             return { type: 'reminder_cancel', index: Number(delRem[1]) };
         }
+        if (/^(?:(?:daftar|list|cek)\s+)?(?:to[\s-]?do(?:\s+list)?|daftar\s+tugas|list\s+tugas|tugas(?:ku)?|catatan\s+tugas)$/i.test(lower)) {
+            return { type: 'todo_list' };
+        }
+        const doneTodo = lower.match(/^(?:(?:selesai|beres|kelar|done|centang|ceklis)\s+(?:to[\s-]?do|tugas)|(?:to[\s-]?do|tugas)\s+(?:selesai|beres|kelar|done))\s*#?(\d+)$/i);
+        if (doneTodo) {
+            return { type: 'todo_done', index: Number(doneTodo[1]) };
+        }
+        const delTodo = lower.match(/^(?:hapus|delete|del|batal(?:kan|in)?)\s+(?:to[\s-]?do|tugas)\s*#?(\d+)$/i);
+        if (delTodo) {
+            return { type: 'todo_delete', index: Number(delTodo[1]) };
+        }
+        if (/^(?:hapus|bersih(?:in|kan)|clear)\s+(?:to[\s-]?do|tugas)\s+(?:yang\s+)?(?:udah\s+|sudah\s+)?selesai$/i.test(lower)) {
+            return { type: 'todo_clear_done' };
+        }
+        if (/^(?:(?:hapus|bersih(?:in|kan)|clear|reset)\s+(?:semua\s+)?(?:to[\s-]?do|tugas)|(?:to[\s-]?do|tugas)\s+(?:reset|clear))$/i.test(lower)) {
+            return { type: 'todo_clear' };
+        }
         if (/^(?:(?:daftar|list|preset)\s+(?:speaker|suara|voice)|speaker|suara)$/i.test(lower)) {
             return { type: 'speaker_list' };
         }
@@ -1589,6 +1646,53 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
         return true;
     }
 
+    if (control.type === 'todo_list') {
+        await sock.sendMessage(from, {
+            text: formatTodoListText(senderJid, senderName)
+        }, { quoted: msg });
+        return true;
+    }
+
+    if (control.type === 'todo_done') {
+        const updated = markTodoDoneByIndex(senderJid, control.index);
+        await sock.sendMessage(from, {
+            text: updated
+                ? `Sip, tugas *${updated.text}* ditandai selesai ✅.`
+                : `To-do nomor *${control.index}* nggak ditemukan. Cek pakai *stevia todo*.`
+        }, { quoted: msg });
+        return true;
+    }
+
+    if (control.type === 'todo_delete') {
+        const removed = deleteTodoByIndex(senderJid, control.index);
+        await sock.sendMessage(from, {
+            text: removed
+                ? `Oke, to-do *${removed.text}* sudah dihapus.`
+                : `To-do nomor *${control.index}* nggak ditemukan. Cek pakai *stevia todo*.`
+        }, { quoted: msg });
+        return true;
+    }
+
+    if (control.type === 'todo_clear_done') {
+        const count = clearTodos(senderJid, { doneOnly: true });
+        await sock.sendMessage(from, {
+            text: count
+                ? `Oke, *${count}* to-do yang sudah selesai dibersihkan.`
+                : `Belum ada to-do selesai yang perlu dibersihkan.`
+        }, { quoted: msg });
+        return true;
+    }
+
+    if (control.type === 'todo_clear') {
+        const count = clearTodos(senderJid, { doneOnly: false });
+        await sock.sendMessage(from, {
+            text: count
+                ? `Oke, semua (*${count}*) daftar to-do kamu sudah dihapus.`
+                : `Daftar to-do kamu memang masih kosong.`
+        }, { quoted: msg });
+        return true;
+    }
+
     if (control.type === 'speaker_list') {
         const prefs = getChatAiPrefs(from);
         await sock.sendMessage(from, {
@@ -1666,6 +1770,7 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
         const activeModel = detectedConn?.model || cfg.model;
         const stt = await getSttStatus();
         const remCount = listActiveRemindersForUser(from, senderJid).length;
+        const todoPending = getUserTodos(senderJid).filter(t => !t.done).length;
         const modeLabel = prefs.replyMode === 'vn' ? 'VN' : (prefs.replyMode === 'chat' ? 'Chat' : 'Auto (1 VN : 4 Chat)');
         const moodLabel = STEVIA_MOOD_PRESETS[prefs.mood]?.label || 'Santai';
         const nimbrungLabel = !prefs.nimbrung
@@ -1681,6 +1786,7 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
 │ 🎭 Gaya      : ${moodLabel}
 │ 🔊 Suara VN  : ${getTtsStatusLabel(prefs.speakerId)}
 │ ⏰ Pengingat : ${remCount} aktif
+│ 📋 To-Do     : ${todoPending} aktif
 │ 👂 Dengar VN : ${stt.available ? `🟢 ${stt.engine}` : '⚪ Belum aktif'}
 ╰⬣`
         }, { quoted: msg });
@@ -1699,6 +1805,8 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
 │ Fitur pintar:
 │ • *stevia inget <info>* · *memori* · *lupa memori*
 │ • *stevia ingetin 30 menit lagi <pesan>* · *reminder*
+│ • *stevia tiap jam 8 pagi ingetin kerja* (rutin harian)
+│ • *stevia catat todo <tugas>* · *todo* · *selesai todo 1*
 │ • *stevia puterin lagu <judul>* · *cuaca <kota>*
 │ • *stevia cari gambar <kata>* · *lirik <judul>*
 │ • *stevia downloadin <link>* (bisa juga reply link)
@@ -1864,9 +1972,14 @@ async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fr
     if (!skipTextPoolSave && ctxInfo.suspicious && replyText && replyText.length <= 400) {
         registerContextTextReply(ctxInfo.contextKey, replyText, ctxInfo.maxVariants);
     }
+    const voiceEmo = (!isLongForm && !isIntro)
+        ? detectVoiceEmotionProfile({ prompt, replyText, mood: prefs.mood, baseSpeed: prefs.speechSpeed })
+        : { emotion: 'neutral', speed: prefs.speechSpeed, cfgStrength: null };
     const ttsOpts = {
         sid: prefs.speakerId,
-        speed: prefs.speechSpeed,
+        speed: voiceEmo.speed ?? prefs.speechSpeed,
+        emotion: voiceEmo.emotion,
+        cfgStrength: voiceEmo.cfgStrength,
         maxChars: isLongForm ? Math.max(ttsMaxChars, 1800) : (isIntro ? 950 : 700),
         pauseMs: isLongForm ? 120 : 0,
         isLongForm,
@@ -1876,7 +1989,7 @@ async function sendSteviaReply({ sock, msg, from, prompt, replyText, channel, fr
     const isAutoMode = channel === 'default' && !fromIncomingVn && prefs.replyMode === 'auto';
     const suitableForBgVn = !isLongForm && isTextSuitableForVn(replyText, { isLongForm, isIntro });
     const cachedAvailable = suitableForBgVn && isVoiceNoteCached(replyText, ttsOpts);
-    const pooledContextVn = (!cachedAvailable && isAutoMode && !isLongForm && ctxInfo.contextKey)
+    const pooledContextVn = (!cachedAvailable && isAutoMode && !isLongForm && ctxInfo.contextKey && voiceEmo.emotion === 'neutral')
         ? getCachedContextVn(ctxInfo.contextKey, from, { minPoolSize: ctxInfo.maxVariants, maxVariants: ctxInfo.maxVariants })
         : null;
 
@@ -1959,6 +2072,23 @@ export async function steviaCommand({
         return handleSteviaControlAction({ sock, msg, from, control, senderName: activeName || senderName });
     }
 
+    // 1b. Check apology right after scold/spam ("stevia maaf", "maaf stevia", "stevia vn sori") BEFORE counting another call
+    if (body) {
+        const apologyChan = parseReplyChannel(body, detectedForced);
+        const apologized = await maybeHandleApologyAfterScold({
+            sock,
+            msg,
+            from,
+            temperKey,
+            rawText: apologyChan.prompt || body,
+            activeName,
+            forcedChannel: apologyChan.channel !== 'default'
+                ? apologyChan.channel
+                : (fromIncomingVn ? 'vn' : null)
+        });
+        if (apologized) return true;
+    }
+
     // Bare "stevia" / "stevi" -> instant greeting OR scold when spammed (4x+ VN)!
     if (!body) {
         const callTemper = recordSteviaCall(from, temperKey, activeName);
@@ -2028,7 +2158,7 @@ export async function steviaCommand({
         }
     }
 
-    // 2b. Check reminder/alarm intent: "stevia ingetin 30 menit lagi minum obat"
+    // 2b. Check reminder/alarm intent (one-shot or recurring): "stevia ingetin 30 menit lagi..." / "stevia tiap jam 8 pagi ingetin kerja"
     const reminderReq = parseReminderRequest(body);
     if (reminderReq) {
         const prefs = getChatAiPrefs(from);
@@ -2038,16 +2168,37 @@ export async function steviaCommand({
                 senderJid,
                 message: reminderReq.message,
                 dueAt: reminderReq.dueAt,
+                recurring: reminderReq.recurring || null,
                 preferVn: prefs.replyMode !== 'chat',
                 speakerId: prefs.speakerId,
                 speechSpeed: prefs.speechSpeed
             });
-            await sock.sendMessage(from, {
-                text: `Oke, nanti aku ingetin *${saved.message}* pada *${saved.whenLabel}* (${saved.inLabel} lagi).`
-            }, { quoted: msg });
+            const replyMsg = saved.recurringLabel
+                ? `Oke, jadwal rutin *${saved.message}* (*${saved.recurringLabel}*) sudah dipasang. Pengingat terdekat pada *${saved.whenLabel}* (${saved.inLabel} lagi).`
+                : `Oke, nanti aku ingetin *${saved.message}* pada *${saved.whenLabel}* (${saved.inLabel} lagi).`;
+            await sock.sendMessage(from, { text: replyMsg }, { quoted: msg });
         } catch (remErr) {
             await sock.sendMessage(from, {
                 text: remErr.message || 'Gagal menyimpan pengingat.'
+            }, { quoted: msg });
+        }
+        return true;
+    }
+
+    // 2b-ii. Check personal To-Do add intent: "stevia catat todo beli kopi"
+    const todoItems = parseTodoAddRequest(body);
+    if (todoItems) {
+        try {
+            const res = addTodos(senderJid, todoItems);
+            const textReply = res.added.length === 0
+                ? 'Catatan tugas itu sudah ada di daftar to-do kamu.'
+                : (res.added.length === 1
+                    ? `Oke, to-do ditambahkan: *${res.added[0].text}* (${res.pendingCount} tugas aktif).`
+                    : `Oke, *${res.added.length}* to-do ditambahkan: ${res.added.map(t => `*${t.text}*`).join(', ')} (${res.pendingCount} tugas aktif).`);
+            await sock.sendMessage(from, { text: textReply }, { quoted: msg });
+        } catch (todoErr) {
+            await sock.sendMessage(from, {
+                text: todoErr.message || 'Gagal menyimpan daftar to-do.'
             }, { quoted: msg });
         }
         return true;
@@ -2423,6 +2574,24 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         return handleSteviaControlAction({ sock, msg, from, control: bareControl, senderName: activeName || senderName });
     }
 
+    // 2b. Check apology after being scolded even without "stevia" prefix (e.g. "maaf", "sori", "maaf ya")
+    const senderJidEarly = msg?.key?.participant || msg?.key?.remoteJid || from;
+    const temperKeyEarly = resolveTemperUserKey(msg, senderJidEarly);
+    const apologizedBare = await maybeHandleApologyAfterScold({
+        sock,
+        msg,
+        from,
+        temperKey: temperKeyEarly,
+        rawText: cleanText,
+        activeName
+    });
+    if (apologizedBare) {
+        if (isGroup) {
+            recordGroupContextLine(from, activeName || senderName, cleanText);
+        }
+        return true;
+    }
+
     const prefs = getChatAiPrefs(from);
     if (!prefs.autoReply) return false;
 
@@ -2454,6 +2623,51 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         const senderJid = msg?.key?.participant || msg?.key?.remoteJid || from;
         const temperKey = resolveTemperUserKey(msg, senderJid);
         const { channel, prompt: cleanPrompt } = parseReplyChannel(cleanText);
+        const pcControl = parseSteviaControl(cleanPrompt, { strictBare: false });
+        if (pcControl && ['todo_list', 'todo_done', 'todo_delete', 'todo_clear_done', 'todo_clear', 'reminder_list', 'reminder_cancel'].includes(pcControl.type)) {
+            return handleSteviaControlAction({ sock, msg, from, control: pcControl, senderName: activeName });
+        }
+        const pcReminderReq = parseReminderRequest(cleanPrompt);
+        if (pcReminderReq) {
+            try {
+                const saved = addReminder({
+                    chatId: from,
+                    senderJid,
+                    message: pcReminderReq.message,
+                    dueAt: pcReminderReq.dueAt,
+                    recurring: pcReminderReq.recurring || null,
+                    preferVn: prefs.replyMode !== 'chat',
+                    speakerId: prefs.speakerId,
+                    speechSpeed: prefs.speechSpeed
+                });
+                const replyMsg = saved.recurringLabel
+                    ? `Oke, jadwal rutin *${saved.message}* (*${saved.recurringLabel}*) sudah dipasang. Pengingat terdekat pada *${saved.whenLabel}* (${saved.inLabel} lagi).`
+                    : `Oke, nanti aku ingetin *${saved.message}* pada *${saved.whenLabel}* (${saved.inLabel} lagi).`;
+                await sock.sendMessage(from, { text: replyMsg }, { quoted: msg });
+            } catch (remErr) {
+                await sock.sendMessage(from, {
+                    text: remErr.message || 'Gagal menyimpan pengingat.'
+                }, { quoted: msg });
+            }
+            return true;
+        }
+        const pcTodoItems = parseTodoAddRequest(cleanPrompt);
+        if (pcTodoItems) {
+            try {
+                const res = addTodos(senderJid, pcTodoItems);
+                const textReply = res.added.length === 0
+                    ? 'Catatan tugas itu sudah ada di daftar to-do kamu.'
+                    : (res.added.length === 1
+                        ? `Oke, to-do ditambahkan: *${res.added[0].text}* (${res.pendingCount} tugas aktif).`
+                        : `Oke, *${res.added.length}* to-do ditambahkan: ${res.added.map(t => `*${t.text}*`).join(', ')} (${res.pendingCount} tugas aktif).`);
+                await sock.sendMessage(from, { text: textReply }, { quoted: msg });
+            } catch (todoErr) {
+                await sock.sendMessage(from, {
+                    text: todoErr.message || 'Gagal menyimpan daftar to-do.'
+                }, { quoted: msg });
+            }
+            return true;
+        }
         learnFromUserMessage(senderJid, cleanPrompt);
         const longReq = detectLongFormRequest(cleanPrompt, from);
         if (!longReq && isSimpleGreetingPrompt(cleanPrompt)) {
@@ -3244,3 +3458,105 @@ export async function sendGroupJoinIntroVn({ sock, groupId }) {
         return false;
     }
 }
+
+const handledCallIds = new Map();
+const callVnCooldownMap = new Map();
+const CALL_DEDUPE_TTL_MS = 2 * 60 * 1000;
+const CALL_VN_COOLDOWN_MS = 15 * 1000;
+
+const VOICE_CALL_REJECT_SCRIPTS = [
+    'Maaf ya, teleponnya aku matiin dulu soalnya aku lagi nggak bisa angkat call sekarang. Chat atau kirim voice note aja ya!',
+    'Eh, sori banget ya aku lagi nggak bisa terima call dulu nih. Ketik aja di chat atau kirim VN biar langsung aku sahutin!',
+    'Waduh maaf ya, aku lagi nggak bisa angkat telepon dulu. Ngobrol lewat chat atau VN aja yuk!',
+    'Jangan di-call dulu ya, aku lagi nggak bisa terima telepon sekarang. Chat aja langsung biar cepet aku bales!'
+];
+
+const VIDEO_CALL_REJECT_SCRIPTS = [
+    'Maaf ya, video call-nya aku matiin dulu soalnya aku lagi nggak bisa angkat video call sekarang. Chat atau kirim voice note aja ya!',
+    'Eh, sori banget ya aku lagi nggak bisa terima video call dulu nih. Ketik aja di chat atau kirim VN biar langsung aku bales!',
+    'Waduh maaf ya, aku lagi nggak bisa video call sekarang. Kita ngobrol lewat chat atau VN aja ya!',
+    'Jangan di-video call dulu ya, aku lagi nggak bisa VC sekarang. Chat aja langsung nanti langsung aku respon kok!'
+];
+
+export async function handleIncomingCallRejection({ sock, call }) {
+    if (!sock || !call || !call.id || !call.from) return false;
+    if (call.offline) return false;
+    if (call.status !== 'offer') return false;
+
+    const now = Date.now();
+    if (handledCallIds.has(call.id)) return false;
+    handledCallIds.set(call.id, now);
+    if (handledCallIds.size > 300) {
+        for (const [cid, ts] of handledCallIds.entries()) {
+            if (now - ts > CALL_DEDUPE_TTL_MS) handledCallIds.delete(cid);
+        }
+    }
+
+    const isVideo = Boolean(call.isVideo);
+    const targetChat = call.isGroup && call.groupJid
+        ? call.groupJid
+        : (call.callerPn || call.chatId || call.from);
+    const callerKey = resolveToMainId(call.callerPn || call.from || targetChat) || String(call.from);
+    const cachedName = getCachedContactName(call.callerPn || call.from) || getCachedContactName(targetChat) || '';
+    const callerName = cleanDisplayUsername(cachedName);
+
+    try {
+        if (typeof sock.rejectCall === 'function') {
+            await sock.rejectCall(call.id, call.from);
+        }
+    } catch (rejErr) {
+        console.warn(`⚠️ Gagal reject ${isVideo ? 'video call' : 'call'} (${call.id}):`, rejErr?.message || rejErr);
+    }
+
+    const lastVnAt = callVnCooldownMap.get(callerKey) || 0;
+    if (now - lastVnAt < CALL_VN_COOLDOWN_MS) {
+        console.log(`📵 Stevia Auto-Reject ${isVideo ? 'Video Call' : 'Call'} dari ${callerName || callerKey} (cooldown VN)`);
+        return true;
+    }
+    callVnCooldownMap.set(callerKey, now);
+    if (callVnCooldownMap.size > 200) {
+        for (const [ck, ts] of callVnCooldownMap.entries()) {
+            if (now - ts > 10 * 60 * 1000) callVnCooldownMap.delete(ck);
+        }
+    }
+
+    const pool = isVideo ? VIDEO_CALL_REJECT_SCRIPTS : VOICE_CALL_REJECT_SCRIPTS;
+    const rawScript = pool[Math.floor(Math.random() * pool.length)];
+    const script = withCallerName(rawScript, callerName);
+    const prefs = getChatAiPrefs(targetChat);
+    const voiceEmo = detectVoiceEmotionProfile({
+        prompt: isVideo ? 'video call' : 'call telepon',
+        replyText: script,
+        mood: prefs.mood
+    });
+
+    console.log(`📵 Stevia Auto-Reject ${isVideo ? 'Video Call' : 'Call'} dari ${callerName || targetChat} -> kirim VN`);
+    const stopRecording = startBriefRecordingPresence(sock, targetChat);
+    try {
+        const vn = await synthesizeVoiceNoteOpus(script, {
+            sid: prefs.speakerId,
+            speed: prefs.speechSpeed || voiceEmo.speed,
+            emotion: voiceEmo.emotion !== 'neutral' ? voiceEmo.emotion : 'playful',
+            cfgStrength: voiceEmo.cfgStrength,
+            maxChars: 420
+        });
+        stopRecording?.();
+        await sock.sendMessage(targetChat, {
+            audio: vn.buffer,
+            mimetype: vn.mimetype,
+            ptt: true
+        });
+        recordLocalAIExchange(
+            targetChat,
+            `${callerName || 'User'}: [${isVideo ? 'Video Call' : 'Call'} masuk]`,
+            script
+        );
+        return true;
+    } catch (err) {
+        stopRecording?.();
+        console.warn(`⚠️ Gagal kirim VN tolak ${isVideo ? 'video call' : 'call'}, fallback teks:`, err?.message || err);
+        await sock.sendMessage(targetChat, { text: script }).catch(() => {});
+        return true;
+    }
+}
+
