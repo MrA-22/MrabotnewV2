@@ -4,7 +4,7 @@ import { extractMessageContent, areJidsSameUser } from '@whiskeysockets/baileys'
 import { menuCommand, allMenu, menuStiker, tutorialMenu } from '../commands/menu.js';
 import { ownerCommand } from '../commands/owner.js';
 import { adminMenuCommand } from '../commands/admin.js';
-import { steviaCommand, handleIncomingVoiceNote, gambarCommand, cuacaCommand, vidCommand, handleAutoAIChat, handleSteviaSearchSelection } from '../commands/ai.js';
+import { steviaCommand, handleIncomingVoiceNote, gambarCommand, cuacaCommand, vidCommand, handleAutoAIChat, handleSteviaSearchSelection, resolveSpeakerUsername, sendTemperReply } from '../commands/ai.js';
 import { recordCommandBurst, getUserActiveTask, pickBusyScold } from '../lib/steviaTemper.js';
 import { downloaderCommand, play, handlePlaySelection, Apk } from '../commands/downloader.js';
 import { lirik } from '../commands/lirik_ai.js';
@@ -217,7 +217,7 @@ export default async function messageHandler(m, sock,) {
     const cmd = isCommand ? fullArgs[0].toLowerCase() : '';
     const args = fullArgs.slice(1); // <-- args sebagai array
 
-    const senderName = msg.pushName || "Pengguna";
+    const senderName = resolveSpeakerUsername(msg, msg.pushName || '') || "Pengguna";
     const senderJid = msg.key.participant || msg.key.remoteJid || "";
     const sender = senderJid.split('@')[0].split(':')[0];
     const reply = (text) => sock.sendMessage(from, { text }, { quoted: msg });
@@ -232,22 +232,22 @@ export default async function messageHandler(m, sock,) {
         if (completedRstAudio) return;
     }
 
-    // CEK SPAM / COMMAND BERTUMPUK (kecuali kontrol penting & menu dasar)
-    if (isCommand && !["menu", "allmenu", "profil", "daftar", "stevia", "stevi", "steviavn", "stevivn", "setlimit", "addlimit", "remlimit"].includes(cmd)) {
+    // CEK SPAM / COMMAND BERTUMPUK (4x+ marah pakai VN + sebut username; stevia command punya tracker sendiri)
+    if (isCommand && !["stevia", "stevi", "steviavn", "stevivn", "setlimit", "addlimit", "remlimit"].includes(cmd)) {
         const heavyCmds = ["media", "play", "gam", "vid", "vids", "apk", "lirik", "cuaca", "stiker", "s", "sticker", "brat", "stmm", "stnim", "stkrnim", "toimg"];
         if (heavyCmds.includes(cmd)) {
             const activeTask = getUserActiveTask(from, senderJid);
             if (activeTask && cmd !== "media" && cmd !== "play") {
                 return sock.sendMessage(from, {
-                    text: pickBusyScold(activeTask.label, `${from}:${senderJid}`)
+                    text: pickBusyScold(activeTask.label, `${from}:${senderJid}`, senderName)
                 }, { quoted: msg });
             }
-            const burst = recordCommandBurst(from, senderJid);
-            if (burst.silent) return;
-            if (burst.annoyed && burst.reply) {
-                await sock.sendMessage(from, { text: burst.reply }, { quoted: msg });
-                if (burst.block) return;
-            }
+        }
+        const burst = recordCommandBurst(from, senderJid, senderName);
+        if (burst.silent) return;
+        if (burst.annoyed && burst.reply) {
+            await sendTemperReply({ sock, msg, from, temper: burst });
+            if (burst.block) return;
         }
     }
 

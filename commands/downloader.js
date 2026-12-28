@@ -125,7 +125,7 @@ export async function downloaderCommand({ sock, msg, from, text }) {
 
     const activeTask = getUserActiveTask(from, rawId || userId);
     if (downloadingUsers.has(userId) || activeTask) {
-        const scold = pickBusyScold(activeTask?.label || "download media", `${from}:${rawId || userId}`);
+        const scold = pickBusyScold(activeTask?.label || "download media", `${from}:${rawId || userId}`, msg?.pushName || "");
         return sock.sendMessage(from, {
             text: scold
         }, { quoted: msg });
@@ -442,7 +442,7 @@ async function downloadAndSendTrack(sock, msg, from, track) {
     const activeTask = getUserActiveTask(from, senderRaw);
     if (downloadingUsers.has(senderKey) || activeTask) {
         await sock.sendMessage(from, {
-            text: pickBusyScold(activeTask?.label || "download lagu", `${from}:${senderRaw}`)
+            text: pickBusyScold(activeTask?.label || "download lagu", `${from}:${senderRaw}`, msg?.pushName || "")
         }, { quoted: msg });
         return;
     }
