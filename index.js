@@ -18,7 +18,7 @@ import { isLocalAIOnline, getOllamaConfig, detectAvailableOllamaModel, resetLoca
 import { prewarmTtsEngines, getTtsStatusLabel, SUPERTONIC_SPEAKER_PRESETS, getPreferredTtsEngine, isF5TtsReady } from './lib/tts.js'
 import { getSttStatus } from './lib/stt.js'
 import { startSteviaReminderScheduler } from './lib/steviaReminder.js'
-import { sendGroupJoinIntroVn, STEVIA_MOOD_PRESETS, getChatAiPrefs, updateChatAiPrefs, loadAiChatConfig, handleIncomingCallReject } from './commands/ai.js'
+import { sendGroupJoinIntroVn, STEVIA_MOOD_PRESETS, ALL_PRIVATE_CHATS_KEY, getChatAiPrefs, updateChatAiPrefs, loadAiChatConfig, handleIncomingCallReject } from './commands/ai.js'
 const origLog = console.log
 import express from "express";
 import qrcode from "qrcode"; 
@@ -1211,6 +1211,15 @@ app.get("/api/stevia", async (req, res) => {
         const aiCfg = loadAiChatConfig();
         const chatMap = new Map();
 
+        chatMap.set(ALL_PRIVATE_CHATS_KEY, {
+            id: ALL_PRIVATE_CHATS_KEY,
+            name: "Semua Chat Pribadi",
+            subtitle: "Berlaku untuk semua chat pribadi (PC)",
+            type: "private_global",
+            size: 0,
+            prefs: getChatAiPrefs(ALL_PRIVATE_CHATS_KEY)
+        });
+
         for (const g of Array.isArray(groups) ? groups : []) {
             if (!g?.id) continue;
             chatMap.set(g.id, {
@@ -1223,12 +1232,11 @@ app.get("/api/stevia", async (req, res) => {
         }
 
         for (const cid of Object.keys(aiCfg)) {
-            if (!cid || chatMap.has(cid)) continue;
-            const isGroup = cid.endsWith("@g.us");
+            if (!cid || !cid.endsWith("@g.us") || chatMap.has(cid)) continue;
             chatMap.set(cid, {
                 id: cid,
-                name: isGroup ? cid : `Chat Pribadi (${cid.split("@")[0]})`,
-                type: isGroup ? "group" : "private",
+                name: cid,
+                type: "group",
                 size: 0,
                 prefs: getChatAiPrefs(cid)
             });
