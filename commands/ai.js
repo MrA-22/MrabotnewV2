@@ -527,7 +527,7 @@ function getSenderIdFromMsg(msg, fallback = '') {
 export function getChatAiPrefs(from) {
     const cfg = loadAiChatConfig();
     const entry = cfg[from] || {};
-    const mode = ['chat', 'vn', 'auto'].includes(entry.replyMode) ? entry.replyMode : 'auto';
+    const mode = ['chat', 'vn', 'auto', 'auto2'].includes(entry.replyMode) ? entry.replyMode : 'auto';
     const mood = STEVIA_MOOD_PRESETS[entry.mood] ? entry.mood : 'santai';
     const rawSid = Number(entry.speakerId);
     const speakerId = Number.isFinite(rawSid) ? Math.max(0, Math.min(9, Math.round(rawSid))) : null;
@@ -536,7 +536,7 @@ export function getChatAiPrefs(from) {
     return {
         autoReply: entry.autoReply !== false,   // default ON (PC & reply/mention di grup)
         nimbrung: entry.nimbrung !== false,     // default ON (nimbrung di grup)
-        replyMode: mode,                        // 'auto' (Jarang VN · 1 VN : 4 Chat) | 'chat' | 'vn'
+        replyMode: mode,                        // 'auto' (1 VN : 4 Chat) | 'auto2' (1 VN : 2 Chat) | 'chat' | 'vn'
         mood,                                   // 'santai' | 'kalem' | 'ceria' | 'serius' | 'humoris'
         speakerId,                              // null = pakai default SUPERTONIC_SID (4)
         speechSpeed                             // null = pakai default (1.05x)
@@ -1285,6 +1285,9 @@ function parseSteviaControl(rawBody = '', { strictBare = false } = {}) {
         if (/^(?:mode\s+(?:(?:balas|jawab)\s+)?)?(?:chat|teks|text)$/i.test(lower) || /^(?:balas|jawab)\s+(?:pake|pakai|via|di)?\s*(?:chat|teks|text)$/i.test(lower)) {
             return { type: 'mode', mode: 'chat' };
         }
+        if (/^(?:mode\s+(?:(?:balas|jawab)\s+)?)?(?:auto2|1vn2chat|1:2)$/i.test(lower) || /^(?:balas|jawab)\s+(?:auto2|1vn2chat|1:2)$/i.test(lower)) {
+            return { type: 'mode', mode: 'auto2' };
+        }
         if (/^(?:mode\s+(?:(?:balas|jawab)\s+)?)?(?:auto|bebas|campur|normal)$/i.test(lower) || /^(?:balas|jawab)\s+(?:auto|bebas|campur|normal)$/i.test(lower)) {
             return { type: 'mode', mode: 'auto' };
         }
@@ -1556,12 +1559,13 @@ function parseReplyChannel(body = '', forcedChannel = null) {
 
 const autoVnBagMap = new Map();
 
-function pickAutoReplyIsVn(chatId = 'global') {
+function pickAutoReplyIsVn(chatId = 'global', mode = 'auto') {
     const key = String(chatId || 'global');
     let bag = autoVnBagMap.get(key);
+    const isMode2 = mode === 'auto2';
     if (!bag || !bag.length) {
-        // Text-first ratio (1 VN : 4 Chat) per 5 replies, shuffled like a real person who rarely sends VN
-        bag = [true, false, false, false, false];
+        // Ratio 1 VN : 2 Chat for auto2, or 1 VN : 4 Chat for auto
+        bag = isMode2 ? [true, false, false] : [true, false, false, false, false];
         for (let i = bag.length - 1; i > 0; i--) {
             const j = Math.floor(Math.random() * (i + 1));
             [bag[i], bag[j]] = [bag[j], bag[i]];
@@ -1595,7 +1599,7 @@ function shouldSendAsVoiceNote({ from, channel, fromIncomingVn, replyMode, reply
     if (isLongForm) return false;
     if (!isTextSuitableForVn(replyText, { isLongForm, isIntro })) return false;
     if (!cachedAvailable) return false;
-    return pickAutoReplyIsVn(from);
+    return pickAutoReplyIsVn(from, replyMode);
 }
 
 async function handleSteviaControlAction({ sock, msg, from, control, senderName = 'Kamu' }) {
@@ -1731,7 +1735,11 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
 
     if (control.type === 'mode') {
         updateChatAiPrefs(from, { replyMode: control.mode });
-        const label = control.mode === 'vn' ? 'Selalu Voice Note' : (control.mode === 'chat' ? 'Selalu Chat Teks' : 'Auto (Utamakan Chat · Jarang VN 1:4)');
+        const label = control.mode === 'vn'
+            ? 'Selalu Voice Note'
+            : (control.mode === 'chat'
+                ? 'Selalu Chat Teks'
+                : (control.mode === 'auto2' ? 'Auto (Rasio 1 VN : 2 Chat)' : 'Auto (Rasio 1 VN : 4 Chat)'));
         await sock.sendMessage(from, {
             text: `Mode balasan Stevia sekarang: *${label}*.`
         }, { quoted: msg });
@@ -1766,7 +1774,7 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
         const stt = await getSttStatus();
         const remCount = listActiveRemindersForUser(from, senderJid).length;
         const todoPending = getUserTodos(senderJid).filter(t => !t.done).length;
-        const modeLabel = prefs.replyMode === 'vn' ? 'VN' : (prefs.replyMode === 'chat' ? 'Chat' : 'Auto (1 VN : 4 Chat)');
+        const modeLabel = prefs.replyMode === 'vn' ? 'VN' : (prefs.replyMode === 'chat' ? 'Chat' : (prefs.replyMode === 'auto2' ? 'Auto (1 VN : 2 Chat)' : 'Auto (1 VN : 4 Chat)'));
         const moodLabel = STEVIA_MOOD_PRESETS[prefs.mood]?.label || 'Santai';
         const nimbrungLabel = !prefs.nimbrung
             ? 'OFF'
