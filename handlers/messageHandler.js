@@ -8,7 +8,7 @@ import { steviaCommand, handleIncomingVoiceNote, gambarCommand, cuacaCommand, vi
 import { recordCommandBurst, getUserActiveTask, pickBusyScold, isApologyMessage, isUserInAngryMode } from '../lib/steviaTemper.js';
 import { downloaderCommand, play, handlePlaySelection, Apk } from '../commands/downloader.js';
 import { lirik } from '../commands/lirik_ai.js';
-import { userCommands, claimVidCommand, tflimitCommand, addLimitCommand, setLimitCommand, remLimitCommand, grantAutoXp } from "../commands/user.js";
+import { userCommands, claimVidCommand, tflimitCommand, addLimitCommand, setLimitCommand, remLimitCommand, grantAutoXp, isOwner } from "../commands/user.js";
 import { bucinCommands } from "../commands/bucin.js";
 import {
     funCommands,
@@ -32,6 +32,7 @@ import { handleVerificationMessage } from '../lib/groupModeration.js';
 import { parseSteviaGroupControl, buildSyntheticGroupMsg } from '../lib/steviaGroupControl.js';
 import { recordIncomingUserPhoto, isPdfSessionActive } from '../lib/steviaImgToPdf.js';
 import { extractUrlsFromText, inspectUrlSafety, formatLinkInspectionReply, shouldNotifyAutoGroupCheck, shouldSkipRecentGroupCheck } from '../lib/steviaLinkGuard.js';
+import { dispatchChannelPromos, getCurrentWibPromoPeriod } from '../lib/steviaChannelPromo.js';
 import { groupConfig } from '../moduls/config.js';
 const groupCache = new Map();
 
@@ -53,9 +54,11 @@ async function getGroupMetadataCached(jid, sock) {
 
 export default async function messageHandler(m, sock,) {
     const msg = m;
-    if (!msg.message || (msg.key && msg.key.remoteJid === "status@broadcast")) return;
+    const from = msg.key?.remoteJid || "";
+    if (!msg.message || !from || from === "status@broadcast" || from.endsWith("@newsletter") || from.endsWith("@broadcast")) return;
+    // ANTI SPAM — Jangan balas/react pesan bot sendiri (termasuk Assalamualaikum)
+    if (msg.key?.fromMe) return;
 
-    const from = msg.key.remoteJid;
     const isGroup = from.endsWith("@g.us");
     const metadata = isGroup ? await getGroupMetadataCached(from, sock) : null;
     // ======================
@@ -125,8 +128,6 @@ export default async function messageHandler(m, sock,) {
         }
         return;
     }
-    // ANTI SPAM — Jangan balas pesan bot sendiri
-    if (msg.key.fromMe) return;
 
     // VERIFIKASI MEMBER BARU GRUP + ANTI-BOT SHIELD (cek sebelum aturan sapaan/AI/command)
     if (isGroup) {
@@ -465,6 +466,22 @@ export default async function messageHandler(m, sock,) {
     // COMMAND AI (STEVIA)
     if (["stevia", "stevi", "steviavn", "stevivn"].includes(cmd)) {
         return await steviaCommand({ sock, msg, from, isGroup, senderName, text, unwrappedMsg });
+    }
+
+    if (["promosaluran", "sharesaluran", "sharechannel"].includes(cmd)) {
+        if (!isOwner(senderJid, msg.key?.participantAlt || '')) {
+            return await reply('❌ Perintah ini khusus Owner bot.');
+        }
+        const arg0 = String(args[0] || '').toLowerCase();
+        const onlyHere = isGroup && ['here', 'sini', 'ini'].includes(arg0);
+        const period = ['pagi', 'sore', 'malam'].includes(arg0) ? arg0 : getCurrentWibPromoPeriod();
+        const res = await dispatchChannelPromos(sock, {
+            forcePeriod: period,
+            ignoreMinuteOffset: true,
+            ignoreSlotGuard: true,
+            targetGroupIds: onlyHere ? [from] : null
+        });
+        return await reply(`📣 Promo saluran Stevia (*${period}*) terkirim ke *${res.sentCount}/${res.totalEligible}* grup.`);
     }
 
     if (cmd === "gam") {

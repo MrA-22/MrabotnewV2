@@ -20,6 +20,7 @@ import { getSttStatus } from './lib/stt.js'
 import { startSteviaReminderScheduler } from './lib/steviaReminder.js'
 import { listBlockedCallers, removeBlockedCaller, isUserInAngryMode } from './lib/steviaTemper.js'
 import { startSteviaProactiveScheduler, getProactiveContactsCount } from './lib/steviaProactive.js'
+import { startSteviaChannelPromoScheduler } from './lib/steviaChannelPromo.js'
 import { startGroupAutoScheduleScheduler, recordRecentGroupJoin } from './lib/groupModeration.js'
 import { sendGroupJoinIntroVn, STEVIA_MOOD_PRESETS, ALL_PRIVATE_CHATS_KEY, getChatAiPrefs, updateChatAiPrefs, loadAiChatConfig, handleIncomingCallReject } from './commands/ai.js'
 const origLog = console.log
@@ -1689,6 +1690,11 @@ async function startBot() {
                 getPrivatePrefs: () => getChatAiPrefs(ALL_PRIVATE_CHATS_KEY),
                 isAngryUser: (cid) => isUserInAngryMode(cid, cid)
             });
+            startSteviaChannelPromoScheduler(sock, {
+                getTargetGroups: () => (groupCache.length ? [...groupCache] : []),
+                getGroupMeta: (gid) => groupMetaCache[gid] || null,
+                getGroupConfig: () => getGroupConfig()
+            });
             startGroupAutoScheduleScheduler(sock);
         }
     });
@@ -1963,6 +1969,11 @@ async function startBot() {
             if (!msg || !msg.message) continue
             try { rememberMessagePushName(msg) } catch {}
             try { rememberStatusPermission(msg) } catch {}
+
+            const remoteJid = msg.key?.remoteJid || ''
+            if (!remoteJid || remoteJid === 'status@broadcast' || remoteJid.endsWith('@newsletter') || remoteJid.endsWith('@broadcast')) {
+                continue
+            }
 
             // Jangan blok groupStatusMentionMessage meskipun dikirim bersama batch lain
             const hasGroupStatus = Boolean(
