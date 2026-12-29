@@ -193,10 +193,11 @@ export async function downloaderCommand({ sock, msg, from, text }) {
                 }
 
                 const ext = path.extname(filePath).toLowerCase();
-                const isVideo = ext === ".mp4";
+                const isVideo = /\.(mp4|mov|mkv|webm)$/i.test(ext);
+                const imgMime = ext === ".png" ? "image/png" : (ext === ".webp" ? "image/webp" : "image/jpeg");
                 const mediaPayload = isVideo
                     ? { video: fs.readFileSync(filePath), mimetype: "video/mp4" }
-                    : { image: fs.readFileSync(filePath), mimetype: ext === ".png" ? "image/png" : "image/jpeg" };
+                    : { image: fs.readFileSync(filePath), mimetype: imgMime };
 
                 if (i === 0) {
                     await sock.sendMessage(from, {
@@ -225,12 +226,13 @@ export async function downloaderCommand({ sock, msg, from, text }) {
             }
 
             const ext = path.extname(singleFile).toLowerCase();
-            const isVideo = ext === ".mp4";
+            const isVideo = /\.(mp4|mov|mkv|webm)$/i.test(ext);
+            const imgMime = ext === ".png" ? "image/png" : (ext === ".webp" ? "image/webp" : "image/jpeg");
 
             await sock.sendMessage(from, {
                 [isVideo ? "video" : "image"]: fs.readFileSync(singleFile),
                 caption,
-                mimetype: isVideo ? "video/mp4" : "image/jpeg"
+                mimetype: isVideo ? "video/mp4" : imgMime
             }, { quoted: msg });
 
             if (fs.existsSync(singleFile)) {

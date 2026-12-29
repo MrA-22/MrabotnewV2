@@ -349,40 +349,118 @@ def tiktok_slideshow(url):
 
 def instagram_fallback(url):
 
-    # 1) Direct proxy (kkinstagram) without cookies
-    try:
-        import re
-        m = re.search(r"instagram\.com/(?:[^/]+/)?(reel|reels|p|tv)/([a-zA-Z0-9_-]+)", url)
-        if m:
-            media_type = "reel" if m.group(1).lower() == "reels" else m.group(1).lower()
-            shortcode = m.group(2)
-            proxy_url = f"https://www.kkinstagram.com/{media_type}/{shortcode}/"
-            response = session.get(
-                proxy_url,
-                headers={"User-Agent": "TelegramBot (like TwitterBot)"},
-                timeout=30,
-                allow_redirects=True
-            )
-            ctype = response.headers.get("content-type", "").lower()
-            if "video/" in ctype and len(response.content) > 10000:
-                filename = os.path.join(OUTPUT_DIR, f"instagram_{int(time.time() * 1000)}.mp4")
-                with open(filename, "wb") as f:
-                    f.write(response.content)
-                emit("FILE", os.path.abspath(filename))
-                emit("INFO", {"title": "Instagram Video", "uploader": "Instagram"})
-                return True
-            if "image/" in ctype and len(response.content) > 2000:
-                ext = ".png" if "png" in ctype else ".jpg"
-                filename = os.path.join(OUTPUT_DIR, f"instagram_{int(time.time() * 1000)}{ext}")
-                with open(filename, "wb") as f:
-                    f.write(response.content)
-                emit("FILE", os.path.abspath(filename))
-                emit("INFO", {"title": "Instagram Post", "uploader": "Instagram"})
-                return True
-    except Exception as e:
-        log(f"[IG PROXY ERROR] {e}")
+    import re
 
-    # 2) Legacy web endpoint fallback
+    m = re.search(r"instagram\.com/(?:[^/]+/)?(reel|reels|p|tv)/([a-zA-Z0-9_-]+)", url)
+    media_type = None
+    shortcode = None
+    if m:
+        media_type = "reel" if m.group(1).lower() == "reels" else m.group(1).lower()
+        shortcode = m.group(2)
+    video_only = media_type in ("reel", "tv")
+    deferred_image = None
+
+    def _extract_video_urls_from_html(html):
+        found = []
+        for pattern in (
+            r'<meta[^>]+(?:property|name)=["\'](?:og:video(?::secure_url|:url)?|twitter:player:stream)["\'][^>]+content=["\']([^"\']+)["\']',
+            r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\'](?:og:video(?::secure_url|:url)?|twitter:player:stream)["\']',
+            r'<(?:video|source)[^>]+src=["\']([^"\']+)["\']',
+            r'"(?:video_url|playable_url_quality_hd|playable_url|browser_native_hd_url|browser_native_sd_url)"\s*:\s*"([^"]+)"'
+        ):
+            for match in re.findall(pattern, html, flags=re.IGNORECASE):
+                u = (
+                    match.replace("\\u0025", "%")
+                    .replace("\\u0026", "&")
+                    .replace("\\u003d", "=")
+                    .replace("\\u002f", "/")
+                    .replace("\\/", "/")
+                    .replace("&amp;", "&")
+                    .strip()
+                )
+                if u.startswith("http") and not re.search(r"\.(?:jpg|jpeg|png|webp)(?:\?|$)", u, flags=re.IGNORECASE):
+                    found.append(u)
+        return list(dict.fromkeys(found))
+
+    def _save_video_from_url(video_url, headers=None):
+        dl = session.get(video_url, headers=headers or {"User-Agent": "TelegramBot (like TwitterBot)", "Referer": "https://www.instagram.com/"}, timeout=REQUEST_TIMEOUT, allow_redirects=True)
+        dl.raise_for_status()
+        ctype = dl.headers.get("content-type", "").lower()
+        if "text/html" in ctype or "image/" in ctype or len(dl.content) < 10000:
+            return False
+        filename = os.path.join(OUTPUT_DIR, f"instagram_{int(time.time() * 1000)}.mp4")
+        with open(filename, "wb") as f:
+            f.write(dl.content)
+        try:
+            final_file = convert_to_whatsapp_mp4(filename)
+        except Exception:
+            final_file = filename
+        emit("FILE", os.path.abspath(final_file))
+        emit("INFO", {"title": f"Instagram {'Reel' if media_type == 'reel' else 'Video'}", "uploader": "Instagram"})
+        return True
+
+    # 1) Embed HTML direct check (gets real video_url instead of thumbnail)
+    if media_type and shortcode:
+        for embed_url in (
+            f"https://www.instagram.com/{media_type}/{shortcode}/embed/captioned/",
+            f"https://www.instagram.com/{media_type}/{shortcode}/embed/"
+        ):
+            try:
+                response = session.get(embed_url, headers={"Referer": "https://www.instagram.com/"}, timeout=20, allow_redirects=True)
+                if response.ok and response.text:
+                    for v_url in _extract_video_urls_from_html(response.text):
+                        try:
+                            if _save_video_from_url(v_url, headers={"Referer": "https://www.instagram.com/"}):
+                                return True
+                        except Exception:
+                            pass
+            except Exception as e:
+                log(f"[IG EMBED ERROR] {e}")
+
+    # 2) Rotating proxy fixers — prefer video strictly
+    if media_type and shortcode:
+        proxy_domains = (
+            "www.kkinstagram.com",
+            "d.ddinstagram.com",
+            "www.ddinstagram.com",
+            "d.vxinstagram.com",
+            "www.vxinstagram.com"
+        )
+        for domain in proxy_domains:
+            try:
+                proxy_url = f"https://{domain}/{media_type}/{shortcode}/"
+                response = session.get(
+                    proxy_url,
+                    headers={"User-Agent": "TelegramBot (like TwitterBot)"},
+                    timeout=25,
+                    allow_redirects=True
+                )
+                ctype = response.headers.get("content-type", "").lower()
+                if "video/" in ctype and len(response.content) > 10000:
+                    filename = os.path.join(OUTPUT_DIR, f"instagram_{int(time.time() * 1000)}.mp4")
+                    with open(filename, "wb") as f:
+                        f.write(response.content)
+                    try:
+                        final_file = convert_to_whatsapp_mp4(filename)
+                    except Exception:
+                        final_file = filename
+                    emit("FILE", os.path.abspath(final_file))
+                    emit("INFO", {"title": f"Instagram {'Reel' if media_type == 'reel' else 'Video'}", "uploader": "Instagram"})
+                    return True
+                if "text/html" in ctype and response.text:
+                    for v_url in _extract_video_urls_from_html(response.text):
+                        try:
+                            if _save_video_from_url(v_url):
+                                return True
+                        except Exception:
+                            pass
+                if "image/" in ctype and len(response.content) > 2000 and not video_only and deferred_image is None:
+                    ext = ".png" if "png" in ctype else ".jpg"
+                    deferred_image = (response.content, ext)
+            except Exception as e:
+                log(f"[IG PROXY ERROR {domain}] {e}")
+
+    # 3) Legacy web endpoint fallback
     try:
         headers = {"User-Agent": "Mozilla/5.0"}
         api = url.split("?")[0] + "?__a=1&__d=dis"
@@ -390,17 +468,22 @@ def instagram_fallback(url):
         response.raise_for_status()
         data = response.json()
         video_url = data["items"][0]["video_versions"][0]["url"]
-        filename = os.path.join(OUTPUT_DIR, f"instagram_{int(time.time() * 1000)}.mp4")
-        video = session.get(video_url, timeout=REQUEST_TIMEOUT)
-        video.raise_for_status()
-        with open(filename, "wb") as f:
-            f.write(video.content)
-        emit("FILE", os.path.abspath(filename))
-        emit("INFO", {"title": "Instagram Video", "uploader": "Instagram"})
-        return True
+        if _save_video_from_url(video_url, headers=headers):
+            return True
     except Exception as e:
         log(f"[IG FALLBACK ERROR] {e}")
-        return False
+
+    # 4) Only return saved image for /p/ photo posts, never for /reel/ or /tv/
+    if not video_only and deferred_image is not None:
+        raw_bytes, ext = deferred_image
+        filename = os.path.join(OUTPUT_DIR, f"instagram_{int(time.time() * 1000)}{ext}")
+        with open(filename, "wb") as f:
+            f.write(raw_bytes)
+        emit("FILE", os.path.abspath(filename))
+        emit("INFO", {"title": "Instagram Post", "uploader": "Instagram"})
+        return True
+
+    return False
 
 
 # ============================================================
