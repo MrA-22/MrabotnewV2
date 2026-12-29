@@ -16,6 +16,9 @@ database/stevia_learned_knowledge.json
 database/aichat_config.json
 database/group_moderation.json
 database/stevia_group_context.json
+database/stevia_channel_promo.json
+database/stevia_channel_autopost.json
+database/stevia_reminders.json
 bot/menu_greeting.ogg
 bot/menu_greeting.json
 bot/group_join_intro.ogg
