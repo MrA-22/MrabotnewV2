@@ -597,7 +597,9 @@ export async function sendTemperReply({ sock, msg, from, temper }) {
                     index: temper.variantIdx,
                     text: temper.rawReply || fallbackText,
                     speed: variantSpeed,
-                    sid: prefs.speakerId
+                    sid: prefs.speakerId,
+                    priority: 'high',
+                    allowAnyCached: true
                 })
                 : await synthesizeVoiceNoteOpus(fallbackText, {
                     sid: prefs.speakerId,
