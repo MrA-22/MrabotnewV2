@@ -408,24 +408,25 @@ async function broadcastAdzan(text) {
 
     const audio = fs.readFileSync("./media/azan1.mp3")
 
-    await Promise.all(
-        targetGroups.map(async (gid) => {
-            try {
-                console.log("📢 kirim adzan ke:", gid)
+    for (let i = 0; i < targetGroups.length; i++) {
+        const gid = targetGroups[i];
+        if (!sock || !sock.user || !global.BOT_ACTIVE) break;
+        try {
+            console.log("📢 kirim adzan ke:", gid)
 
-                await sock.sendMessage(gid, {
-                    audio: audio,
-                    mimetype: "audio/mpeg"
-                })
+            await sock.sendMessage(gid, {
+                audio: audio,
+                mimetype: "audio/mpeg"
+            })
 
-                await sock.sendMessage(gid, {
-                    text: text
-                })
-            } catch (err) {
-                console.log("❌ gagal kirim:", gid, err.message)
-            }
-        })
-    )
+            await sock.sendMessage(gid, {
+                text: text
+            })
+        } catch (err) {
+            console.log("❌ gagal kirim:", gid, err.message)
+        }
+        if (i < targetGroups.length - 1) await delay(2500);
+    }
 }
 async function broadcastHadith() {
 
@@ -440,21 +441,17 @@ ${hadith}
 🤲 Selamat menjalani aktivitas hari ini.
 `
 
-    await Promise.all(
-        groupCache.map(async (gid) => {
-
-            if (!gid.endsWith("@g.us")) return
-
-            try {
-
-                await sock.sendMessage(gid, {
-                    text: message
-                })
-
-            } catch { }
-
-        })
-    )
+    const gids = groupCache.filter(gid => gid && gid.endsWith("@g.us"))
+    for (let i = 0; i < gids.length; i++) {
+        const gid = gids[i]
+        if (!sock || !sock.user || !global.BOT_ACTIVE) break
+        try {
+            await sock.sendMessage(gid, {
+                text: message
+            })
+        } catch {}
+        if (i < gids.length - 1) await delay(2500)
+    }
 }
 
 // ================= FUNCTION =================
@@ -1583,14 +1580,14 @@ async function startBot() {
 
             browser: ['Windows', 'Chrome', '120.0'],
 
-            // koneksi stabil (hindari timeout keep-alive agresif)
+            // koneksi stabil (jaga koneksi tetap hidup di VPS & hindari trigger spam online terus)
             connectTimeoutMs: 60000,
             defaultQueryTimeoutMs: 60000,
-            keepAliveIntervalMs: 30000,
+            keepAliveIntervalMs: 25000,
             retryRequestDelayMs: 500,
 
             // performa
-            markOnlineOnConnect: true,
+            markOnlineOnConnect: false,
             syncFullHistory: false,
             emitOwnEvents: false,
             cachedGroupMetadata: async (jid) => groupMetaCache[jid],
@@ -1611,7 +1608,12 @@ async function startBot() {
     // WHATSAPP CONNECTION
     // ======================
 
-    sock.ev.on("creds.update", saveCreds);
+    let credsWriteChain = Promise.resolve();
+    sock.ev.on("creds.update", () => {
+        credsWriteChain = credsWriteChain
+            .then(() => saveCreds())
+            .catch(err => console.warn("⚠️ Gagal simpan creds.json:", err?.message || err));
+    });
 
     sock.ev.on("connection.update", async (update) => {
         const { connection, lastDisconnect, qr } = update;
@@ -2110,7 +2112,24 @@ function scheduleSteviaPrewarm() {
 }
 
 // ======================
-// Jalankan bot
+// Jalankan bot & shutdown rapi saat PM2 restart
 // ======================
+let shuttingDown = false;
+async function gracefulShutdown(signal) {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`🛑 Menerima sinyal ${signal}, menutup koneksi WhatsApp dengan rapi...`);
+    try {
+        clearReconnectTimer();
+        if (sock) {
+            try { sock.ws?.close(); } catch {}
+        }
+        await new Promise(r => setTimeout(r, 400));
+    } catch {}
+    process.exit(0);
+}
+process.on("SIGINT", () => { gracefulShutdown("SIGINT"); });
+process.on("SIGTERM", () => { gracefulShutdown("SIGTERM"); });
+
 startBot();
 scheduleSteviaPrewarm();
