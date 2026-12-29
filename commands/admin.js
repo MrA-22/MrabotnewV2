@@ -59,6 +59,7 @@ Hai, ${mentionText} · ${tanggal}
 > \`stevia tutup grup\` · \`stevia buka grup\`
 > \`stevia nyalakan antibot\` · \`stevia nyalakan antistatus\`
 > \`stevia nyalakan antilink\` · \`stevia nyalakan badword\`
+> \`stevia nyalakan/matikan ceklink\` auto-cek link grup
 > \`stevia kick @user\` · \`stevia warn @user\` · \`stevia tag all\`
 > Semua perintah admin juga bisa dipanggil langsung lewat \`stevia ...\`
 

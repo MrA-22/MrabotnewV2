@@ -303,6 +303,9 @@ Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
 > \`stevia cariin buku <judul>\` cari buku PDF
 > \`stevia cariin artikel <topik>\` cari artikel PDF
 > \`stevia cariin film <judul>\` info & streaming
+> \`.short <link>\` · \`stevia short link ini\`
+> \`.ceklink <link>\` · auto cek link grup (\`stevia matikan ceklink\`)
+> \`.img2pdf\` · \`stevia jadiin pdf\` gabung foto → PDF
 
 *Stiker*
 > \`.stkr\` · \`.toimg\` gambar ↔ stiker
@@ -369,6 +372,9 @@ Cara singkat pakai semua fitur ✨
 > \`stevia cariin buku <judul>\` balas angka → PDF
 > \`stevia cariin artikel <topik>\` balas angka → PDF
 > \`stevia cariin film <judul>\` info & streaming
+> \`stevia short link ini\` · \`.short <link>\`
+> \`.ceklink <link>\` + auto-cek link random di grup
+> \`stevia jadiin pdf\` · \`.img2pdf\` gabung foto → PDF
 
 *Stiker & Audio*
 > \`.stkr\` reply foto/video → stiker · \`.toimg\` → PNG

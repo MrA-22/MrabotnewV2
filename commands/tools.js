@@ -10,6 +10,19 @@ import { pipeline } from 'stream/promises'
 import { downloadMediaMessage, extractMessageContent } from '@whiskeysockets/baileys'
 import { searchYouTubeTracks } from './downloader.js'
 import { downloadAudioSmart } from '../lib/audioDownloader.js'
+import {
+    extractUrlsFromText,
+    inspectUrlSafety,
+    formatLinkInspectionReply,
+    shortenUrlWithFallback
+} from '../lib/steviaLinkGuard.js'
+import {
+    collectPhotoSourcesForPdf,
+    buildPdfFromCollectedItems,
+    clearConsumedPdfPhotos,
+    startPdfSession,
+    cancelPdfSession
+} from '../lib/steviaImgToPdf.js'
 
 const execFilePromise = util.promisify(execFile)
 const tmpDir = path.resolve('tmp')
@@ -1555,5 +1568,151 @@ export async function handlePendingRstAudio({ sock, msg, from, sender = '', unwr
 
     return false
 }
+
+function resolveUrlFromMsgOrQuoted(rawArgsText = '', msg = null) {
+    const direct = extractUrlsFromText(rawArgsText)
+    if (direct.length) return direct[0]
+
+    const { quoted } = getMessageParts(msg)
+    const quotedText = String(
+        quoted?.conversation ||
+        quoted?.extendedTextMessage?.text ||
+        quoted?.imageMessage?.caption ||
+        quoted?.videoMessage?.caption ||
+        quoted?.documentMessage?.caption ||
+        ''
+    )
+    const fromQuoted = extractUrlsFromText(quotedText)
+    return fromQuoted[0] || ''
+}
+
+export async function cekLinkCommand({ sock, msg, from, text = '' }) {
+    const cleanInput = String(text || '').replace(/^[!.\/#](?:ceklink|checklink)\b/i, '').trim()
+    const targetUrl = resolveUrlFromMsgOrQuoted(cleanInput, msg)
+
+    if (!targetUrl) {
+        return sock.sendMessage(from, {
+            text: `🔍 *Cek Keamanan Link*\n> Kirim atau reply pesan yang ada link-nya.\n> Contoh: \`.ceklink https://bit.ly/contoh\`\n\n> 📋 Perintah bot: \`.menu\``
+        }, { quoted: msg })
+    }
+
+    await sock.sendMessage(from, { react: { text: '🔍', key: msg.key } }).catch(() => {})
+    try {
+        const report = await inspectUrlSafety(targetUrl)
+        const replyText = formatLinkInspectionReply(report, { isAuto: false })
+        await sock.sendMessage(from, { text: replyText }, { quoted: msg })
+        const reactIcon = report.severity === 'danger' ? '🚨' : (report.severity === 'warning' ? '⚠️' : '✅')
+        await sock.sendMessage(from, { react: { text: reactIcon, key: msg.key } }).catch(() => {})
+    } catch (err) {
+        await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {})
+        await sock.sendMessage(from, {
+            text: `⚠️ *Cek Link Gagal*\n> ${err.message || 'Tidak bisa memeriksa link tersebut.'}`
+        }, { quoted: msg })
+    }
+}
+
+export async function shortLinkCommand({ sock, msg, from, text = '' }) {
+    const cleanInput = String(text || '').replace(/^[!.\/#](?:short|shortlink|shorten)\b/i, '').trim()
+    const targetUrl = resolveUrlFromMsgOrQuoted(cleanInput, msg)
+
+    if (!targetUrl) {
+        return sock.sendMessage(from, {
+            text: `🔗 *Perpendek Link*\n> Kirim atau reply pesan yang ada link-nya.\n> Contoh: \`.short https://contoh.com/halaman-panjang\`\n> Atau reply link lalu tulis \`stevia short link ini\``
+        }, { quoted: msg })
+    }
+
+    await sock.sendMessage(from, { react: { text: '⏳', key: msg.key } }).catch(() => {})
+    try {
+        const res = await shortenUrlWithFallback(targetUrl)
+        const origPreview = res.originalUrl.length > 75 ? `${res.originalUrl.slice(0, 72)}...` : res.originalUrl
+        await sock.sendMessage(from, {
+            text: `🔗 *Link Berhasil Diperpendek*\n> Shortlink: *${res.shortUrl}*\n> Asal: _${origPreview}_\n> Layanan: ${res.provider}\n\n> 📋 Perintah bot: \`.menu\``
+        }, { quoted: msg })
+        await sock.sendMessage(from, { react: { text: '✅', key: msg.key } }).catch(() => {})
+    } catch (err) {
+        await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {})
+        await sock.sendMessage(from, {
+            text: `⚠️ *Gagal Perpendek Link*\n> ${err.message || 'Terjadi kesalahan saat memendekkan link.'}`
+        }, { quoted: msg })
+    }
+}
+
+function sanitizePdfFilename(raw = '') {
+    const clean = String(raw || '')
+        .replace(/[^a-zA-Z0-9\s._-]/g, ' ')
+        .replace(/\s+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 48)
+    return clean ? (clean.toLowerCase().endsWith('.pdf') ? clean : `${clean}.pdf`) : `Stevia_Foto_${new Date().toISOString().slice(0, 10)}.pdf`
+}
+
+export async function imgToPdfCommand({ sock, msg, from, sender = '', text = '', unwrappedMsg = null, mode = 'auto', title = '' }) {
+    const senderJid = msg?.key?.participant || msg?.key?.remoteJid || sender || from
+    const cleanArg = String(title || String(text || '').replace(/^[!.\/#](?:img2pdf|topdf|fotopdf|selesai)\b/i, '')).trim()
+    const subLower = cleanArg.toLowerCase()
+
+    const effectiveMode = mode !== 'auto'
+        ? mode
+        : (/^(?:mulai|start|kumpul(?:in)?|collect)\b/i.test(subLower)
+            ? 'start'
+            : (/^(?:batal|cancel|reset|hapus)\b/i.test(subLower)
+                ? 'cancel'
+                : 'build'))
+
+    if (effectiveMode === 'cancel') {
+        const cancelled = cancelPdfSession(from, senderJid)
+        return sock.sendMessage(from, {
+            text: cancelled
+                ? '🗑️ *Sesi Foto ke PDF Dibatalkan*\n> Antrean foto sudah dikosongkan.'
+                : 'ℹ️ Belum ada sesi pengumpulan foto PDF yang aktif.'
+        }, { quoted: msg })
+    }
+
+    if (effectiveMode === 'start') {
+        const titleOnly = cleanArg.replace(/^(?:mulai|start|kumpul(?:in)?|collect)\s*/i, '').trim()
+        const existingCount = startPdfSession(from, senderJid, titleOnly)
+        return sock.sendMessage(from, {
+            text: `📄 *Mode Foto ke PDF Aktif*\n> Kirim semua foto yang mau digabung secara berurutan${existingCount ? ` (sudah masuk *${existingCount}* foto terbaru)` : ''}.\n> Kalau sudah semua, balas \`stevia selesai\` atau \`stevia jadiin pdf\`.\n> Batal: \`stevia batal pdf\``
+        }, { quoted: msg })
+    }
+
+    const { items, customTitle } = collectPhotoSourcesForPdf({
+        chatId: from,
+        senderJid,
+        msg,
+        unwrappedMsg
+    })
+
+    if (!items.length) {
+        startPdfSession(from, senderJid, cleanArg)
+        return sock.sendMessage(from, {
+            text: `📄 *Foto ke PDF*\n> Belum ada foto yang terkumpul.\n> Kirim foto-foto kamu sekarang secara berurutan (aku kasih reaksi 📄 tiap foto masuk), lalu ketik \`stevia selesai\` atau \`stevia jadiin pdf\`!\n> _(Atau kirim beberapa foto berurutan dulu, baru ketik \`stevia jadiin pdf\`)_`
+        }, { quoted: msg })
+    }
+
+    await sock.sendMessage(from, { react: { text: '⏳', key: msg.key } }).catch(() => {})
+    try {
+        const { buffer, pageCount } = await buildPdfFromCollectedItems(sock, items)
+        const fileName = sanitizePdfFilename(
+            (/^(?:selesai|done|buat|ok|oke)$/i.test(cleanArg) ? '' : cleanArg) || customTitle
+        )
+        clearConsumedPdfPhotos(from, senderJid)
+
+        await sock.sendMessage(from, {
+            document: buffer,
+            mimetype: 'application/pdf',
+            fileName,
+            caption: `📄 *Foto Berhasil Jadi PDF*\n> File: *${fileName}*\n> Total halaman: *${pageCount} foto*\n\n> 📋 Perintah bot: \`.menu\``
+        }, { quoted: msg })
+
+        await sock.sendMessage(from, { react: { text: '✅', key: msg.key } }).catch(() => {})
+    } catch (err) {
+        await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {})
+        await sock.sendMessage(from, {
+            text: `⚠️ *Gagal Membuat PDF*\n> ${err.message || 'Gagal menggabungkan foto ke PDF.'}`
+        }, { quoted: msg })
+    }
+}
+
 
 

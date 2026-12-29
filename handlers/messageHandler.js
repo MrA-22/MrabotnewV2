@@ -25,11 +25,14 @@ import {
     getRandomWaifu,
     getRandomAnime
 } from '../commands/game.js';
-import { stickerFromImage, stickerFromText, memeSticker, stickerAnimasi, stickerReply, toImg, stikerAudio, stikerMusik, replyStickerAudio, handlePendingRstAudio } from '../commands/tools.js'
+import { stickerFromImage, stickerFromText, memeSticker, stickerAnimasi, stickerReply, toImg, stikerAudio, stikerMusik, replyStickerAudio, handlePendingRstAudio, cekLinkCommand, shortLinkCommand, imgToPdfCommand } from '../commands/tools.js'
 import { vidsCommand } from "../commands/vids.js";
 import { handleGroupFeatures, groupTagHandler } from '../commands/fiturgrup.js';
 import { handleVerificationMessage } from '../lib/groupModeration.js';
 import { parseSteviaGroupControl, buildSyntheticGroupMsg } from '../lib/steviaGroupControl.js';
+import { recordIncomingUserPhoto, isPdfSessionActive } from '../lib/steviaImgToPdf.js';
+import { extractUrlsFromText, inspectUrlSafety, formatLinkInspectionReply, shouldNotifyAutoGroupCheck, shouldSkipRecentGroupCheck } from '../lib/steviaLinkGuard.js';
+import { groupConfig } from '../moduls/config.js';
 const groupCache = new Map();
 
 async function getGroupMetadataCached(jid, sock) {
@@ -260,6 +263,14 @@ export default async function messageHandler(m, sock,) {
     const sender = senderJid.split('@')[0].split(':')[0];
     const reply = (text) => sock.sendMessage(from, { text }, { quoted: msg });
 
+    // REKAM FOTO MASUK SECARA PASIF UNTUK FITUR FOTO KE PDF ("stevia jadiin pdf" / ".img2pdf")
+    if (unwrappedMsg?.imageMessage) {
+        const photoState = recordIncomingUserPhoto({ chatId: from, senderJid, msg, unwrappedMsg });
+        if (photoState.inSession && !text) {
+            await sock.sendMessage(from, { react: { text: '📄', key: msg.key } }).catch(() => {});
+        }
+    }
+
     // HANDLE REPLY ANGKA UNTUK LIST .play, BUKU/ARTIKEL STEVIA & SESI .rstaudio
     if (!isCommand) {
         const pickedSearch = await handleSteviaSearchSelection(sock, msg, from, sender, text, unwrappedMsg);
@@ -441,6 +452,15 @@ export default async function messageHandler(m, sock,) {
     if (cmd === "toimg") {
         await toImg({ sock, msg, from })
     }
+    if (["ceklink", "checklink"].includes(cmd)) {
+        return await cekLinkCommand({ sock, msg, from, text });
+    }
+    if (["short", "shortlink", "shorten"].includes(cmd)) {
+        return await shortLinkCommand({ sock, msg, from, text });
+    }
+    if (["img2pdf", "topdf", "fotopdf"].includes(cmd) || (cmd === "selesai" && isPdfSessionActive(from, senderJid))) {
+        return await imgToPdfCommand({ sock, msg, from, sender, text, unwrappedMsg });
+    }
 
     // COMMAND AI (STEVIA)
     if (["stevia", "stevi", "steviavn", "stevivn"].includes(cmd)) {
@@ -594,7 +614,7 @@ export default async function messageHandler(m, sock,) {
             });
             return;
         }
-        await handleAutoAIChat({
+        const handledByAi = await handleAutoAIChat({
             sock,
             msg,
             from,
@@ -603,6 +623,33 @@ export default async function messageHandler(m, sock,) {
             text,
             unwrappedMsg
         });
+
+        // AUTO CEK LINK AMAN DI GRUP (jika link tidak dihapus antilink & bukan panggilan/perintah ke Stevia)
+        const isDirectSteviaCall = /^\s*(?:[!./#])?(?:stevia|stevi)\b/i.test(String(text || ''));
+        const detectedUrls = (isGroup && !msg.key.fromMe && groupConfig[from]?.ceklink !== false && text && !isDirectSteviaCall)
+            ? extractUrlsFromText(text)
+            : [];
+        if (detectedUrls.length > 0 && (!handledByAi || /https?:\/\//i.test(text))) {
+            (async () => {
+                for (const u of detectedUrls.slice(0, 2)) {
+                    if (shouldSkipRecentGroupCheck(from, u)) continue;
+                    try {
+                        const report = await inspectUrlSafety(u);
+                        if (!shouldNotifyAutoGroupCheck(report)) {
+                            if (report.isMajorTrusted) {
+                                await sock.sendMessage(from, { react: { text: '🛡️', key: msg.key } }).catch(() => {});
+                            }
+                            continue;
+                        }
+                        await sock.sendMessage(from, {
+                            text: formatLinkInspectionReply(report, { isAuto: true })
+                        }, { quoted: msg });
+                        const reactIcon = report.severity === 'danger' ? '🚨' : (report.severity === 'warning' ? '⚠️' : '🔍');
+                        await sock.sendMessage(from, { react: { text: reactIcon, key: msg.key } }).catch(() => {});
+                    } catch {}
+                }
+            })();
+        }
     }
 
 }

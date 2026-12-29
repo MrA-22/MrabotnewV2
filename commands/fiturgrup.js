@@ -485,6 +485,7 @@ export async function handleGroupFeatures({
                     await sock.groupParticipantsUpdate(from, [senderId], "remove");
                     linkWarnCount[key] = 0; // reset
                 }
+                return 'MOD_DELETED_SILENT';
             }
         }
     }
@@ -594,6 +595,33 @@ export async function handleGroupFeatures({
             text: formatBox('📌 Status Antistatus', [`Status: *${status}*`])
         }, { quoted: msg });
 
+    }
+
+    // ╭──🔍 AUTO CEK LINK GRUP (on/off/status; manual .ceklink <url> diteruskan ke cekLinkCommand)
+    if (cmd === 'ceklink') {
+        const opt = String(args?.[0] || '').toLowerCase();
+        if (['on', 'off', 'status', 'cek'].includes(opt)) {
+            if (!isGroup) return onlyGroup({ sock, from, msg });
+            if (!isAdmin) return onlyAdmin({ sock, from, msg });
+
+            groupConfig[from] = groupConfig[from] || {};
+            if (opt === 'on') {
+                groupConfig[from].ceklink = true;
+                saveGroupConfig?.();
+            } else if (opt === 'off') {
+                groupConfig[from].ceklink = false;
+                saveGroupConfig?.();
+            }
+
+            const isActive = groupConfig[from].ceklink !== false;
+            await sock.sendMessage(from, {
+                text: formatBox('🔍 Auto Cek Link Grup', [
+                    `Status: *${isActive ? 'AKTIF ✅' : 'NONAKTIF ❌'}*`,
+                    'Stevia otomatis memeriksa link & redirect mencurigakan di grup.'
+                ])
+            }, { quoted: msg });
+            return 'MOD_HANDLED';
+        }
     }
     // ╭──👢 KICK
     if (['kick'].includes(cmd)) {

@@ -52,6 +52,9 @@ import {
 } from '../lib/steviaTodo.js';
 import { play, downloaderCommand } from './downloader.js';
 import { lirik } from './lirik_ai.js';
+import { cekLinkCommand, shortLinkCommand, imgToPdfCommand } from './tools.js';
+import { extractUrlsFromText } from '../lib/steviaLinkGuard.js';
+import { isPdfSessionActive } from '../lib/steviaImgToPdf.js';
 import {
     searchBooksKeyless,
     formatBooksReply,
@@ -1832,9 +1835,46 @@ function cleanSearchTail(raw = '') {
         .trim();
 }
 
-function parseBotToolIntent(rawBody = '', senderJid = '', quotedText = '') {
+function parseBotToolIntent(rawBody = '', senderJid = '', quotedText = '', chatId = '') {
     const clean = String(rawBody || '').trim();
     if (!clean || clean.length > 600) return null;
+
+    // 0a. Shortlink: "stevia short link ini", "stevia perpendek link https://...", "stevia shortin <url>"
+    const isShortIntent = /^(?:tolong\s+|coba\s+|bantu\s+)?(?:perpendek(?:in|kan)?|pendek(?:in|kan)?|singkat(?:in|kan)?|short(?:en|in|kan)?|shortlink|bikin(?:in)?\s+shortlink|buat(?:in)?\s+shortlink)\b/i.test(clean);
+    if (isShortIntent) {
+        const urls = extractUrlsFromText(clean);
+        const qUrls = !urls.length ? extractUrlsFromText(quotedText) : [];
+        return { tool: 'shortlink', url: urls[0] || qUrls[0] || '' };
+    }
+
+    // 0b. Manual link safety check: "stevia cek link ini", "stevia aman ga link https://...", "stevia ceklink <url>"
+    const isCheckLinkIntent = /^(?:tolong\s+|coba\s+)?(?:cek(?:in)?|periksa|scan|bongkar|validasi)\s+(?:keamanan\s+|redirect\s+)?(?:link|url|tautan)\b/i.test(clean)
+        || /^(?:tolong\s+|coba\s+)?ceklink\b/i.test(clean)
+        || /^(?:link\s+(?:ini|itu)\s+)?(?:aman\s+(?:ga|nggak|enggak|tidak)|bahaya\s+(?:ga|nggak)|phishing\s+(?:ga|nggak))(?:\s+(?:link|url))?/i.test(clean);
+    if (isCheckLinkIntent) {
+        const urls = extractUrlsFromText(clean);
+        const qUrls = !urls.length ? extractUrlsFromText(quotedText) : [];
+        return { tool: 'ceklink', url: urls[0] || qUrls[0] || '' };
+    }
+
+    // 0c. Multi-photo to PDF: "stevia jadiin pdf", "stevia kumpulin foto pdf", "stevia batal pdf", "stevia selesai"
+    if (/^(?:tolong\s+|coba\s+)?(?:batal(?:in|kan)?|cancel|hapus)\s+(?:kumpul(?:in)?\s+)?(?:foto\s+(?:ke\s+|jadi\s+)?)?pdf\b/i.test(clean)) {
+        return { tool: 'img2pdf', mode: 'cancel', title: '' };
+    }
+    const pdfCollectMatch = clean.match(/^(?:tolong\s+|coba\s+)?(?:kumpul(?:in|kan)?|mulai|buka\s+mode|mode)\s+(?:foto\s+(?:ke\s+|jadi\s+)?)?pdf(?:\s+([\s\S]+))?$/i);
+    if (pdfCollectMatch) {
+        return { tool: 'img2pdf', mode: 'start', title: cleanSearchTail(pdfCollectMatch[1] || '') };
+    }
+    const pdfBuildMatch =
+        clean.match(/^(?:tolong\s+|coba\s+|bantu\s+)?(?:jadi(?:in|kan)?|ubah(?:in|kan)?|gabung(?:in|kan)?|satukan|convert|konversi|buat(?:in|kan)?|bikin(?:in|kan)?)\s+(?:(?:semua\s+)?(?:foto|gambar)(?:-?(?:foto|gambar))?\s+(?:ini|tadi|tersebut)?\s*)?(?:ke|jadi|menjadi)?\s*pdf(?:\s+(?:namanya|judul(?:nya)?|file)?\s*([\s\S]+))?$/i)
+        || clean.match(/^(?:foto|gambar)\s+(?:ke|jadi)\s+pdf(?:\s+([\s\S]+))?$/i);
+    if (pdfBuildMatch) {
+        return { tool: 'img2pdf', mode: 'build', title: cleanSearchTail(pdfBuildMatch[1] || '') };
+    }
+    if (chatId && isPdfSessionActive(chatId, senderJid) && /^(?:selesai|done|udah|sudah|cukup|gas\s+buat|buat\s+sekarang)(?:\s+([\s\S]+))?$/i.test(clean)) {
+        const extra = clean.replace(/^(?:selesai|done|udah|sudah|cukup|gas\s+buat|buat\s+sekarang)\s*/i, '').trim();
+        return { tool: 'img2pdf', mode: 'build', title: cleanSearchTail(extra) };
+    }
 
     // 0. Download media from pasted link or replied message:
     // "downloadin ini dong https://...", "tolong unduhin <url>", "download video ini" (reply)
@@ -1929,8 +1969,29 @@ function parseBotToolIntent(rawBody = '', senderJid = '', quotedText = '') {
     return null;
 }
 
-async function executeBotToolIntent({ sock, msg, from, intent }) {
+async function executeBotToolIntent({ sock, msg, from, intent, unwrappedMsg = null }) {
     const sender = getSenderIdFromMsg(msg);
+    if (intent.tool === 'shortlink') {
+        await shortLinkCommand({ sock, msg, from, text: intent.url ? `.short ${intent.url}` : '.short' });
+        return true;
+    }
+    if (intent.tool === 'ceklink') {
+        await cekLinkCommand({ sock, msg, from, text: intent.url ? `.ceklink ${intent.url}` : '.ceklink' });
+        return true;
+    }
+    if (intent.tool === 'img2pdf') {
+        await imgToPdfCommand({
+            sock,
+            msg,
+            from,
+            sender,
+            text: intent.title || '',
+            unwrappedMsg,
+            mode: intent.mode || 'build',
+            title: intent.title || ''
+        });
+        return true;
+    }
     if (intent.tool === 'download') {
         if (!intent.url) {
             await sock.sendMessage(from, {
@@ -3002,7 +3063,7 @@ export async function steviaCommand({
             ''
         )
         : '';
-    const toolIntent = parseBotToolIntent(body, senderJid, earlyQuotedFullText);
+    const toolIntent = parseBotToolIntent(body, senderJid, earlyQuotedFullText, from);
     if (toolIntent) {
         const burst = recordCommandBurst(from, temperKey, activeName);
         if (burst.silent) return true;
@@ -3017,7 +3078,7 @@ export async function steviaCommand({
             return true;
         }
         try {
-            await executeBotToolIntent({ sock, msg, from, intent: toolIntent });
+            await executeBotToolIntent({ sock, msg, from, intent: toolIntent, unwrappedMsg });
             return true;
         } catch (toolErr) {
             console.warn('⚠️ Stevia tool dispatch error:', toolErr.message);
