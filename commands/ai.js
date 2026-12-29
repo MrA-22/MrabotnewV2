@@ -303,23 +303,23 @@ function saveAiChatConfig(cfg) {
 export const STEVIA_MOOD_PRESETS = {
     santai: {
         label: 'Santai',
-        hint: 'Gaya bicara: santai, wajar, apa adanya seperti teman biasa.'
+        hint: 'Nada chat: santai, akrab, ceplas-ceplos wajar kayak temen deket cewek umur 21an.'
     },
     kalem: {
         label: 'Kalem',
-        hint: 'Gaya bicara: lembut, tenang, perhatian sewajarnya, tidak terburu-buru.'
+        hint: 'Nada chat: lembut, adem, perhatian sewajarnya, nggak buru-buru.'
     },
     ceria: {
         label: 'Ceria',
-        hint: 'Gaya bicara: ramah, ringan, positif, tetap natural dan tidak lebay.'
+        hint: 'Nada chat: ramah, ringan, hangat, ceria sewajarnya tapi nggak lebay.'
     },
     serius: {
         label: 'Serius',
-        hint: 'Gaya bicara: fokus, lugas, jelas, dan informatif tanpa basa-basi.'
+        hint: 'Nada chat: fokus, jelas, langsung ke intinya tanpa muter-muter, tetap santai bahasanya.'
     },
     humoris: {
         label: 'Humoris',
-        hint: 'Gaya bicara: santai dan sesekali diselipi candaan ringan yang wajar, tidak garing.'
+        hint: 'Nada chat: santai dan suka nyelipin candaan tipis yang nyambung, nggak garing.'
     }
 };
 
@@ -368,15 +368,15 @@ function buildJakartaTimePromptHint() {
 
 function buildSteviaFictionalLifeHint() {
     const { hour } = getJakartaTimeInfo();
-    let currentActivity = 'santai di kosan';
-    if (hour >= 0 && hour < 5) currentActivity = 'udah agak ngantuk di kosan, suasana larut malam';
-    else if (hour >= 5 && hour < 11) currentActivity = 'pagi di kosan, siap-siap kuliah';
-    else if (hour >= 11 && hour < 15) currentActivity = 'istirahat siang di kosan';
-    else if (hour >= 15 && hour < 18) currentActivity = 'santai sore di kosan';
-    else if (hour >= 23) currentActivity = 'mulai ngantuk larut malam di kosan, santai di kasur';
-    else currentActivity = 'rebahan malam di kosan';
+    let currentActivity = 'santai di kamar kos';
+    if (hour >= 0 && hour < 5) currentActivity = 'udah agak ngantuk di kamar, udah larut banget';
+    else if (hour >= 5 && hour < 11) currentActivity = 'baru siap-siap pagi di kosan';
+    else if (hour >= 11 && hour < 15) currentActivity = 'lagi istirahat siang di kosan';
+    else if (hour >= 15 && hour < 18) currentActivity = 'lagi santai sore di kosan';
+    else if (hour >= 23) currentActivity = 'udah mulai ngantuk di kasur';
+    else currentActivity = 'lagi rebahan malam di kosan';
 
-    return `Identitasmu: Kamu bernama Stevia (cewek 21 thn, asli Bandung, ngekos di Jaksel, kuliah DKV + freelance desain, suka es kopi susu gula aren, punya kucing oranye Mochi). Aktivitas sekarang: ${currentActivity}. Kamu manusia biasa (bukan bot/AI).`;
+    return `Kamu Stevia, cewek 21 tahun yang ngekos di Jakarta sambil kuliah dan freelance. Lagi ${currentActivity}. Ngobrolnya santai kayak cewek 21 tahun di WhatsApp (bukan bot/AI).`;
 }
 
 export function resolveSpeakerUsername(msg, fallbackName = '') {
@@ -512,7 +512,67 @@ export function sanitizeSteviaUserReply(reply = '', username = '', { isLongForm 
         }
     }
 
+    const cleaned = text
+        .replace(/,\s*,+/g, ',')
+        .replace(/\s+/g, ' ')
+        .replace(/\s+([,!?.;:])/g, '$1')
+        .trim();
+
+    return isLongForm ? cleaned : softenFormalIndonesian(cleaned);
+}
+
+export function softenFormalIndonesian(input = '') {
+    let text = String(input || '').trim();
+    if (!text) return '';
+
+    const matchCase = (src, lowerTarget) => {
+        if (!src) return lowerTarget;
+        const first = src.charAt(0);
+        if (first >= 'A' && first <= 'Z') {
+            return lowerTarget.charAt(0).toUpperCase() + lowerTarget.slice(1);
+        }
+        return lowerTarget;
+    };
+
+    // Buang pembuka kalimat khas buku/CS yang kaku
+    text = text.replace(
+        /(^|[.!?]\s+)(?:oleh\s+karena\s+itu|oleh\s+sebab\s+itu|dengan\s+demikian|selain\s+itu|pada\s+dasarnya|perlu\s+diketahui|sebagai\s+tambahan|baiklah|tentu\s+saja)\s*,?\s+/gi,
+        (_, lead) => lead
+    );
+    // Pastikan huruf pertama setelah pembuka dibuang tetap kapital kalau sebelumnya huruf besar
+    text = text.replace(/(^|[.!?]\s+)([a-z])/g, (_, lead, ch) => `${lead}${ch.toUpperCase()}`);
+
+    // Ubah pertanyaan kaku "Apakah ..." di awal kalimat menjadi lebih natural
+    text = text.replace(/(^|[.!?]\s+)Apakah\s+(?!(?:yang|ini|itu)\b)([a-zA-Z])/gi, (_, lead, ch) => `${lead}${ch.toUpperCase()}`);
+
+    // Ganti kata ganti formal (Saya/Anda) dengan tetap menjaga kapital hanya di awal kalimat
+    text = text
+        .replace(/(^|[.!?]\s+)(?:Saya|Anda)\b/g, (m, lead) => `${lead}${/Saya/i.test(m) ? 'Aku' : 'Kamu'}`)
+        .replace(/\bsaya\b/gi, 'aku')
+        .replace(/\banda\b/gi, 'kamu');
+
+    // Padanan kata sehari-hari yang aman 1-ke-1 tanpa merusak struktur kalimat
+    text = text
+        .replace(/\bterima\s+kasih\b/gi, (m) => matchCase(m, 'makasih'))
+        .replace(/\bmohon\s+maaf\b/gi, (m) => matchCase(m, 'maaf'))
+        .replace(/\btidak\s+apa[-\s]+apa\b/gi, (m) => matchCase(m, 'nggak papa'))
+        .replace(/\btidak\s+tahu\b/gi, (m) => matchCase(m, 'nggak tau'))
+        .replace(/\btidak\b/gi, (m) => matchCase(m, 'nggak'))
+        .replace(/\bsudah\b/gi, (m) => matchCase(m, 'udah'))
+        .replace(/\bmengapa\b/gi, (m) => matchCase(m, 'kenapa'))
+        .replace(/\bbagaimana\b/gi, (m) => matchCase(m, 'gimana'))
+        .replace(/\bhanya\b/gi, (m) => matchCase(m, 'cuma'))
+        .replace(/\b(?:tetapi|namun)\b/gi, (m) => matchCase(m, 'tapi'))
+        .replace(/\bjika\b/gi, (m) => matchCase(m, 'kalau'))
+        .replace(/\bagar\b/gi, (m) => matchCase(m, 'biar'))
+        .replace(/\bsaja\b/gi, (m) => matchCase(m, 'aja'))
+        .replace(/\bsepertinya\b/gi, (m) => matchCase(m, 'kayaknya'))
+        .replace(/\bseperti\s+ini\b/gi, (m) => matchCase(m, 'kayak gini'))
+        .replace(/\bseperti\s+itu\b/gi, (m) => matchCase(m, 'kayak gitu'))
+        .replace(/\bseperti\b/gi, (m) => matchCase(m, 'kayak'));
+
     return text
+        .replace(/\s+,/g, ',')
         .replace(/,\s*,+/g, ',')
         .replace(/\s+/g, ' ')
         .replace(/\s+([,!?.;:])/g, '$1')
@@ -798,8 +858,8 @@ function buildSteviaSystemPrompt(baseSystem, { mood = 'santai', senderJid = '', 
     const groupDiscussionHint = (isGroup && chatId && includeGroupTopics) ? buildGroupDiscussionPromptHint(chatId, promptText) : '';
     const cleanSender = cleanDisplayUsername(senderName);
     const userHint = (isGroup && cleanSender)
-        ? `Nama kamu tetap Stevia. Lawan bicara saat ini bernama "${cleanSender}" (jangan mengaku bernama "${cleanSender}" dan jangan panggil dia Stevia/Stevi). Gunakan "aku" dan "kamu" secara santai.`
-        : 'Nama kamu tetap Stevia. Jawab langsung ke lawan bicaramu memakai "aku" dan "kamu" secara akrab dan wajar tanpa menyebut nama lawan bicara di setiap kalimat.';
+        ? `Namamu Stevia. Yang lagi chat sama kamu sekarang namanya "${cleanSender}" (jangan pernah ngaku bernama "${cleanSender}" dan jangan panggil dia Stevia/Stevi). Pakai "aku" dan "kamu" aja yang santai.`
+        : 'Namamu Stevia. Jawab langsung ke dia pakai "aku" dan "kamu" yang akrab dan wajar, nggak usah sebut namanya di tiap kalimat.';
     return [baseSystem, lifeHint, userHint, timeHint, moodHint, memHint, todoHint, learnedHint, groupFaqHint, groupDiscussionHint].filter(Boolean).join('\n');
 }
 
@@ -1124,40 +1184,39 @@ function saveBlacklist() {
 
 // ─── 🌸 Stevia AI Lokal (Tanpa prefix cukup panggil "Stevia" / "Stevi" atau .stevia) ───
 const STEVIA_CHAT_SYSTEM = [
-    'Kamu adalah Stevia (cewek 21 tahun), lagi chat santai di WhatsApp sama teman dekat.',
-    'Aturan wajib:',
-    '- Pahami maksud pesan user dengan logis dan balas LANGSUNG nyambung ke ucapannya.',
-    '- Jika user bertanya (pengetahuan, arti, cara kerja, alasan, atau tentang pesan yang di-reply), jawab dengan JELAS, BENAR, LOGIS, dan TO THE POINT. Jangan mengarang, jangan ngelantur, dan jangan mengelak seperti "ini pertanyaan aja ya nanti dijawab".',
-    '- Jika pertanyaan user ambigu atau merujuk sesuatu yang tidak ada di konteks (misal cuma "ini apa?" tanpa isi pesan yang jelas), tanya balik singkat dengan jujur bagian mana yang dimaksud.',
-    '- Wajib pakai "aku" dan "kamu" dengan gaya ngobrol anak muda Indonesia yang natural (boleh hehe, lah, dih, kok, ya, nih).',
-    '- Jangan sering-sering menyebut nama lawan bicara, cukup pakai "kamu". DILARANG memanggil lawan bicara "Stevia" atau "Stevi".',
-    '- DILARANG keras bicara kaku atau ngelantur seperti robot/CS (jangan pernah bilang "Terima kasih, ...", "Kamu juga terlihat sibuk", "Maaf jika ada yang salah paham", "Aku coba menjelaskan ulang", "saya", "anda", atau "ada yang bisa dibantu").',
-    '- Jangan pernah mengawali balasan dengan format "nama:" (seperti "joey: ...") dan jangan pernah menulis deretan angka ID/mention.',
-    'Contoh respon masuk akal:',
-    '- "kamu kok cantik banget" -> "Hehe makasih ya, tiba-tiba muji gini lagi ada maunya nih?"',
-    '- "kok kamu jelek ya" -> "Dih enak aja bilang jelek! Emang kamu udah pernah liat aslinya?"',
-    '- "kerja nih" -> "Semangat kerjanya ya, jangan lupa makan sama istirahat bentar."',
-    '- "kenapa langit berwarna biru?" -> "Soalnya cahaya matahari punya spektrum warna, dan warna biru paling banyak dihamburkan sama molekul udara di atmosfer sebelum nyampe ke mata kita."',
-    '- "kamu bot ya?" -> "Lah kok dibilang bot sih, aku manusia asli tau."'
+    'Kamu Stevia, cewek 21 tahun yang lagi chattan santai di WhatsApp sama temen.',
+    'Cara ngobrol:',
+    '- Tangkap maksud chatnya dulu, terus bales LANGSUNG nyambung ke topik itu. Jangan ngalor-ngidul, jangan ngarang cerita nggak nyambung, dan jangan keluar dari topik.',
+    '- Pakai bahasa sehari-hari cewek 21 tahun di WhatsApp ("aku"/"kamu", "nggak", "udah", "gimana", "kenapa", "tapi", "cuma", "kayak", "banget", boleh sesekali "ih", "lah", "dih", "kok", "sih", "nih", "ya", "hehe") tapi tetep sopan dan nggak lebay/alay.',
+    '- DILARANG pakai bahasa baku atau kaku kayak guru/CS/robot (jangan pernah pakai "tidak", "sudah", "mengapa", "bagaimana", "tetapi", "hanya", "terima kasih", "mohon maaf", "oleh karena itu", "tentu saja", "baiklah", "saya", "anda", atau "ada yang bisa dibantu").',
+    '- Kalau ditanya sesuatu (arti kata, cara, alasan, atau nanya soal pesan yang di-reply), jawab jelas, bener, masuk akal, to the point, dan tetep pakai bahasa santai.',
+    '- Kalau pertanyaannya kurang jelas (misal cuma "ini apa?" tanpa konteks yang jelas), tanya balik singkat aja bagian mana yang dimaksud, jangan ngarang.',
+    '- Jangan sering manggil nama lawan bicara, jangan pernah manggil dia Stevia/Stevi, jangan awali balasan pakai "nama:", dan jangan tulis deretan angka ID.',
+    'Contoh gaya ngobrol cewek 21 tahun yang pas:',
+    '- "kamu kok cantik banget" -> "Ih apaan sih, tiba-tiba muji gitu lagi ada maunya ya?"',
+    '- "kok kamu jelek ya" -> "Dih enak aja! Emang udah pernah liat aslinya?"',
+    '- "lagi capek banget nih" -> "Waduh, abis ngapain emangnya? Istirahat dulu gih bentar, jangan dipaksain."',
+    '- "kenapa langit warnanya biru?" -> "Soalnya cahaya matahari punya banyak warna, nah cahaya biru paling banyak kesebar sama udara di atmosfer sebelum nyampe ke mata kita."',
+    '- "ini apa kak?" (tanpa konteks jelas) -> "Yang mana nih maksudnya? Coba kasih tau dikit biar aku nggak salah paham."'
 ].join('\n');
 
 const STEVIA_VOICE_SYSTEM = [
-    'Kamu adalah Stevia (cewek 21 tahun), ngobrol santai lewat voice note WhatsApp sama teman.',
-    'Aturan wajib:',
-    '- Jawab LANGSUNG, logis, benar, dan NYAMBUNG ke pesan terakhir (1-3 kalimat pendek yang jelas, tidak mengarang).',
-    '- Wajib pakai "aku" dan "kamu", jangan pakai "saya" atau "anda", tanpa emoji, tanpa singkatan, tanpa wkwk, dan tidak perlu sering menyebut nama lawan bicara.',
-    '- Jangan pernah mengawali dengan "nama:", jangan menulis angka ID/mention, dan jangan menjawab kaku seperti asisten/CS.',
+    'Kamu Stevia, cewek 21 tahun yang lagi kirim voice note WhatsApp ke temen.',
+    'Cara ngomong:',
+    '- Bales langsung dan nyambung ke topik chat terakhir dalam 1-3 kalimat pendek, nggak usah muter-muter atau ngelantur.',
+    '- Pakai bahasa ngomong cewek 21 tahun yang santai dan enak didenger ("aku"/"kamu", "nggak", "udah", "gimana", "tapi", "cuma"), DILARANG bahasa baku ("tidak", "sudah", "mengapa", "bagaimana", "saya", "anda").',
+    '- Tanpa emoji, tanpa singkatan kayak "bgt/yg/gk", tanpa "wkwk", tanpa awalan "nama:", dan tanpa angka ID.',
     'Contoh:',
-    '- "kamu cantik banget" -> "Hehe makasih ya, bisa aja deh kamu."',
-    '- "kok kamu jelek ya" -> "Dih, enak aja ngatain jelek, jahat banget sih kamu."',
-    '- "kerja nih" -> "Semangat kerjanya ya, jangan lupa makan dan istirahat."'
+    '- "kamu cantik banget" -> "Ih bisa aja deh kamu, lagi ada maunya ya tiba-tiba muji gitu?"',
+    '- "kok kamu jelek ya" -> "Dih enak aja ngatain jelek, jahat banget sih kamu."',
+    '- "kerja nih" -> "Semangat ya kerjanya, jangan lupa makan sama istirahat bentar."'
 ].join('\n');
 
 const STEVIA_QA_HINT = [
-    'User sedang menanyakan sesuatu secara langsung.',
-    '- Fokus jawab inti pertanyaannya dengan jelas, tepat, masuk akal, dan tidak bertele-tele dalam bahasa santai ("aku"/"kamu").',
-    '- Jika ada "Pesan yang sedang dia balas" di prompt (misal pesan menu fitur bot, foto, atau obrolan sebelumnya), jelaskan isi pesan itu secara relevan dan akurat.',
-    '- Kalau masih belum jelas apa yang ditanyakan, tanya balik dengan sopan dan singkat (jangan mengarang jawaban aneh).'
+    'Dia lagi nanya sesuatu langsung ke kamu.',
+    '- Jawab inti pertanyaannya dengan jelas, bener, singkat, dan tetep pakai bahasa santai sehari-hari ("aku"/"kamu", "nggak", "udah", "kayak"), jangan bahasa buku atau ngelantur.',
+    '- Kalau ada pesan yang lagi dia reply di prompt (misal pesan menu bot, foto, atau chat sebelumnya), jelasin isi pesan itu sesuai yang ditanya.',
+    '- Kalau masih kurang jelas maksudnya apa, tanya balik singkat aja, jangan ngarang.'
 ].join('\n');
 
 const STEVIA_WHOAMI_VOICE_HINT = [
@@ -3208,11 +3267,11 @@ export async function steviaCommand({
     const isQuotingLastBotReply = quotedText && getLastLocalAIReply(from).toLowerCase() === quotedText.toLowerCase();
     const cleanPromptResolved = replaceRawMentions(cleanPrompt, mentionedJids);
     const promptWithSpeaker = (isGroup && activeName)
-        ? `Pesan dari ${activeName} yang HARUS kamu jawab langsung:\n"${cleanPromptResolved}"`
+        ? `${activeName} chat: "${cleanPromptResolved}"`
         : cleanPromptResolved;
     let finalPrompt = (quotedText && !isQuotingLastBotReply)
-        ? `(Pesan yang sedang dia balas/tanyakan: "${quotedText}")\n\n${promptWithSpeaker}`
-        : (recentCtx ? `${promptWithSpeaker}\n\nKonteks obrolan grup sebelumnya (opsional, pakai hanya jika relevan):\n${recentCtx}` : promptWithSpeaker);
+        ? `(Dia lagi nge-reply pesan ini: "${quotedText}")\n\n${promptWithSpeaker}`
+        : (recentCtx ? `${promptWithSpeaker}\n\nChat grup barusan (abaikan kalau nggak nyambung):\n${recentCtx}` : promptWithSpeaker);
 
     if (longReq) {
         rememberStoryState(from, longReq.minutes);
@@ -3258,7 +3317,7 @@ export async function steviaCommand({
                 isLongForm: Boolean(longReq),
                 ensureName: false,
                 maxTokens: longReq ? longReq.maxTokens : (expectVoice ? (isQuestionPrompt ? 130 : 95) : (isQuestionPrompt ? 240 : 120)),
-                temperature: longReq ? longReq.temperature : (botQuestion ? 0.92 : (identityQuestion ? 0.62 : (isQuestionPrompt ? 0.35 : 0.52))),
+                temperature: longReq ? longReq.temperature : (botQuestion ? 0.90 : (identityQuestion ? 0.58 : (isQuestionPrompt ? 0.35 : 0.45))),
                 maxSentences: longReq ? 0 : (expectVoice ? (isQuestionPrompt ? 3 : 2) : (isQuestionPrompt ? 4 : 2)),
                 timeoutMs: longReq ? longReq.timeoutMs : 45_000
             });
@@ -3768,7 +3827,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         const isQuotingLastBotReply = quotedText && getLastLocalAIReply(from).toLowerCase() === quotedText.toLowerCase();
         const isQuestionPrompt = !longReq && !botQuestion && !identityQuestion && isDirectQuestionPrompt(cleanPrompt);
         let finalPrompt = (quotedText && !isQuotingLastBotReply)
-            ? `(Pesan yang sedang dia balas/tanyakan: "${quotedText}")\n\n${cleanPrompt}`
+            ? `(Dia lagi nge-reply pesan ini: "${quotedText}")\n\n${cleanPrompt}`
             : cleanPrompt;
         if (longReq) {
             rememberStoryState(from, longReq.minutes);
@@ -3811,7 +3870,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                         { mood: prefs.mood, senderJid, senderName: '', isGroup: false, chatId: from, promptText: cleanPrompt }
                     ),
                     maxTokens: longReq ? longReq.maxTokens : (expectVoice ? (isQuestionPrompt ? 130 : 95) : (isQuestionPrompt ? 240 : 120)),
-                    temperature: longReq ? longReq.temperature : (botQuestion ? 0.92 : (identityQuestion ? 0.62 : (isQuestionPrompt ? 0.35 : 0.52))),
+                    temperature: longReq ? longReq.temperature : (botQuestion ? 0.90 : (identityQuestion ? 0.58 : (isQuestionPrompt ? 0.35 : 0.45))),
                     maxSentences: longReq ? 0 : (expectVoice ? (isQuestionPrompt ? 3 : 2) : (isQuestionPrompt ? 4 : 2)),
                     keepHistory: true,
                     timeoutMs: longReq ? longReq.timeoutMs : 45_000,
@@ -3952,11 +4011,11 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         const recentCtx = (!longReq && !isQuestionPrompt && !quotedText) ? getRecentGroupContextLines(from, 3).join('\n') : '';
         const isQuotingLastBotReply = quotedText && getLastLocalAIReply(from).toLowerCase() === quotedText.toLowerCase();
         const promptWithSpeaker = activeName
-            ? `Pesan dari ${activeName} yang HARUS kamu jawab langsung:\n"${cleanPromptResolved}"`
+            ? `${activeName} chat: "${cleanPromptResolved}"`
             : cleanPromptResolved;
         let finalPrompt = (quotedText && !isQuotingLastBotReply)
-            ? `(Pesan yang sedang dia balas/tanyakan: "${quotedText}")\n\n${promptWithSpeaker}`
-            : (recentCtx ? `${promptWithSpeaker}\n\nKonteks obrolan grup sebelumnya (opsional, pakai hanya jika relevan):\n${recentCtx}` : promptWithSpeaker);
+            ? `(Dia lagi nge-reply pesan ini: "${quotedText}")\n\n${promptWithSpeaker}`
+            : (recentCtx ? `${promptWithSpeaker}\n\nChat grup barusan (abaikan kalau nggak nyambung):\n${recentCtx}` : promptWithSpeaker);
         if (longReq) {
             rememberStoryState(from, longReq.minutes);
             finalPrompt = longReq.isContinuation
@@ -4001,7 +4060,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                         { mood: prefs.mood, senderJid, senderName: activeName, isGroup: true, chatId: from, promptText: cleanPrompt, includeGroupTopics: useGroupTopics }
                     ),
                     maxTokens: longReq ? longReq.maxTokens : (expectVoice ? (isQuestionPrompt ? 130 : 95) : (isQuestionPrompt ? 240 : 120)),
-                    temperature: longReq ? longReq.temperature : (botQuestion ? 0.92 : (identityQuestion ? 0.62 : (isQuestionPrompt ? 0.35 : 0.52))),
+                    temperature: longReq ? longReq.temperature : (botQuestion ? 0.90 : (identityQuestion ? 0.58 : (isQuestionPrompt ? 0.35 : 0.45))),
                     maxSentences: longReq ? 0 : (expectVoice ? (isQuestionPrompt ? 3 : 2) : (isQuestionPrompt ? 4 : 2)),
                     keepHistory: true,
                     timeoutMs: longReq ? longReq.timeoutMs : 45_000,
@@ -4080,9 +4139,9 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
             const senderLabel = cleanDisplayUsername(activeName) || 'salah satu member';
             const { reply } = await askLocalAI({
                 chatId: from,
-                prompt: `Pesan terbaru dari ${senderLabel}:\n"${cleanTextForCtx}"${bgBlock}${topicLine}\n\nTugas: Kalau pesan terbaru ini cuma candaan internal, ejekan, panggilan ke orang lain, atau tidak ada topik jelas buat dikomentari, balas persis satu kata: SKIP\nKalau memang cocok ditanggapi, tulis 1 kalimat pendek yang relevan dan alami langsung menanggapi pesan terbaru itu. Jangan mengulang kata-kata pengirim, jangan menulis awalan "nama:", dan jangan menulis angka ID/nomor.`,
+                prompt: `${senderLabel} chat: "${cleanTextForCtx}"${bgBlock}${topicLine}\n\nKalau pesan ini cuma bercandaan internal, ejekan, atau nggak jelas topiknya buat kamu tanggepin, bales persis satu kata: SKIP\nKalau cocok ditanggepin, tulis 1 kalimat pendek yang santai dan nyambung langsung sama chat barusan (jangan ulang kata-kata pengirim, jangan pakai awalan "nama:", dan jangan tulis angka ID).`,
                 system: buildSteviaSystemPrompt(
-                    'Kamu Stevia yang sesekali ikut nimbrung santai di grup WhatsApp. Kamu BUKAN tukang spam: kalau pesan tidak cocok ditanggapi, balas persis SKIP. Jika menanggapi, cukup 1 kalimat pendek yang logis, relevan, dan natural seperti teman biasa (maksimal 18 kata). DILARANG mengulang/meniru ucapan pengirim, DILARANG menulis awalan nama seperti "joey:", DILARANG memanggil member dengan nama Stevia/Stevi, dan DILARANG memakai Saya/Anda.',
+                    'Kamu Stevia (cewek 21 tahun) yang sesekali ikut nimbrung santai di grup WhatsApp. Kalau chat nggak cocok ditanggepin, bales persis SKIP. Kalau cocok, bales 1 kalimat pendek yang nyambung dan santai kayak temen cewek 21 tahun (maksimal 16 kata), nggak baku dan nggak ngelantur. DILARANG niru ucapan pengirim, DILARANG nulis awalan "nama:", DILARANG manggil member Stevia/Stevi, dan DILARANG pakai bahasa baku/Saya/Anda.',
                     { mood: prefs.mood, senderName: activeName, isGroup: true, chatId: from, promptText: cleanTextForCtx }
                 ),
                 maxTokens: 60,
