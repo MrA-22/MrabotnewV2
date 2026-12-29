@@ -143,7 +143,7 @@
           <div class="bg-white border border-[#E2E8F0] rounded-xl p-5">
             <div class="text-xs font-medium text-[#64748B]">Koneksi WhatsApp</div>
             <div id="kpiWaStatus" class="mt-2 text-2xl font-bold text-[#D97706]">Menunggu</div>
-            <div class="mt-1.5 text-xs text-[#64748B] truncate">Akun: <span id="kpiAccount">-</span></div>
+            <div id="kpiWaSub" class="mt-1.5 text-xs text-[#64748B] truncate">Akun: <span id="kpiAccount">-</span></div>
           </div>
 
           <div class="bg-white border border-[#E2E8F0] rounded-xl p-5">
@@ -694,17 +694,24 @@
         }
 
         const waEl = document.getElementById('kpiWaStatus');
+        const waSubEl = document.getElementById('kpiWaSub');
         if (data.whatsappConnected) {
           waEl.textContent = 'Terhubung';
           waEl.className = 'mt-2 text-2xl font-bold text-[#16A34A]';
+          waSubEl.textContent = `Akun: ${data.accountName || '-'}`;
         } else if (data.qrDataUrl) {
           waEl.textContent = 'Siap Scan QR';
           waEl.className = 'mt-2 text-2xl font-bold text-[#D97706]';
+          waSubEl.textContent = data.lastDisconnectReason || 'Menunggu scan QR';
+        } else if (data.botActive) {
+          waEl.textContent = 'Menghubungkan...';
+          waEl.className = 'mt-2 text-2xl font-bold text-[#D97706]';
+          waSubEl.textContent = data.lastDisconnectReason || 'Memulai koneksi WhatsApp...';
         } else {
           waEl.textContent = 'Terputus';
           waEl.className = 'mt-2 text-2xl font-bold text-[#64748B]';
+          waSubEl.textContent = data.lastDisconnectReason || 'Akun: -';
         }
-        document.getElementById('kpiAccount').textContent = data.accountName || '-';
         document.getElementById('kpiGroups').textContent = Number(data.totalGroups || 0).toLocaleString('id-ID');
         document.getElementById('kpiUsers').textContent = Number(data.totalUsers || 0).toLocaleString('id-ID');
         document.getElementById('kpiCmdCount').textContent = data.commandCount || 0;

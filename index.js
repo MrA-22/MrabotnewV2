@@ -225,6 +225,8 @@ let prayerTimes = {}
 let prayerTimesDate = ""
 let lastPrayerFetchAttemptAt = 0
 let qrGlobal = ""; // simpan QR terbaru
+let lastDisconnectReason = "";
+let cachedBaileysVersion = null;
 let broadcastQueue = []
 let isBroadcasting = false
 
@@ -1077,6 +1079,7 @@ app.get("/api/dashboard", async (req, res) => {
             botActive: Boolean(global.BOT_ACTIVE),
             statusText,
             whatsappConnected: Boolean(sock?.user),
+            lastDisconnectReason,
             accountName: sock?.user?.name || (sock?.user?.id ? sock.user.id.split(":")[0] : null),
             uptimeSeconds: Math.floor(process.uptime()),
             qrDataUrl,
@@ -1532,11 +1535,14 @@ async function startBot() {
     }
 
     manualStopRequested = false;
+    lastDisconnectReason = "";
     clearReconnectTimer();
     isStartingBot = true;
+    global.BOT_ACTIVE = true;
+    try { fs.writeFileSync("bot_status.txt", "RUNNING"); } catch {}
 
     try {
-        await new Promise(r => setTimeout(r, 1500));
+        await new Promise(r => setTimeout(r, 800));
         if (manualStopRequested) return;
 
         const sessionDir = path.resolve("./session");
@@ -1544,12 +1550,20 @@ async function startBot() {
         console.log("💾 Menggunakan sesi lokal disk di ./session");
 
         const { state, saveCreds } = await useMultiFileAuthState(sessionDir);
-        let version;
-        try {
-            const latest = await fetchLatestBaileysVersion();
-            version = latest?.version;
-        } catch (verErr) {
-            console.warn("⚠️ Gagal mengambil versi terbaru Baileys, lanjut pakai default:", verErr?.message || verErr);
+        let version = cachedBaileysVersion;
+        if (!version) {
+            try {
+                const latest = await Promise.race([
+                    fetchLatestBaileysVersion(),
+                    new Promise((_, reject) => setTimeout(() => reject(new Error("Baileys version timeout")), 4000))
+                ]);
+                if (latest?.version) {
+                    version = latest.version;
+                    cachedBaileysVersion = version;
+                }
+            } catch (verErr) {
+                console.warn("⚠️ Gagal mengambil versi terbaru Baileys, lanjut pakai default:", verErr?.message || verErr);
+            }
         }
 
         if (manualStopRequested) return;
@@ -1652,18 +1666,36 @@ async function startBot() {
 
             console.log("❌ Koneksi terputus:", statusCode);
 
-            global.BOT_ACTIVE = false;
-            fs.writeFileSync("bot_status.txt", "OFFLINE");
-
             if (manualStopRequested || statusCode === "Stopped via dashboard") {
+                global.BOT_ACTIVE = false;
+                lastDisconnectReason = "Dihentikan manual";
+                fs.writeFileSync("bot_status.txt", "OFFLINE");
                 console.log("🛑 Bot dihentikan manual.");
-            } else if (statusCode !== DisconnectReason.loggedOut) {
+            } else if (statusCode === DisconnectReason.connectionReplaced || Number(statusCode) === 440) {
+                global.BOT_ACTIVE = false;
+                lastDisconnectReason = "Sesi dipakai proses lain (440)";
+                fs.writeFileSync("bot_status.txt", "OFFLINE");
+                console.log("⚠️ Sesi dipakai di tempat lain / proses ganda (440). Hentikan proses duplikat lalu jalankan lagi.");
+            } else if (statusCode === DisconnectReason.loggedOut || Number(statusCode) === 401) {
+                lastDisconnectReason = "Sesi logout (401) — membuat QR baru...";
+                console.log("⚠️ Sesi WhatsApp logout (401). Mereset ./session dan membuat QR baru...");
+                try {
+                    const credsPath = path.resolve("./session/creds.json");
+                    if (fs.existsSync(credsPath)) {
+                        fs.copyFileSync(credsPath, path.resolve("./session_loggedout_backup.json"));
+                    }
+                    fs.rmSync(path.resolve("./session"), { recursive: true, force: true });
+                    fs.mkdirSync(path.resolve("./session"), { recursive: true });
+                } catch {}
+                global.BOT_ACTIVE = true;
+                fs.writeFileSync("bot_status.txt", "RUNNING");
+                scheduleReconnect(2000);
+            } else {
+                lastDisconnectReason = `Menghubungkan ulang (${statusCode})`;
+                global.BOT_ACTIVE = true;
+                fs.writeFileSync("bot_status.txt", "RUNNING");
                 console.log("🔄 Mencoba menghubungkan ulang...");
                 scheduleReconnect(5000);
-            } else {
-                console.log(
-                    "⚠️ WhatsApp logout. Silakan scan QR kembali."
-                );
             }
         }
 
@@ -1675,6 +1707,7 @@ async function startBot() {
             console.log("✅ WhatsApp berhasil terhubung!");
 
             qrGlobal = "";
+            lastDisconnectReason = "";
             global.BOT_ACTIVE = true;
             fs.writeFileSync("bot_status.txt", "RUNNING");
 

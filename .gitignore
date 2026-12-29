@@ -1,5 +1,6 @@
 baileys_auth
 session
+session_loggedout_backup.json
 tmp
 bot.log
 .env
