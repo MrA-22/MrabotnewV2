@@ -1063,10 +1063,7 @@ async function executeSendDm({ sock, msg, from, intent }) {
         : `@${String(targetJid).split('@')[0].split(':')[0]}`;
 
     await sock.sendMessage(from, {
-        text: `╭──📩 *PESAN TERKIRIM* ──⬣
-│ 🎯 Tujuan : ${label}
-│ 💬 Isi    : ${textToSend}
-╰⬣`,
+        text: `📩 *Pesan Terkirim*\n\n• Tujuan — ${label}\n• Isi — ${textToSend}`,
         ...(intent.targetDigits ? {} : { mentions: [targetJid] })
     }, { quoted: msg });
 
@@ -1973,19 +1970,18 @@ async function executeBotToolIntent({ sock, msg, from, intent }) {
 
         const listBody = videos
             .map((v, i) => {
-                const shortTitle = v.title.length > 65 ? v.title.slice(0, 62) + '...' : v.title;
+                const shortTitle = v.title.length > 62 ? v.title.slice(0, 59) + '...' : v.title;
                 const viewsStr = v.views ? ` · ${v.views.toLocaleString('id-ID')} views` : '';
-                return `│ *${i + 1}.* ${shortTitle}\n│    ↳ ${v.uploader} · ${v.timestamp}${viewsStr}`;
+                return `*${i + 1}.* ${shortTitle}\n   _${v.uploader} · ${v.timestamp}${viewsStr}_`;
             })
-            .join('\n│\n');
+            .join('\n\n');
 
-        const listText = `╭──🎬 *HASIL PENCARIAN VIDEO* ──⬣
-│ 🔎 Judul: *${intent.query}*
-│
+        const listText = `🎬 *Hasil Pencarian Video*
+Kata kunci: *${intent.query}*
+
 ${listBody}
-╰────────────────⬣
 
-💡 *Reply pesan ini dengan angka 1 - ${videos.length}* untuk mendownload videonya!`;
+_Balas pesan ini dengan angka *1–${videos.length}* untuk mengunduh videonya._`;
 
         const sentMsg = await sock.sendMessage(from, { text: listText }, { quoted: msg });
         saveSearchSession({ from, sender, type: 'video', query: intent.query, results: videos, sentMsg });
@@ -2253,9 +2249,9 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
 
     if (control.type === 'mood_list') {
         const prefs = getChatAiPrefs(from);
-        const lines = Object.entries(STEVIA_MOOD_PRESETS).map(([k, v]) => `│ • *${k}* — ${v.label}${k === prefs.mood ? ' ← aktif' : ''}`);
+        const lines = Object.entries(STEVIA_MOOD_PRESETS).map(([k, v]) => `• *${k}* — ${v.label}${k === prefs.mood ? ' _(aktif)_' : ''}`);
         await sock.sendMessage(from, {
-            text: `╭──🎭 *GAYA STEVIA* ──⬣\n${lines.join('\n')}\n│\n│ Ganti: *stevia gaya kalem / ceria / serius*\n╰⬣`
+            text: `🎀 *Gaya Bicara Stevia*\n\n${lines.join('\n')}\n\n_Ganti: *stevia gaya kalem / ceria / serius*_`
         }, { quoted: msg });
         return true;
     }
@@ -2357,21 +2353,23 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
             ? 'OFF'
             : (prefs.autoReply ? 'ON (tiap 6 chat · jeda 2m)' : 'TERJEDA (Auto Balas OFF)');
         await sock.sendMessage(from, {
-            text: `╭──🌸 *STATUS STEVIA* ──⬣
-│ ⚙️ AI Lokal  : ${online ? '🟢 Online' : '🔴 Offline'}
-│ 🤖 Model     : ${activeModel}
-│ 💬 Auto Balas: ${prefs.autoReply ? 'ON' : 'OFF'}
-│ 👥 Nimbrung  : ${nimbrungLabel}
-│ 🎭 Ekspresi  : ${prefs.expressiveMode ? 'ON (emoji & stiker)' : 'OFF'}
-│ ☀️ Sapaan PC : ${pcPrefs.proactiveGreeting ? 'ON (pagi/malam)' : 'OFF'}
-│ 🎙️ Mode Balas: ${modeLabel}
-│ 🎭 Gaya      : ${moodLabel}
-│ 🔊 Suara VN  : ${getTtsStatusLabel(prefs.speakerId)}
-│ ⏰ Pengingat : ${remCount} aktif
-│ 📋 To-Do     : ${todoPending} aktif
-│ 🧠 Belajar   : ${learnedStats.aliasesCount} kontak · ${learnedStats.termsCount} istilah
-│ 👂 Dengar VN : ${stt.available ? `🟢 ${stt.engine}` : '⚪ Belum aktif'}
-╰⬣`
+            text: `🌸 *Status Stevia*
+
+• AI Lokal — ${online ? '🟢 Online' : '🔴 Offline'}
+• Model — *${activeModel}*
+• Auto Balas — *${prefs.autoReply ? 'Aktif' : 'Nonaktif'}*
+• Nimbrung — *${nimbrungLabel}*
+• Ekspresi — *${prefs.expressiveMode ? 'Aktif' : 'Nonaktif'}*
+• Sapaan Pribadi — *${pcPrefs.proactiveGreeting ? 'Aktif' : 'Nonaktif'}*
+• Mode Balas — *${modeLabel}*
+• Gaya — *${moodLabel}*
+• Suara VN — ${getTtsStatusLabel(prefs.speakerId)}
+• Pengingat — *${remCount} aktif*
+• To-Do — *${todoPending} aktif*
+• Belajar — *${learnedStats.aliasesCount} kontak · ${learnedStats.termsCount} istilah*
+• Dengar VN — ${stt.available ? `🟢 ${stt.engine}` : '⚪ Belum aktif'}
+
+✧ _Stevia · Mr.A Dev_`
         }, { quoted: msg });
         return true;
     }
@@ -2379,34 +2377,38 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
     if (control.type === 'help') {
         await sock.sendMessage(from, {
             text:
-`╭──🌸 *STEVIA AI* ──⬣
-│ Panggil langsung tanpa titik:
-│ • *stevia* / *stevi* — Sapa Stevia
-│ • *stevia <obrolan>* · *vn <pesan>* · *chat <pesan>*
-│ • *stevia ceritakan dongeng 3 menit* · *lanjutkan*
-│
-│ Fitur pintar:
-│ • *stevia tag <nama>* · *ilmu* · *lupa ilmu <kata>*
-│ • *stevia topik* (lihat topik yg dipelajari di grup)
-│ • *stevia inget <info>* · *memori* · *lupa memori*
-│ • *stevia ingetin 30 menit lagi <pesan>* · *reminder*
-│ • *stevia tiap jam 8 pagi ingetin kerja* (rutin harian)
-│ • *stevia catat todo <tugas>* · *todo* · *selesai todo 1*
-│ • *stevia puterin lagu <judul>* · *cuaca <kota>*
-│ • *stevia cari gambar <kata>* · *lirik <judul>*
-│ • *stevia downloadin <link>* (bisa juga reply link)
-│ • *stevia cariin buku <judul>* · *artikel <topik>*
-│ • *stevia cariin film / link streaming <judul>*
-│ • *stevia kirim pesan pribadi ke 08xx isi ...*
-│
-│ Pengaturan:
-│ • *stevia auto on/off* · *nimbrung on/off*
-│ • *stevia ekspresi on/off* · *sapaan on/off*
-│ • *stevia mode vn / chat / auto*
-│ • *stevia gaya santai / kalem / ceria / serius / humoris*
-│ • *stevia daftar speaker* · *speaker 0-9* · *speed 1.0*
-│ • *stevia status* · *stevia reset*
-╰⬣`
+`🌸 *Stevia AI*
+Panggil langsung tanpa titik di awal pesan ✨
+
+*Obrolan*
+• *stevia <pesan>* — Ngobrol santai
+• *stevia vn <pesan>* — Balas dengan voice note
+• *stevia chat <pesan>* — Balas dengan teks
+• *stevia ceritakan dongeng 3 menit* · *lanjutkan*
+
+*Asisten & Pencarian*
+• *stevia inget <info>* · *memori* · *lupa memori*
+• *stevia ingetin 30 menit lagi <pesan>* · *reminder*
+• *stevia tiap jam 8 pagi ingetin kerja*
+• *stevia catat todo <tugas>* · *todo* · *selesai todo 1*
+• *stevia puterin lagu <judul>* · *lirik <judul>*
+• *stevia cariin buku <judul>* · *artikel <topik>*
+• *stevia cariin film <judul>* · *cuaca <kota>*
+• *stevia cari gambar <kata>* · *downloadin <link>*
+• *stevia kirim pesan pribadi ke 08xx isi ...*
+
+*Belajar & Topik Grup*
+• *stevia tag <nama>* · *ilmu* · *lupa ilmu <kata>* · *topik*
+
+*Pengaturan*
+• *stevia auto on/off* · *nimbrung on/off*
+• *stevia ekspresi on/off* · *sapaan on/off*
+• *stevia mode vn / chat / auto*
+• *stevia gaya santai / kalem / ceria / serius / humoris*
+• *stevia daftar speaker* · *speaker 0-9* · *speed 1.0*
+• *stevia status* · *stevia reset*
+
+✧ _Stevia · Mr.A Dev_`
         }, { quoted: msg });
         return true;
     }
@@ -3207,7 +3209,7 @@ export async function steviaCommand({
                 stopRecording?.();
                 await sock.sendPresenceUpdate?.('paused', from)?.catch?.(() => {});
                 await sock.sendMessage(from, {
-                    text: `╭──🚫 *STEVIA BELUM SIAP* ──⬣\n│ ${error?.message || 'AI lokal belum merespons.'}\n╰⬣`.trim()
+                    text: `🌸 *Stevia Belum Siap*\n\n${error?.message || 'AI lokal sedang tidak merespons.'}`
                 }, { quoted: msg });
                 return;
             }
@@ -4023,11 +4025,7 @@ export async function gambarCommand({ sock, msg, from, text }) {
     const query = String(text || '').replace(/^[!.\/]gam\b/i, '').trim();
     if (!query) {
         return sock.sendMessage(from, {
-            text: `
-╭──🖼️ *FORMAT GAMBAR* ──⬣
-│ ❗ Masukkan kata kunci pencarian.
-│ 📌 Contoh: *.gam kucing lucu*
-╰⬣`.trim()
+            text: `🖼️ *Cari Gambar*\n\nMasukkan kata kunci yang ingin dicari:\n• *.gam kucing lucu*`
         }, { quoted: msg });
     }
 
@@ -4042,11 +4040,7 @@ export async function gambarCommand({ sock, msg, from, text }) {
 
     if (!user && !senderIsOwner) {
         return sock.sendMessage(from, {
-            text: `
-╭──🖼️ *GAMBAR* ──⬣
-│ 🚫 Kamu belum terdaftar.
-│ ✅ Gunakan *!daftar* untuk mendaftar!
-╰⬣`.trim()
+            text: `🌸 *Belum Terdaftar*\n\nYuk daftar dulu dengan *!daftar Nama | Umur*`
         }, { quoted: msg });
     }
 
@@ -4057,11 +4051,7 @@ export async function gambarCommand({ sock, msg, from, text }) {
 
     if (!bypassLimit && userLimit <= 0) {
         return sock.sendMessage(from, {
-            text: `
-╭──🖼️ *GAMBAR* ──⬣
-│ 🚫 Limit unduhan gambar kamu habis.
-│ 🎁 Gunakan *!lmclaim* untuk klaim limit harian.
-╰⬣`.trim()
+            text: `✨ *Limit Media Habis*\n\nKlaim limit harianmu dengan *.lmclaim* ya.`
         }, { quoted: msg });
     }
 
@@ -4104,10 +4094,7 @@ export async function gambarCommand({ sock, msg, from, text }) {
 
         if (images.length === 0) {
             return sock.sendMessage(from, {
-                text: `
-╭─ ❌ *GAMBAR TIDAK DITEMUKAN* ─⬣
-│ 🔍 Tidak ada hasil untuk *${query}*
-╰⬣`.trim()
+                text: `⚠️ Gambar untuk *${query}* belum ditemukan.`
             }, { quoted: msg });
         }
 
@@ -4127,11 +4114,7 @@ export async function gambarCommand({ sock, msg, from, text }) {
             usedImagesMap[key] = [];
             saveUsedImages();
             return sock.sendMessage(from, {
-                text: `
-╭─ ✅ *SEMUA GAMBAR SUDAH DILIHAT* ─⬣
-│ 🔁 Semua gambar untuk *${query}* sudah pernah dikirim.
-│ 📌 Reset ulang, silakan ketik *.gam ${query}* lagi.
-╰⬣`.trim()
+                text: `✨ Semua gambar untuk *${query}* sudah pernah dikirim.\n\nDaftar sudah direset — ketik *.gam ${query}* lagi ya.`
             }, { quoted: msg });
         }
 
@@ -4165,10 +4148,7 @@ export async function gambarCommand({ sock, msg, from, text }) {
 
         if (!imageBuffer || !selectedImage) {
             return sock.sendMessage(from, {
-                text: `
-╭─❌ *GAGAL MENGAMBIL GAMBAR* ─⬣
-│ ⚠️ Gambar diblokir atau gagal diakses. Coba kata kunci lain.
-╰⬣`.trim()
+                text: `⚠️ Gambar gagal diambil. Coba kata kunci lain ya.`
             }, { quoted: msg });
         }
 
@@ -4180,7 +4160,7 @@ export async function gambarCommand({ sock, msg, from, text }) {
         await sock.sendMessage(from, {
             image: imageBuffer,
             mimetype: mimeType,
-            caption: `╭──📸 *Gambar:* ─⬣\n│ ${query}\n│🌐 Sumber: ${selectedImage.source}\n╰⬣`
+            caption: `🖼️ *${query}*\n_${selectedImage.source}_`
         }, { quoted: msg });
 
         if (user && userKey && !bypassLimit) {
@@ -4195,10 +4175,7 @@ export async function gambarCommand({ sock, msg, from, text }) {
     } catch (err) {
         console.error('❌ Error gambarCommand:', err.response?.data || err.message);
         return sock.sendMessage(from, {
-            text: `
-╭──❌ *ERROR GAMBAR* ──⬣
-│ 🚫 Terjadi kesalahan saat mengambil gambar.
-╰⬣`.trim()
+            text: `⚠️ Terjadi kesalahan saat mengambil gambar.`
         }, { quoted: msg });
     }
 }
@@ -4208,33 +4185,25 @@ export async function cuacaCommand({ sock, msg, from, text }) {
     const query = String(text || '').replace(/^[!.\/]cuaca\b/i, '').trim();
     if (!query) {
         return sock.sendMessage(from, {
-            text: `
-╭──🌦️ *FORMAT CUACA* ──⬣
-│ ❗ Masukkan nama kota!
-│ 📌 Contoh: *.cuaca Bandung*
-╰⬣`.trim()
+            text: `🌤️ *Cek Cuaca*\n\nMasukkan nama kota:\n• *.cuaca Bandung*`
         }, { quoted: msg });
     }
 
     try {
         const w = await fetchWeatherKeyless(query);
-        const pesan = `
-╭──🌤 CUACA SAAT INI ──⬣
-│ 📍 Lokasi      : ${w.location}
-│ 📋 Cuaca       : ${w.description}
-│ 🌡 Suhu        : ${w.temperature}°C
-│ 💧 Kelembapan  : ${w.humidity}%
-│ 💨 Angin       : ${w.windSpeed} km/j
-╰⬣`.trim();
+        const pesan = `🌤️ *Cuaca Saat Ini*
+
+• Lokasi — *${w.location}*
+• Kondisi — ${w.description}
+• Suhu — *${w.temperature}°C*
+• Kelembapan — ${w.humidity}%
+• Angin — ${w.windSpeed} km/j`;
 
         await sock.sendMessage(from, { text: pesan }, { quoted: msg });
     } catch (err) {
         console.error('Cuaca error:', err.message);
         await sock.sendMessage(from, {
-            text: `
-╭──❌ *CUACA GAGAL* ──⬣
-│ 🚫 Kota tidak ditemukan atau layanan cuaca sedang gangguan.
-╰⬣`.trim()
+            text: `⚠️ Kota *${query}* tidak ditemukan atau layanan cuaca sedang gangguan.`
         }, { quoted: msg });
     }
 }
@@ -4248,11 +4217,7 @@ export async function vidCommand({ sock, msg, from, text }) {
     const query = String(text || '').replace(/^[!.\/]vid\b/i, '').trim();
     if (!query) {
         return sock.sendMessage(from, {
-            text: `
-╭── 🎬 *FORMAT VIDEO* ─⬣
-│ ❗ Masukkan kata kunci atau link video.
-│ 📌 Contoh: *.vid ikan tomat*
-╰⬣`.trim()
+            text: `🎬 *Cari & Unduh Video*\n\nMasukkan kata kunci atau link YouTube:\n• *.vid kucing lucu*\n• *.vid https://youtu.be/...*`
         }, { quoted: msg });
     }
 
@@ -4267,10 +4232,7 @@ export async function vidCommand({ sock, msg, from, text }) {
 
     if (!user && !senderIsOwner) {
         return sock.sendMessage(from, {
-            text: `╭──🎬 VIDEO ──⬣
-│ 🚫 Kamu belum terdaftar.
-│ ✅ Gunakan *!daftar* untuk mendaftar!
-╰⬣`
+            text: `🌸 *Belum Terdaftar*\n\nYuk daftar dulu dengan *!daftar Nama | Umur*`
         }, { quoted: msg });
     }
 
@@ -4281,10 +4243,7 @@ export async function vidCommand({ sock, msg, from, text }) {
 
     if (!bypassLimit && userLimit <= 0) {
         return sock.sendMessage(from, {
-            text: `╭──🎬 VIDEO ──⬣
-│ 🚫 Limit unduhan video kamu habis.
-│ 🎁 Gunakan *!lmclaim* untuk klaim limit harian.
-╰⬣`
+            text: `✨ *Limit Media Habis*\n\nKlaim limit harianmu dengan *.lmclaim* ya.`
         }, { quoted: msg });
     }
 
@@ -4297,10 +4256,7 @@ export async function vidCommand({ sock, msg, from, text }) {
 
         if (!videoUrl) {
             return sock.sendMessage(from, {
-                text: `
-╭─❌ *VIDEO TIDAK DITEMUKAN* ─⬣
-│ 🔍 Tidak ada hasil untuk *${query}*
-╰⬣`.trim()
+                text: `⚠️ Video untuk *${query}* belum ditemukan.`
             }, { quoted: msg });
         }
 
@@ -4311,16 +4267,13 @@ export async function vidCommand({ sock, msg, from, text }) {
 
         if (!filePath || !fs.existsSync(filePath)) {
             return sock.sendMessage(from, {
-                text: `
-╭─❌ *GAGAL UNDUH VIDEO* ─⬣
-│ 🚫 Gagal mengunduh video. Link: ${videoUrl}
-╰⬣`.trim()
+                text: `⚠️ Gagal mengunduh video.\n${videoUrl}`
             }, { quoted: msg });
         }
 
         await sock.sendMessage(from, {
             video: { url: filePath },
-            caption: `╭──🎥 *Video:* ─⬣\n│ ${query}\n│🌐 ${videoUrl}\n╰⬣`
+            caption: `🎬 *${query}*\n_${videoUrl}_`
         }, { quoted: msg });
 
         fs.unlinkSync(filePath);
@@ -4336,11 +4289,7 @@ export async function vidCommand({ sock, msg, from, text }) {
     } catch (err) {
         console.error('❌ Error di !vid:', err);
         return sock.sendMessage(from, {
-            text: `
-╭─❌ *KESALAHAN* ─⬣
-│ 🚫 Terjadi error saat proses pencarian atau download.
-│ 💡 ${err.message}
-╰⬣`.trim()
+            text: `⚠️ Terjadi kesalahan saat memproses video.\n_${err.message}_`
         }, { quoted: msg });
     }
 }

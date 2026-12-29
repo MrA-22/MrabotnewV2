@@ -77,10 +77,7 @@ export async function downloaderCommand({ sock, msg, from, text }) {
 
     if (!url) {
         return sock.sendMessage(from, {
-            text: `╭──📥 DOWNLOADER ──⬣
-│❗ Masukkan URL yang valid.
-│📌 Contoh: .media https://vt.tiktok.com/...
-╰⬣`
+            text: `📥 *Unduh Media*\n\nKirim link IG, TikTok, YouTube, atau Facebook.\n• Contoh: *.media https://vt.tiktok.com/...*\n\n_Atau reply pesan yang berisi link._`
         }, { quoted: msg });
     }
 
@@ -100,10 +97,7 @@ export async function downloaderCommand({ sock, msg, from, text }) {
 
     if (!user && !senderIsOwner) {
         return sock.sendMessage(from, {
-            text: `╭──📥 DOWNLOADER ──⬣
-│🚫 Kamu belum terdaftar.
-│✅ Gunakan !daftar
-╰⬣`
+            text: `🌸 *Belum Terdaftar*\n\nYuk daftar dulu dengan *!daftar Nama | Umur*`
         }, { quoted: msg });
     }
 
@@ -116,10 +110,7 @@ export async function downloaderCommand({ sock, msg, from, text }) {
 
     if (!bypassLimit && userLimit <= 0) {
         return sock.sendMessage(from, {
-            text: `╭──📥 DOWNLOADER ──⬣
-│🚫 Limit video kamu habis.
-│🎁 Klaim harian: !lmclaim
-╰⬣`
+            text: `✨ *Limit Media Habis*\n\nKlaim limit harianmu dengan *.lmclaim* ya.`
         }, { quoted: msg });
     }
 
@@ -153,19 +144,13 @@ export async function downloaderCommand({ sock, msg, from, text }) {
         // CAPTION
         // ==============================
 
-        let caption = `╭━━━〔 📥 DOWNLOADER 〕━━━⬣`;
+        let caption = `📥 *Media Berhasil Diunduh*`;
 
         if (info) {
-            caption += `
-
-┃ 🎞️ Judul   : ${sanitizeFileName(info.title || "-")}
-┃ 📤 Channel : ${sanitizeFileName(info.uploader || "-")}
-┃ 👁️ Views   : ${info.view_count || 0}
-╰━━━━━━━━━━━━━━━━⬣`;
-        } else {
-            caption += `
-
-╰━━━━━━━━━━━━━━━━⬣`;
+            const titleStr = sanitizeFileName(info.title || "-");
+            const authorStr = sanitizeFileName(info.uploader || "-");
+            const viewsStr = info.view_count ? Number(info.view_count).toLocaleString('id-ID') : '0';
+            caption += `\n\n• *${titleStr}*\n• ${authorStr} · ${viewsStr} views`;
         }
 
         // ==============================
@@ -464,12 +449,7 @@ async function downloadAndSendTrack(sock, msg, from, track) {
     let audioPath = null;
     let success = false;
 
-    const caption = `╭━━━〔 🎵 *PLAY MUSIC* 〕━━━⬣
-┃ 🎧 Judul   : ${title}
-┃ 📺 Channel : ${uploader}
-┃ ⏱️ Durasi  : ${track.timestamp || formatDuration(duration)}
-┃ ⏳ Status  : Mengunduh audio...
-╰━━━━━━━━━━━━━━━━⬣`;
+    const caption = `🎵 *Memutar Lagu*\n\n• *${title}*\n• ${uploader} · ${track.timestamp || formatDuration(duration)}\n\n_Sedang menyiapkan audio..._`;
 
     try {
         if (thumbnail) {
@@ -582,14 +562,7 @@ export async function play(sock, msg, from, sender, cmd, args) {
 
     if (!query) {
         return sock.sendMessage(from, {
-            text: `╭──🎵 *PLAY MUSIC* ──⬣
-│ ❗ Masukkan judul lagu atau nama penyanyi.
-│
-│ 📌 Contoh:
-│ ➜ .play afgan
-│ ➜ .play menerima luka
-│ ➜ .play https://youtu.be/...
-╰⬣`
+            text: `🎵 *Cari & Putar Lagu*\n\nTulis judul lagu, nama penyanyi, atau link YouTube:\n• *.play afgan*\n• *.play menerima luka*\n• *.play https://youtu.be/...*`
         }, { quoted: msg });
     }
 
@@ -645,18 +618,17 @@ export async function play(sock, msg, from, sender, cmd, args) {
 
         const listBody = results
             .map((item, idx) => {
-                const shortTitle = item.title.length > 65 ? item.title.slice(0, 62) + "..." : item.title;
-                return `│ *${idx + 1}.* ${shortTitle}\n│    ↳ ${item.uploader} · ${item.timestamp}`;
+                const shortTitle = item.title.length > 62 ? item.title.slice(0, 59) + "..." : item.title;
+                return `*${idx + 1}.* ${shortTitle}\n   _${item.uploader} · ${item.timestamp}_`;
             })
-            .join("\n│\n");
+            .join("\n\n");
 
-        const listText = `╭──🎵 *HASIL PENCARIAN LAGU* ──⬣
-│ 🔎 Kata kunci: *${query}*
-│
+        const listText = `🎵 *Hasil Pencarian Lagu*
+Kata kunci: *${query}*
+
 ${listBody}
-╰────────────────⬣
 
-💡 *Reply pesan ini dengan angka 1 - ${results.length}* untuk mendownload lagunya!`;
+_Balas pesan ini dengan angka *1–${results.length}* untuk mengunduh lagunya._`;
 
         const sentMsg = await sock.sendMessage(from, { text: listText }, { quoted: msg });
 

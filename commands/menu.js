@@ -68,41 +68,62 @@ async function sendMenuGreetingVn({ sock, msg, from }) {
         }
 }
 
+function getJakartaDateTime() {
+        const now = new Date();
+        const tanggal = now.toLocaleDateString('id-ID', {
+                timeZone: 'Asia/Jakarta',
+                weekday: 'long',
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+        });
+        const waktu = now.toLocaleTimeString('id-ID', {
+                timeZone: 'Asia/Jakarta',
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false
+        }).replace(':', '.');
+        return { tanggal, waktu };
+}
+
 export async function menuCommand({ sock, msg, from, senderName, mentionJid }) {
         await sock.sendMessage(from, {
                 react: {
-                        text: "📋",
+                        text: "🌸",
                         key: msg.key
                 }
         }).catch(() => {});
-        const tanggal = new Date().toLocaleDateString('id-ID', {
-                weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
-        });
-        const waktu = new Date().toLocaleTimeString('id-ID', {
-                hour: '2-digit', minute: '2-digit'
-        });
+
+        const { tanggal, waktu } = getJakartaDateTime();
+        const safeName = String(senderName || 'Kamu').trim() || 'Kamu';
 
         const menuText = `
-═══〔 🌸 *STEVIA MENU* 〕═══⬣
-┃ Halo, *\`${senderName}\`* ! Aku siap bantu 💖
-┃
-┃ 📆 *Tanggal* : ${tanggal}
-┃ ⏰ *Waktu*   : ${waktu}
-┃
-┃ ✦ Bot WhatsApp
-┃ ✦ AI • Tools • Game • Stiker • Stiker Suara
-╰════════════════════⬣
+🌸 *Stevia Menu*
+Hai, *${safeName}* ✨
 
-📌 *PILIH MENU MELALUI TOMBOL DI BAWAH*
-┣ 📜 *All Menu* — Semua fitur bot
-┣ 🎨 *Menu Stiker* — Stiker & Stiker Audio
-┣ 🪪 *Profil Saya* — Kartu profil & XP
-┣ 📚 *Tutorial* — Panduan penggunaan bot
-┣ 🛡️ *Admin Menu* — Kontrol & proteksi grup
-┣ 👑 *Owner* — Kontak developer bot
-╰──────────────⬣
+${tanggal} · ${waktu} WIB
 
-> © MR.A Dev – 2026
+Tekan tombol *Pilih Menu* di bawah untuk membuka daftar perintah dan langsung menjalankannya.
+
+✧ _Stevia · Mr.A Dev_
+`.trim();
+
+        const fallbackText = `
+🌸 *Stevia Menu*
+Hai, *${safeName}* ✨
+
+${tanggal} · ${waktu} WIB
+
+• *.allmenu* — Semua perintah lengkap
+• *.menustiker* — Stiker & stiker suara
+• *.tutorial* — Panduan penggunaan
+• *.profil* — Kartu profil & XP
+• *.lmclaim* — Klaim limit harian
+• *.stevia* — Panduan & status AI
+• *.adminmenu* — Kontrol grup
+• *.owner* — Kontak developer
+
+✧ _Stevia · Mr.A Dev_
 `.trim();
 
         const groupConfig = getGroupConfig();
@@ -113,20 +134,46 @@ export async function menuCommand({ sock, msg, from, senderName, mentionJid }) {
                 thumbnail = await getMenuThumbnail(sock);
         }
 
-        const quickButtons = [
-                { display_text: "📜 All Menu", id: ".allmenu" },
-                { display_text: "🎨 Menu Stiker", id: ".menustiker" },
-                { display_text: "🪪 Profil Saya", id: ".profil" },
-                { display_text: "📚 Tutorial", id: ".tutorial" },
-                { display_text: "🛡️ Admin Menu", id: ".adminmenu" },
-                { display_text: "👑 Owner", id: ".owner" }
-        ].map(btn => ({
-                name: "quick_reply",
-                buttonParamsJson: JSON.stringify({
-                        display_text: btn.display_text,
-                        id: btn.id
-                })
-        }));
+        const selectButtons = [
+                {
+                        name: "single_select",
+                        buttonParamsJson: JSON.stringify({
+                                title: "✨ Pilih Menu",
+                                sections: [
+                                        {
+                                                title: "🌸 Menu Utama",
+                                                rows: [
+                                                        { title: "📜 All Menu", description: "Lihat semua perintah lengkap", id: ".allmenu" },
+                                                        { title: "🎨 Menu Stiker", description: "Stiker foto, teks, emoji & audio", id: ".menustiker" },
+                                                        { title: "📖 Panduan", description: "Tutorial cara pakai fitur Stevia", id: ".tutorial" },
+                                                        { title: "🪪 Profil Saya", description: "Kartu profil, saldo & XP", id: ".profil" },
+                                                        { title: "🎁 Klaim Limit", description: "Ambil +10 limit & +15 XP harian", id: ".lmclaim" }
+                                                ]
+                                        },
+                                        {
+                                                title: "✨ Stevia AI & Pencarian",
+                                                rows: [
+                                                        { title: "🌸 Panduan AI", description: "Cara ngobrol & fitur pintar Stevia", id: ".stevia" },
+                                                        { title: "💫 Status Stevia", description: "Cek mode, gaya & suara VN", id: ".stevia status" },
+                                                        { title: "🎀 Gaya Bicara", description: "Pilih gaya obrolan Stevia", id: ".stevia gaya" },
+                                                        { title: "🎵 Cari Lagu (.play)", description: "Format putar & unduh lagu", id: ".play" },
+                                                        { title: "📥 Unduh Media (.media)", description: "Download IG, TikTok, YT & FB", id: ".media" },
+                                                        { title: "🖼️ Cari Gambar (.gam)", description: "Format pencarian gambar", id: ".gam" },
+                                                        { title: "🎬 Cari Video (.vid)", description: "Format pencarian video YT", id: ".vid" },
+                                                        { title: "🌤️ Cuaca Jakarta", description: "Contoh cek cuaca real-time", id: ".cuaca Jakarta" }
+                                                ]
+                                        },
+                                        {
+                                                title: "🛡️ Grup & Developer",
+                                                rows: [
+                                                        { title: "🛡️ Admin Menu", description: "Kontrol & keamanan grup", id: ".adminmenu" },
+                                                        { title: "👑 Owner", description: "Info & kontak developer", id: ".owner" }
+                                                ]
+                                        }
+                                ]
+                        })
+                }
+        ];
 
         try {
                 let headerMedia = {};
@@ -152,18 +199,18 @@ export async function menuCommand({ sock, msg, from, senderName, mentionJid }) {
                                                 },
                                                 interactiveMessage: WAProto.Message.InteractiveMessage.fromObject({
                                                         header: WAProto.Message.InteractiveMessage.Header.fromObject({
-                                                                title: "🌸 MENU UTAMA STEVIA",
-                                                                subtitle: "Bot WhatsApp – AI ✦ Game ✦ Tools",
+                                                                title: "🌸 Stevia",
+                                                                subtitle: "AI · Media · Stiker · Hiburan",
                                                                 ...headerMedia
                                                         }),
                                                         body: WAProto.Message.InteractiveMessage.Body.fromObject({
                                                                 text: menuText
                                                         }),
                                                         footer: WAProto.Message.InteractiveMessage.Footer.fromObject({
-                                                                text: "MR.A Dev · Multi-prefix ! . / #"
+                                                                text: "Multi-prefix ! . / #"
                                                         }),
                                                         nativeFlowMessage: WAProto.Message.InteractiveMessage.NativeFlowMessage.fromObject({
-                                                                buttons: quickButtons
+                                                                buttons: selectButtons
                                                         }),
                                                         contextInfo: mentionJid ? { mentionedJid: [mentionJid] } : undefined
                                                 })
@@ -198,14 +245,14 @@ export async function menuCommand({ sock, msg, from, senderName, mentionJid }) {
         }
 
         const fallbackMessage = {
-                text: menuText,
+                text: fallbackText,
                 contextInfo: mentionJid ? { mentionedJid: [mentionJid] } : {}
         };
 
         if (allowImage && thumbnail) {
                 fallbackMessage.contextInfo.externalAdReply = {
-                        title: "🌸 MENU UTAMA STEVIA",
-                        body: "Bot WhatsApp – AI ✦ Game ✦ Tools",
+                        title: "🌸 Stevia",
+                        body: "AI · Media · Stiker · Hiburan",
                         thumbnail,
                         mediaType: 1,
                         renderLargerThumbnail: true
@@ -215,281 +262,175 @@ export async function menuCommand({ sock, msg, from, senderName, mentionJid }) {
         try {
                 await sock.sendMessage(from, fallbackMessage, { quoted: msg });
         } catch {
-                await sock.sendMessage(from, { text: menuText }, { quoted: msg });
+                await sock.sendMessage(from, { text: fallbackText }, { quoted: msg });
         }
         sendMenuGreetingVn({ sock, msg, from }).catch(() => {});
 }
-// MENU LENGKAP (Command: !allmenu)
+
+// MENU LENGKAP (Command: .allmenu / !allmenu)
 export function allMenu({ senderName }) {
+        const safeName = String(senderName || 'Kamu').trim() || 'Kamu';
         return `
-╭═══〔 🌸 *STEVIA SYSTEM* 〕═══⬣
-┣ 🤖 Bot WhatsApp ✦ AI ✦ Game ✦ Tools
-┣ Halo, *\`${senderName}\`* 👋
-╰════════════════════⬣
+🌸 *Stevia All Menu*
+Hai, *${safeName}* — ini semua fitur yang bisa kamu pakai ✨
 
-📌 *MENU UTAMA*
-┣ 📜 .menu / !allmenu
-┣ 📋 !listmenu
-┣ 👑 .owner
-┣ 🛠 !adminmenu
-╰──────────────⬣
+*Utama*
+• *.menu* — Menu tombol interaktif
+• *.allmenu* — Daftar lengkap semua fitur
+• *.tutorial* — Panduan cara penggunaan
+• *.adminmenu* — Menu kontrol grup
+• *.owner* — Info & kontak developer
 
-🧠 *STEVIA AI & PENCARIAN*
-┣ 🌸 stevia / .stevia (panggil langsung tanpa titik)
-┣ 🎙️ stevia vn <pesan> / sebut Stevia di VN (emosi adaptif otomatis)
-┣ 🎭 stevia mode / gaya / speaker / speed / status / reset
-┣ 🧠 stevia inget <info> / memori · ingetin / tiap jam 8 pagi ingetin <pesan>
-┣ 📋 stevia catat todo <tugas> · todo · selesai todo <no> · hapus todo <no>
-┣ 🎵 stevia puterin lagu <judul> · !lirik <judul>
-┣ 📚 stevia cariin buku / artikel <judul> (reply angka → PDF)
-┣ 🎬 stevia cariin film <judul> · .vid <kata kunci>
-┣ 🎨 .gam <kata kunci> · .cuaca <kota>
-╰──────────────⬣
+*Stevia AI & Asisten*
+• *stevia <pesan>* — Ngobrol santai (tanpa titik)
+• *stevia vn <pesan>* — Balas dengan voice note
+• *stevia mode / gaya / speaker / speed* — Atur suara & gaya
+• *stevia status / reset* — Cek status atau reset chat
+• *stevia inget <info>* · *memori* — Catatan memori pribadi
+• *stevia ingetin <waktu> <pesan>* — Pengingat sekali / rutin
+• *stevia catat todo <tugas>* · *todo* — Daftar tugas harian
 
-🎨 *STIKER*
-┣ 🖼 .stkr · .toimg
-┣ 😵 .strss <teks>
-┣ 😂 .stmm <atas>|<bawah>
-┣ ✨ .stnim
-┣ 🧹 .rstkr <pack>|<author>
-┣ 🔊 .stkaudio [teks/reply video/audio]
-┣ 🎵 .stkmusik [judul lagu / reply media]
-┣ 🎧 .rstaudio [nama sound meme]
-╰──────────────⬣
+*Pencarian & Media*
+• *.play <judul>* — Cari & unduh lagu MP3
+• *.media <link>* — Unduh IG, TikTok, YT & FB
+• *.vid <kata kunci>* — Cari & unduh video YouTube
+• *.gam <kata kunci>* — Cari gambar bebas
+• *.cuaca <kota>* — Cek cuaca real-time
+• *!lirik <judul>* — Cari lirik lagu
+• *!apk <nama>* — Unduh file APK
+• *stevia cariin buku <judul>* — Cari buku & PDF
+• *stevia cariin artikel <topik>* — Cari artikel & PDF
+• *stevia cariin film <judul>* — Info film & streaming resmi
 
-📥 *DOWNLOADER*
-┣ ⬇️ .media [link] / stevia downloadin [link]
-┣ 🎧 .play [judul lagu] (filter musik ketat)
-┣ 📦 !apk [nama aplikasi]
-╰──────────────⬣
+*Stiker*
+• *.stkr* · *.toimg* — Gambar ke stiker / sebaliknya
+• *.strss <teks>* — Stiker teks & emoji warna
+• *.stmm <atas>|<bawah>* — Stiker meme teks
+• *.stnim* — Stiker animasi video/GIF
+• *.rstkr <pack>|<author>* — Ubah pack stiker
+• *.stkaudio <teks/reply>* — Stiker bersuara WA
+• *.stkmusik <judul>* — Stiker musik YouTube
+• *.rstaudio <nama sound>* — Stiker + sound meme
 
-💘 *BUCIN ZONE*
-┣ 💞 !comblang
-┣ ❤️ !pacaran yuk @user
-┣ 💔 !putus yuk @user
-╰──────────────⬣
+*Profil & Limit*
+• *!daftar <Nama> | <Umur>* — Daftar akun
+• *.profil* — Lihat kartu profil, saldo & XP
+• *.lmclaim* — Klaim +10 limit & +15 XP harian
+• *!tflimit @user <jumlah>* — Transfer limit media
 
-🎮 *GAME*
-┣ 🎵 !tebaklagu
-┣ 🖼️ !tebakgambar
-┣ 🔠 !sambungkata
-┣ 🎣 !mancing
-┣ 🎰 !slot
-┣ 💣 !bom
-┣ 🧠 !fam100
-┣ 🎲 !kocok
-┣ 🤔 !truth
-┣ 🔥 !dare
-┣ ❓ !mister
-┣ 😈 !roast
-┣ 🔮 !ramal
-┣ 🖐️ !tampar
-┣ 👊 !pukul
-┣ 😘 !cium
-┣ 🫂 !peluk
-╰──────────────⬣
+*Seru-seruan & Game*
+• *!comblang* · *!pacaran yuk @user* · *!putus yuk @user*
+• *!tebaklagu* · *!tebakgambar* · *!sambungkata* · *!fam100*
+• *!mancing* · *!slot* · *!bom* · *!kocok*
+• *!truth* · *!dare* · *!mister* · *!roast* · *!ramal*
+• *!tampar* · *!pukul* · *!cium* · *!peluk*
 
-💰 *SALDO & PROFIL*
-┣ 📝 !daftar Nama | Umur
-┣ 👤 .profil / !profil
-┣ 🎁 !lmclaim · !tflimit @user <jumlah>
-╰──────────────⬣
-
-🔧 *ADMIN TOOLS*
-┣ 🚪 !adminmenu
-┃ ➜ Menampilkan Admin Menu
-╰──────────────⬣
-
-📚 *PANDUAN*
-┣ 📖 .tutorial
-╰──────────────⬣
-
-✦ Trust your ideas  
-Enjoy the experience ☁️  
-> \`© MR.A Dev – 2026\`
+✧ _Prefix didukung: ! . / # · Stevia · Mr.A Dev_
 `.trim();
 }
 
 export function tutorialMenu() {
-
         return `
-╭═══〔 📚 *TUTORIAL STEVIA* 〕═══⬣
-┃ Panduan menggunakan fitur bot
-╰════════════════════⬣
+📖 *Panduan Stevia*
+Cara singkat biar pakai semua fitur makin gampang ✨
 
-📌 *MENU UTAMA*
-┣ 📜 .menu / !allmenu
-┃ ➜ Menampilkan menu utama & semua fitur bot
-┃
-┣ 📋 !listmenu
-┃ ➜ Menampilkan menu ringkas
-┃
-┣ 👑 .owner
-┃ ➜ Menghubungi owner bot
-╰──────────────⬣
+*1. Menu & Navigasi*
+• *.menu* — Buka menu tombol *Pilih Menu*
+• *.allmenu* — Lihat daftar semua perintah
+• *.owner* — Hubungi developer bot
 
-🧠 *STEVIA AI & VOICE NOTE*
-┣ 🌸 stevia / stevi <obrolan> (tanpa titik)
-┃ ➜ Ngobrol santai, Stevia sapa namamu otomatis:
-┃   *stevia vn <pesan>*, *stevia chat <pesan>*,
-┃   *stevia mode auto/1:2/chat/vn*, *stevia gaya santai/kalem/ceria/serius/humoris*,
-┃   *stevia speaker 0-9*, *stevia speed 1.0*,
-┃   *stevia auto on/off*, *stevia nimbrung on/off*,
-┃   *stevia status*, *stevia reset*
-┃
-┣ 🎙️ Sebut "Stevia" di Voice Note
-┃ ➜ Stevia dengar & balas langsung pakai VN suara cewek (intonasi manja/semangat/ngantuk malam otomatis)
-┃
-┣ 🧠 Memori, Pengingat Rutin & To-Do
-┃ ➜ *stevia inget <info>* · *stevia memori* · *stevia lupa memori*
-┃ ➜ *stevia ingetin 30 menit lagi <pesan>* · *stevia tiap jam 8 pagi ingetin kerja* · *reminder*
-┃ ➜ *stevia catat todo <tugas>* · *todo* · *selesai todo 1* · *hapus todo 1*
-┃
-┣ 🔎 Pencarian Pintar Stevia
-┃ ➜ *stevia cariin buku <judul>* / *artikel <topik>* (reply angka → kirim PDF)
-┃ ➜ *stevia cariin film <judul>* (info & tautan streaming)
-┃ ➜ *stevia puterin lagu <judul>* / *stevia cari video <judul>*
-┃
-┣ 🎨 .gam <kata kunci> · 🌦 .cuaca <kota> · 🎶 !lirik <judul>
-┃ ➜ Gratis real-time tanpa API key
-╰──────────────⬣
+*2. Ngobrol dengan Stevia AI*
+Cukup panggil tanpa titik di awal pesan:
+• *stevia <pesan>* — Ngobrol santai
+• *stevia vn <pesan>* — Minta balasan voice note
+• *stevia chat <pesan>* — Minta balasan teks
+• *stevia gaya <santai/kalem/ceria/serius/humoris>*
+• *stevia mode <auto/1:2/chat/vn>*
+• *stevia auto on/off* · *stevia nimbrung on/off*
+• *stevia speaker 0-9* · *stevia speed 1.0*
+• *stevia status* · *stevia reset*
+Kamu juga bisa sebut *"Stevia"* lewat voice note.
 
-🎨 *STIKER*
-┣ 🖼 .stkr / .toimg
-┃ ➜ Reply gambar/video jadi stiker, atau stiker ke PNG
-┃
-┣ 😵 .strss <teks>
-┃ ➜ Stiker teks & emoji besar
-┃
-┣ 😂 .stmm teks atas | teks bawah
-┃ ➜ Membuat stiker meme
-┃
-┣ ✨ .stnim
-┃ ➜ Membuat stiker animasi
-┃
-┣ 🧹 .rstkr <pack>|<author>
-┃ ➜ Mengganti pack dan author stiker
-┃
-┣ 🔊 .stkaudio <teks> / reply video/audio
-┃ ➜ Stiker bersuara asli WA (ikon speaker mute/unmute)
-┃
-┣ 🎵 .stkmusik <judul lagu> / reply media
-┃ ➜ Stiker musik langsung dari lagu YouTube
-┃
-┣ 🎧 .rstaudio <nama sound>
-┃ ➜ Reply stiker/gambar + sound meme MyInstants
-╰──────────────⬣
+*3. Memori, Pengingat & To-Do*
+• *stevia inget <info>* · *stevia memori* · *stevia lupa memori*
+• *stevia ingetin 30 menit lagi <pesan>*
+• *stevia tiap jam 8 pagi ingetin kerja* · *stevia reminder*
+• *stevia catat todo <tugas>* · *stevia todo*
+• *stevia selesai todo 1* · *stevia hapus todo 1*
 
-📥 *DOWNLOADER*
-┣ ⬇️ .media <link> atau *stevia downloadin <link>*
-┃ ➜ Download media TikTok, YouTube, Instagram, Facebook, dll (bisa reply link)
-┃
-┣ 🎵 .play <judul/penyanyi> & 🎬 .vid <kata kunci>
-┃ ➜ Cari lagu (filter musik ketat) / video YouTube lalu reply angka 1–10
-╰──────────────⬣
+*4. Download & Pencarian*
+• *.media <link>* — Unduh IG, TikTok, YT, FB (bisa reply link)
+• *.play <judul lagu>* — Pilih angka 1–10 untuk unduh MP3
+• *.vid <kata kunci>* — Cari video YouTube
+• *.gam <kata kunci>* — Cari gambar
+• *.cuaca <kota>* · *!lirik <judul>*
+• *stevia cariin buku <judul>* — Balas angka untuk unduh PDF
+• *stevia cariin artikel <topik>* — Balas angka untuk unduh PDF
+• *stevia cariin film <judul>* — Sinopsis & link streaming resmi
 
-💘 *BUCIN ZONE*
-┣ 💞 !comblang
-┃ ➜ Random jodoh di grup
-┃
-┣ ❤️ !pacaran yuk @user
-┃ ➜ Mengajak seseorang pacaran
-┃
-┣ 💔 !putus yuk @user
-┃ ➜ Putus dengan pasangan
-╰──────────────⬣
+*5. Stiker & Audio*
+• *.stkr* — Reply foto/video jadi stiker · *.toimg* ke gambar
+• *.strss <teks>* — Stiker teks + emoji berwarna
+• *.stmm <atas>|<bawah>* — Stiker meme
+• *.stnim* — Stiker animasi · *.rstkr <pack>|<author>*
+• *.stkaudio <teks/reply>* — Stiker bersuara WA
+• *.stkmusik <judul>* — Stiker musik · *.rstaudio <sound>*
 
-🎮 *GAME*
-┣ 🎵 !tebaklagu
-┃ ➜ Tebak judul lagu dari audio
-┃
-┣ 🖼 !tebakgambar
-┃ ➜ Tebak gambar yang dikirim bot
-┃
-┣ 🔠 !sambungkata
-┃ ➜ Susun kata berantai bersama member grup
-┃
-┣ 🎣 !mancing · 🎰 !slot · 💣 !bom · 🧠 !fam100
-┣ 🤔 !truth · 🔥 !dare · ❓ !mister · 😈 !roast · 🔮 !ramal
-┣ 🖐️ !tampar · 👊 !pukul · 😘 !cium · 🫂 !peluk
-╰──────────────⬣
+*6. Akun, Limit & Grup*
+• *!daftar <Nama> | <Umur>* — Daftar sekali saja
+• *.profil* — Cek saldo, XP & sisa limit
+• *.lmclaim* — Klaim +10 limit setiap hari
+• *!tflimit @user <jumlah>* — Kirim limit ke teman
+• *.adminmenu* — Daftar perintah admin grup
 
-💰 *SALDO & PROFIL*
-┣ 📝 !daftar Nama | Umur
-┃ ➜ Daftar akun di bot
-┃
-┣ 👤 .profil / !profil
-┃ ➜ Melihat profil, XP & saldo
-┃
-┣ 🎁 !lmclaim · !tflimit @user <jumlah>
-┃ ➜ Klaim & transfer limit media harian
-╰──────────────⬣
+_Tips: reply pesan saat fitur butuh media/link, dan tag user saat butuh target._
 
-🔧 *ADMIN & GRUP TOOLS*
-┣ 🚪 !kick @user · 📣 !tagall · 👻 !hidetag <pesan>
-┣ 🔒 !clg / 🔓 !opg · ⏰ !setqc · 🕒 !autoclose / !autoopen <HH:MM>
-┣ 🛡️ !antispam / !antiforward / !verifikasi / !shield on/off · ⚠️ !warn / !cekwarn
-┣ 📜 !setrules / !rules · 📌 !setcatatan / !catatan · 🚨 !lapor / !tagadmin
-┣ 🎴 !setintrocard / !setoutcard · 🔔 !notif / !gruppic on/off
-┣ 🤖 !antilink / !antistatus / !badword / !antibot on/off
-╰──────────────⬣
-
-✨ *TIPS PENGGUNAAN*
-┣ 📌 Reply pesan jika fitur butuh media atau link
-┣ 📌 Tag user jika fitur butuh target
-┣ 📌 Jangan spam Stevia 4x berturut-turut biar gak diomelin pakai VN 😅
-╰──────────────⬣
-
-🤖 Selamat menggunakan bot!
-
-Enjoy the experience ☁️  
-> © MR.A Dev – 2026
+✧ _Stevia · Mr.A Dev_
 `.trim();
-
-}
-// FUNGSI BANTU – Kotak format
-function formatBoxedText(title, lines) {
-        const top = `╭── 🃏 ${title} ──⬣`;
-        const body = lines.map(line => `│${line}`).join('\n');
-        const bottom = '╰⬣';
-        return `${top}\n${body}\n${bottom}`;
 }
 
-// MENU STIKER KHUSUS (Command: !menu stiker)
+// MENU STIKER KHUSUS (Command: .menustiker)
 export async function menuStiker({ sock, msg, from }) {
-        const lines = [
-                '    🖼 *.stkr*',
-                '   ➠  Balas/kirim gambar → jadi stiker',
-                '',
-                '   ✏️ *.strss <teks>*',
-                '   ➠ Ubah teks jadi stiker besar',
-                '',
-                '   📝 *.stmm <atas>|<bawah>*',
-                '   ➠ Gambar jadi stiker meme teks',
-                '   ➠ Bisa pakai emoji 🐶😂🔥',
-                '',
-                '   🎞 *.stnim*',
-                '   ➠ Buat stiker animasi dari video/gif.',
-                '',
-                '   🔊 *.stkaudio <teks>* / reply video',
-                '   ➠ Stiker bersuara asli WA (ikon speaker)',
-                '',
-                '   🎵 *.stkmusik <judul lagu>*',
-                '   ➠ Stiker musik dari lagu YouTube / reply media',
-                '',
-                '   🎧 *.rstaudio <nama sound / lagu>*',
-                '   ➠ Reply stiker/gambar + sound meme MyInstants (cth: fahh)',
-        ];
+        const menuText = `
+🎨 *Menu Stiker*
+Pilih format stiker favoritmu ✨
 
-        const menuText = formatBoxedText('MENU STIKER', lines);
+• *.stkr*
+  Balas atau kirim gambar jadi stiker
+
+• *.toimg*
+  Ubah stiker kembali jadi gambar PNG
+
+• *.strss <teks>*
+  Stiker teks besar + emoji berwarna
+
+• *.stmm <atas>|<bawah>*
+  Stiker meme dari gambar (dukung emoji)
+
+• *.stnim*
+  Stiker animasi dari video atau GIF
+
+• *.rstkr <pack>|<author>*
+  Ganti nama pack & author stiker
+
+• *.stkaudio <teks / reply video>*
+  Stiker bersuara asli WhatsApp
+
+• *.stkmusik <judul lagu>*
+  Stiker musik langsung dari YouTube
+
+• *.rstaudio <nama sound>*
+  Balas stiker/gambar + sound meme
+
+✧ _Stevia · Mr.A Dev_
+`.trim();
 
         await sock.sendMessage(from, { text: menuText }, { quoted: msg });
 
-        // 🌀 Tambahkan reaction
         await sock.sendMessage(from, {
                 react: {
                         text: "🎨",
                         key: msg.key
                 }
-        });
+        }).catch(() => {});
 }

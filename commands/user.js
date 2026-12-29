@@ -332,20 +332,14 @@ export const userCommands = async (sock, msg, from, _, cmd, args) => {
     if (cmd === "daftar") {
         if (userDB[userKey]?.umur) {
             return sock.sendMessage(from, {
-                text: `╭──❗ *SUDAH TERDAFTAR* ──⬣
-│ 🚫 Kamu sudah memiliki akun!
-│ 📎 Gunakan *!profil* untuk melihat data.
-╰⬣`
+                text: `🌸 *Sudah Terdaftar*\n\nAkunmu sudah aktif. Ketik *.profil* untuk melihat data kamu.`
             }, { quoted: msg });
         }
 
         const [name, umur] = args.join(" ").split("|").map(v => v.trim());
         if (!name || !umur || isNaN(umur)) {
             return sock.sendMessage(from, {
-                text: `╭──⚠️ *FORMAT SALAH* ──⬣
-│ ❌ Contoh:
-│ 👉 *!daftar Arif | 20*
-╰⬣`
+                text: `✨ *Daftar Akun*\n\nGunakan format:\n• *!daftar Arif | 20*`
             }, { quoted: msg });
         }
 
@@ -364,11 +358,7 @@ export const userCommands = async (sock, msg, from, _, cmd, args) => {
         setAllUserData(userDB);
 
         return sock.sendMessage(from, {
-            text: `╭──✅ *PENDAFTARAN BERHASIL* ─⬣
-│ 🎉 Selamat datang *${name}*!
-│ 💰 Bonus saldo: *Rp 500.000*
-│ 🔍 Ketik *!profil* untuk melihat profilmu.
-╰⬣`
+            text: `🌸 *Pendaftaran Berhasil*\n\nSelamat datang, *${name}* ✨\n• Bonus saldo — *Rp 500.000*\n\nKetik *.profil* untuk melihat kartu profilmu.`
         }, { quoted: msg });
     }
 
@@ -391,11 +381,8 @@ export const userCommands = async (sock, msg, from, _, cmd, args) => {
         if (!data) {
             return sock.sendMessage(from, {
                 text: isSelf
-                    ? `╭──❗ *BELUM DAFTAR* ──⬣
-│ 🚫 Kamu belum memiliki akun!
-│ 👉 gunakan *!daftar Arif | 20*
-╰⬣`
-                    : `⚠️ User target belum terdaftar atau belum pernah terdeteksi oleh bot.`
+                    ? `🌸 *Belum Terdaftar*\n\nYuk daftar dulu dengan format:\n• *!daftar Nama | Umur*`
+                    : `⚠️ Pengguna target belum terdaftar atau belum terdeteksi.`
             }, { quoted: msg });
         }
 
@@ -403,11 +390,8 @@ export const userCommands = async (sock, msg, from, _, cmd, args) => {
             const savedLimit = Number(data.Vidlimit || 0);
             return sock.sendMessage(from, {
                 text: isSelf
-                    ? `╭──❗ *BELUM DAFTAR* ──⬣
-│ 🚫 Kamu belum memiliki akun!${savedLimit > 0 ? `\n│ 🎁 Kamu sudah punya *${isUnlimited(savedLimit) ? '∞ Unlimited' : savedLimit} limit* tersimpan!` : ''}
-│ 👉 gunakan *!daftar Arif | 20*
-╰⬣`
-                    : `⚠️ User target belum terdaftar.${savedLimit > 0 ? `\n📦 Limit tersimpan: *${isUnlimited(savedLimit) ? '∞ Unlimited' : savedLimit}*` : ''}`
+                    ? `🌸 *Belum Terdaftar*\n\nYuk daftar dulu dengan *!daftar Nama | Umur*${savedLimit > 0 ? `\n\n_Ada *${isUnlimited(savedLimit) ? '∞ Unlimited' : savedLimit} limit* tersimpan buat akunmu._` : ''}`
+                    : `⚠️ Pengguna target belum terdaftar.${savedLimit > 0 ? `\n• Limit tersimpan — *${isUnlimited(savedLimit) ? '∞ Unlimited' : savedLimit}*` : ''}`
             }, { quoted: msg });
         }
 
@@ -458,16 +442,15 @@ export const userCommands = async (sock, msg, from, _, cmd, args) => {
         const xpVal = Number(profileData.xp || 0);
         const levelVal = Math.floor(xpVal / 50) + 1;
 
-        const profileText = `
-╭──🪪 *${isOwnerTarget ? 'PROFIL OWNER' : 'PROFIL PENGGUNA'}* ──⬣
-│ 👤 Nama        : *${profileData.name || profileData.pushName}*
-${isOwnerTarget ? '│ 👑 Title       : *Owner*\n' : ''}│ 🎂 Umur        : *${profileData.umur || "-"}*
-│ 💰 Saldo       : *Rp ${(profileData.saldo || 0).toLocaleString('id-ID')}*
-│ ⭐ XP          : *${isOwnerTarget ? 'MAX' : `${xpVal} (Lv. ${levelVal})`}*
-│ 📩 Limit Video : *${isOwnerTarget || isUnlimited(profileData.Vidlimit) ? '∞ Unlimited' : (profileData.Vidlimit || 0)}*
-│ 💘 Pasangan    : *${profileData.pasangan || "Belum ada"}*
-│ 📅 Jadian      : *${profileData.tanggalJadian || "Belum ada"}*
-╰⬣${isOwnerTarget ? '' : '\n\n💡 _Cara naik XP: aktif chat (+3 XP), pakai command (+5 XP), !mancing & !lmclaim (+15 XP)._'}`;
+        const profileText = `🪪 *${isOwnerTarget ? 'Profil Owner' : 'Profil Kamu'}*
+
+• Nama — *${profileData.name || profileData.pushName}*${isOwnerTarget ? '\n• Title — *Owner*' : ''}
+• Umur — *${profileData.umur || "-"}*
+• Saldo — *Rp ${(profileData.saldo || 0).toLocaleString('id-ID')}*
+• XP — *${isOwnerTarget ? 'MAX' : `${xpVal} (Lv. ${levelVal})`}*
+• Limit Media — *${isOwnerTarget || isUnlimited(profileData.Vidlimit) ? '∞ Unlimited' : (profileData.Vidlimit || 0)}*
+• Pasangan — *${profileData.pasangan || "Belum ada"}*
+• Jadian — *${profileData.tanggalJadian || "Belum ada"}*${isOwnerTarget ? '' : '\n\n_Naik XP: aktif chat (+3), pakai command (+5), .lmclaim & !mancing (+15)._'}`;
 
         return sock.sendMessage(from, {
             image: cardImage,
@@ -487,11 +470,7 @@ export async function claimVidCommand({ sock, msg, from }) {
 
     if (!user || !user.umur) {
         return sock.sendMessage(from, {
-            text: `╭──🚫 *BELUM DAFTAR* ──⬣
-│ 🚫 Kamu belum terdaftar.
-│ ✅ silahkan *daftar* dengan
-│ 👉 *!daftar Nama | Umur*
-╰⬣`,
+            text: `🌸 *Belum Terdaftar*\n\nYuk daftar dulu dengan format:\n• *!daftar Nama | Umur*`,
         }, { quoted: msg });
     }
 
@@ -500,10 +479,7 @@ export async function claimVidCommand({ sock, msg, from }) {
     const today = new Date().toISOString().split('T')[0];
     if (user.lastVidClaim === today) {
         return sock.sendMessage(from, {
-            text: `╭─📛 *SUDAH KLAIM* ─⬣
-│ 🕒 Kamu sudah klaim limit video hari ini.
-│ 🔁 Klaim lagi besok.
-╰⬣`
+            text: `✨ *Sudah Klaim Hari Ini*\n\nLimit harianmu sudah diambil. Klaim lagi besok ya.`
         }, { quoted: msg });
     }
 
@@ -514,11 +490,7 @@ export async function claimVidCommand({ sock, msg, from }) {
     setAllUserData(userDB);
 
     return sock.sendMessage(from, {
-        text: `╭─✅ *KLAIM BERHASIL* ─⬣
-│ 🎁 Bonus: *+10 Limit* & *+15 XP*
-│ 📦 Sisa limitmu: *${isUnlimited(user.Vidlimit) ? '∞ Unlimited' : user.Vidlimit}*
-│ ⭐ Total XP: *${user.xp}*
-╰⬣`
+        text: `🎁 *Klaim Harian Berhasil*\n\n• Bonus — *+10 Limit* & *+15 XP*\n• Sisa limit — *${isUnlimited(user.Vidlimit) ? '∞ Unlimited' : user.Vidlimit}*\n• Total XP — *${user.xp}*`
     }, { quoted: msg });
 }
 
@@ -535,34 +507,20 @@ export async function tflimitCommand({ sock, msg, from, args }) {
 
     if (!sender && !senderIsOwner) {
         return sock.sendMessage(from, {
-            text: `╭──🚫 *BELUM DAFTAR* ──⬣
-│ 🚫 Kamu belum terdaftar.
-│ ✅ silahkan *daftar* dengan
-│ 👉 *!daftar Nama | Umur*
-╰⬣`,
+            text: `🌸 *Belum Terdaftar*\n\nYuk daftar dulu dengan format:\n• *!daftar Nama | Umur*`,
         }, { quoted: msg });
     }
 
     if (sender && !sender.umur && !senderIsOwner) {
         return sock.sendMessage(from, {
-            text: `╭──🚫 *BELUM DAFTAR* ──⬣
-│ 🚫 Kamu belum terdaftar.
-│ ✅ silahkan *daftar* dengan
-│ 👉 *!daftar Nama | Umur*
-╰⬣`,
+            text: `🌸 *Belum Terdaftar*\n\nYuk daftar dulu dengan format:\n• *!daftar Nama | Umur*`,
         }, { quoted: msg });
     }
 
     const targetRef = extractTargetRef(msg, args);
     if (!targetRef.rawId && !targetRef.fallbackName) {
         return sock.sendMessage(from, {
-            text: `╭──⚠️ *FORMAT SALAH* ──⬣
-│ ❌ Contoh:
-│ 👉 *!tflimit @user 5*
-│ 👉 *!tflimit 5 @user*
-│ 👉 *!tflimit 5 0812xxxx*
-│ 👉 atau reply pesan user dengan *!tflimit 5*
-╰⬣`
+            text: `💸 *Transfer Limit*\n\nContoh penggunaan:\n• *!tflimit @user 5*\n• *!tflimit 5 @user*\n• *!tflimit 5 0812xxxx*\n• Atau reply pesan user dengan *!tflimit 5*`
         }, { quoted: msg });
     }
 
@@ -592,9 +550,7 @@ export async function tflimitCommand({ sock, msg, from, args }) {
 
     if (!bypassBalance && senderLimit < amount) {
         return sock.sendMessage(from, {
-            text: `╭──❌ *LIMIT TIDAK CUKUP* ──⬣
-│ 📩 Limit kamu: *${senderLimit}*
-╰⬣`
+            text: `⚠️ *Limit Tidak Cukup*\n\nSisa limitmu saat ini: *${senderLimit}*.`
         }, { quoted: msg });
     }
 
@@ -617,17 +573,11 @@ export async function tflimitCommand({ sock, msg, from, args }) {
     const remainingLabel = bypassBalance ? '∞ Unlimited' : String(sender?.Vidlimit ?? 0);
     const senderLabel = senderIsOwner ? OWNER_NAME : (sender?.name || sender?.pushName || 'User');
     const pendingNote = !target.umur
-        ? `\n\nℹ️ _Target belum !daftar — limit langsung tersimpan dan otomatis aktif saat dia daftar._`
+        ? `\n\n_Target belum !daftar — limit langsung tersimpan dan otomatis aktif saat dia daftar._`
         : '';
 
     return sock.sendMessage(from, {
-        text: `╭──💸 *TRANSFER BERHASIL* ──⬣
-│ 📤 Dari   : *${senderLabel}*
-│ 📥 Ke     : ${tagText}${labelText ? ` (${labelText})` : ''}
-│ 🎁 Jumlah : *${amount} limit*
-│ 📦 Total limit target: *${isUnlimited(target.Vidlimit) ? '∞ Unlimited' : target.Vidlimit}*
-│ 📦 Sisa limit kamu   : *${remainingLabel}*
-╰⬣${pendingNote}`,
+        text: `💸 *Transfer Limit Berhasil*\n\n• Dari — *${senderLabel}*\n• Ke — ${tagText}${labelText ? ` (${labelText})` : ''}\n• Jumlah — *${amount} limit*\n• Total target — *${isUnlimited(target.Vidlimit) ? '∞ Unlimited' : target.Vidlimit}*\n• Sisa limitmu — *${remainingLabel}*${pendingNote}`,
         mentions: mentionJid ? [mentionJid] : []
     }, { quoted: msg });
 }
@@ -696,10 +646,7 @@ export async function setLimitCommand({ sock, msg, from, args }) {
         const mentionJid = buildMentionJid(targetKey, targetRef.mentionJid, resolved.ids);
         const { tagText, labelText } = formatTargetTag(targetKey, mentionJid, target);
         return sock.sendMessage(from, {
-            text: `╭──✅ *SET LIMIT USER* ──⬣
-│ 👤 User  : ${tagText}${labelText ? ` (${labelText})` : ''}
-│ 📦 Limit : ${isUnlimited(amount) ? '∞ Unlimited' : amount}
-╰⬣`,
+            text: `✨ *Set Limit Berhasil*\n\n• User — ${tagText}${labelText ? ` (${labelText})` : ''}\n• Limit — *${isUnlimited(amount) ? '∞ Unlimited' : amount}*`,
             mentions: mentionJid ? [mentionJid] : []
         }, { quoted: msg });
     }
@@ -723,10 +670,7 @@ export async function setLimitCommand({ sock, msg, from, args }) {
     setAllUserData(userDB);
 
     return sock.sendMessage(from, {
-        text: `╭──✅ *SET LIMIT OWNER* ──⬣
-│ 👤 Kamu (Owner)
-│ 📦 Limit : ${isUnlimited(amount) ? '∞ Unlimited' : amount}
-╰⬣`
+        text: `✨ *Set Limit Owner*\n\n• Limitmu — *${isUnlimited(amount) ? '∞ Unlimited' : amount}*`
     }, { quoted: msg });
 }
 

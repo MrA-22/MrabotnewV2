@@ -98,8 +98,7 @@ function escapedNewlineToMultiline(text) {
 }
 
 function formatBox(title, lines = []) {
-    const content = lines.map(line => `│ ${line}`).join('\n');
-    return `╭─── *${title}* ───⬣\n${content}\n╰─⬣`;
+    return `✨ *${title}*\n\n${lines.join('\n')}`;
 }
 
 function onlyAdmin({ sock, from, msg }) {
@@ -505,15 +504,10 @@ export async function handleGroupFeatures({
 
         const top = result.slice(0, 20); // top 20
 
-        const text = top.map((u, i) => {
-            return `┃ ${i + 1}. @${u.id.split('@')[0]}
-┃ 💬 ${u.count} pesan`;
-        }).join('\n┃───────────────\n');
+        const text = top.map((u, i) => `${i + 1}. @${u.id.split('@')[0]} — *${u.count} pesan*`).join('\n');
 
         return sock.sendMessage(from, {
-            text: `╭──📊 *TOP MEMBER PALING AKTIF* ──⬣
-${text}
-╰─────────────⬣`,
+            text: `📊 *Member Paling Aktif*\n\n${text}`,
             mentions: top.map(u => u.id)
         }, { quoted: msg });
     }
@@ -1047,7 +1041,7 @@ Perintah:
                     '!setintrocard Selamat datang @user di @group',
                     '',
                     'Multiline (gunakan \\n):',
-                    '╭──🎉 SELAMAT DATANG ──╮\\n│ Halo @user\\n│ Di grup @group\\n│ @tanggal\\n╰───────────────────╯'
+                    '🌸 *Selamat Datang*\\nHalo @user\\nDi grup @group · @tanggal'
                 ])
             }, { quoted: msg });
         }
@@ -1129,7 +1123,7 @@ Perintah:
                     '!setoutcard Selamat tinggal @user dari @group',
                     '',
                     'Multiline (gunakan \\n):',
-                    '╭──👋 SELAMAT TINGGAL ──╮\\n│ Bye @user\\n│ Dari grup @group\\n│ @tanggal\\n╰────────────────────╯'
+                    '👋 *Selamat Tinggal*\\nSampai jumpa @user dari @group · @tanggal'
                 ])
             }, { quoted: msg });
         }
@@ -1178,14 +1172,14 @@ Perintah:
 export async function groupTagHandler({ sock, msg, from, cmd, args, groupId }) {
     if (!msg.key.remoteJid.endsWith('@g.us')) {
         return sock.sendMessage(from, {
-            text: `╭──🚫 *AKSES DITOLAK* ──⬣\n│ Perintah ini hanya untuk *Grup WhatsApp*\n╰⬣`
+            text: `⚠️ Perintah ini hanya untuk *Grup WhatsApp*.`
         }, { quoted: msg });
     }
 
     const metadata = await getGroupMetadataSafe(sock, groupId);
     if (!metadata) {
         return sock.sendMessage(from, {
-            text: `❌ Gagal mengambil metadata grup.`,
+            text: `⚠️ Gagal mengambil data grup.`,
         }, { quoted: msg });
     }
 
@@ -1197,7 +1191,7 @@ export async function groupTagHandler({ sock, msg, from, cmd, args, groupId }) {
 
     if (!admins.includes(senderId)) {
         return sock.sendMessage(from, {
-            text: `╭──🚫 *AKSES DITOLAK* ──⬣\n│ Perintah ini hanya untuk *Admin Grup*\n╰⬣`,
+            text: `⚠️ Perintah ini hanya untuk *Admin Grup*.`,
         }, { quoted: msg });
     }
 
@@ -1208,21 +1202,20 @@ export async function groupTagHandler({ sock, msg, from, cmd, args, groupId }) {
     const currentUsage = tagLimitData[userKey] || 0;
     if (currentUsage >= TAG_LIMIT_MAX) {
         return sock.sendMessage(from, {
-            text: `❌ *Batas penggunaan tercapai!*\nAnda sudah menggunakan perintah *${TAG_LIMIT_MAX}x hari ini*. Coba lagi besok.`,
+            text: `⚠️ Batas penggunaan tercapai (*${TAG_LIMIT_MAX}x* hari ini). Coba lagi besok ya.`,
         }, { quoted: msg });
     }
 
     const mentions = participants.map(p => p.id);
     const mentionList = participants
-        .map((p, i) => `┃ ${i + 1}. @${p.id.split('@')[0]}`)
+        .map((p, i) => `${i + 1}. @${p.id.split('@')[0]}`)
         .join('\n');
 
     if (cmd === "tagall") {
-        const text = `╭──👥 TAG SEMUA MEMBER ──⬣
-│ 👤 Dari : *${senderName}*
-│ 📛 Penggunaan Hari Ini : *${currentUsage + 1}/${TAG_LIMIT_MAX}x*
-╰─────────────⭓
-${customMsg ? `💬 Pesan: ${customMsg}\n` : ''}${mentionList}`;
+        const text = `📣 *Tag Semua Member*
+_Dari ${senderName} · ${currentUsage + 1}/${TAG_LIMIT_MAX} hari ini_${customMsg ? `\n\n${customMsg}` : ''}
+
+${mentionList}`;
 
         await sock.sendMessage(from, {
             text,
@@ -1231,14 +1224,12 @@ ${customMsg ? `💬 Pesan: ${customMsg}\n` : ''}${mentionList}`;
     }
 
     if (cmd === "hidetag") {
-        const text = `╭──🤫 HIDE TAG ──⬣
-│ 📛 Penggunaan Hari Ini : *${currentUsage + 1}/${TAG_LIMIT_MAX}x*
-${customMsg ? `│ 💬 Pesan : ${customMsg}\n` : ''}╰─────────────⭓`;
+        const text = `🤫 *Hide Tag* · _${currentUsage + 1}/${TAG_LIMIT_MAX} hari ini_${customMsg ? `\n\n${customMsg}` : ''}`;
 
         await sock.sendMessage(from, {
             text,
             mentions
-        },);
+        });
     }
     // Simpan penggunaan
     tagLimitData[userKey] = currentUsage + 1;

@@ -34,11 +34,7 @@ export async function vidsCommand({ sock, msg, from, text }) {
     const user = userKey ? (userDB?.[String(userKey)] ?? null) : null;
     if (!user && !senderIsOwner) {
         return sock.sendMessage(from, {
-            text: `
-╭──🔞 *BOKEP* ──⬣
-│ 🚫 Kamu belum terdaftar.
-│ ✅ Gunakan *!daftar* untuk mendaftar!
-╰⬣`.trim()
+            text: `🌸 *Belum Terdaftar*\n\nYuk daftar dulu dengan *!daftar Nama | Umur*`
         }, { quoted: msg });
     }
 
@@ -49,23 +45,13 @@ export async function vidsCommand({ sock, msg, from, text }) {
 
     if (!bypassLimit && userLimit <= 0) {
         return sock.sendMessage(from, {
-            text: `
-╭──🔞 *BOKEP* ──⬣
-│ 🚫 Limit unduhan Bokep kamu habis.
-│ 🎁 Gunakan *!lmclaim* untuk klaim limit harian.
-╰⬣`.trim()
+            text: `✨ *Limit Media Habis*\n\nKlaim limit harianmu dengan *.lmclaim*.`
         }, { quoted: msg });
     }
     const query = text.replace('!vids', '').trim();
     if (!query) {
         return sock.sendMessage(from, {
-            text: `
-╭──🔞 *FORMAT VIDEO DEWASA* ─⬣
-│ Masukkan kata kunci atau link langsung.
-│ Contoh:
-│ • !vids jepang mandi
-│ • !vids https://www.xvideos.com/...
-╰⬣`.trim()
+            text: `🔞 *Video 18+ (Pribadi)*\n\nMasukkan kata kunci atau link langsung.\n• *!vids <kata kunci>*\n• *!vids <link>*`
         }, { quoted: msg });
     }
 
@@ -101,10 +87,7 @@ export async function vidsCommand({ sock, msg, from, text }) {
 
         if (!videoUrl) {
             return sock.sendMessage(from, {
-                text: `
-╭─❌ *VIDEO TIDAK DITEMUKAN* ─⬣
-│ 🔍 Tidak ada hasil untuk *${query}*
-╰⬣`.trim()
+                text: `⚠️ Video untuk *${query}* belum ditemukan.`
             }, { quoted: msg });
         }
 
@@ -119,16 +102,13 @@ export async function vidsCommand({ sock, msg, from, text }) {
 
         if (!filePath || !fs.existsSync(filePath)) {
             return sock.sendMessage(from, {
-                text: `
-╭─❌ *GAGAL UNDUH VIDEO* ─⬣
-│ 🚫 Tidak dapat mengunduh atau menemukan file video.
-╰⬣`.trim()
+                text: `⚠️ Gagal mengunduh video saat ini.`
             }, { quoted: msg });
         }
 
         await sock.sendMessage(from, {
             video: { url: filePath },
-            caption: `╭──🎥 *Video Dewasa:* ─⬣\n│ ${query}\n│🌐 ${videoUrl}\n╰⬣`
+            caption: `🎬 *${query}*\n${videoUrl}`
         }, { quoted: msg });
 
         // Kurangi limit
@@ -146,11 +126,7 @@ export async function vidsCommand({ sock, msg, from, text }) {
     } catch (err) {
         console.error("❌ Error di !vids:", err);
         return sock.sendMessage(from, {
-            text: `
-╭─❌ *KESALAHAN* ─⬣
-│ 🚫 Terjadi error saat proses pencarian atau download.
-│ 💡 ${err.message}
-╰⬣`.trim()
+            text: `⚠️ Terjadi kesalahan saat memproses video.\n_${err.message}_`
         }, { quoted: msg });
     }
 }

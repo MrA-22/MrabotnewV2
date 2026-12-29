@@ -2,64 +2,33 @@ import fs from "fs";
 import sharp from "sharp";
 
 export async function ownerCommand({ sock, msg, from }) {
-
     const caption = `
-🌐 *OWNER*
-┃
-┃ 👑 *Developer* : 
-┃ ➜ Mr.A Dev
-┃
-┃ 📞 *WhatsApp*  : 
-┃ ➜ wa.me/6281344195326
-┃
-┃ 🧑‍💻 *GitHub*  :
-┃ ➜ https://github.com/MrA-22
-┃
-╰━━━━━━━━━━━━━━━━━━━━⬣
+👑 *Owner & Developer*
 
-🛠️ *Tentang Owner*
-Mr.A Dev adalah developer yang fokus pada otomasi, sistem AI, dan bot multi-fungsi.
-Semua proyek dibangun seorang diri, belajar secara otodidak, dan terus berkembang tanpa henti.
-> ✨ *Dedikasi • Konsisten • Visioner*
+*Mr.A Dev*
+• WhatsApp — wa.me/6281344195326
+• GitHub — https://github.com/MrA-22
 
-⚙️ *Tentang Bot*
-Bot ini dibangun sebagai asisten cerdas yang siap membantu kebutuhan harian:
+*Tentang Developer*
+Fokus pada otomasi, sistem AI lokal, dan asisten WhatsApp serbaguna. Dibangun mandiri dengan konsistensi dan perhatian pada detail.
 
-> • 🔧 Manajemen grup & otomatisasi  
-> • 🧰 Tools harian & utilitas praktis  
-> • 🎮 Hiburan interaktif  
-> • ⚡ Sistem respons cepat 24/7  
+*Tentang Stevia*
+Asisten WhatsApp yang dirancang ringan, hangat, dan siap membantu aktivitas harian — dari obrolan AI & voice note, pencarian media, stiker kreatif, hingga manajemen grup.
 
-Bot ini didesain agar ringan, cepat, stabil, dan mudah digunakan oleh siapa pun.
-
-🚀 *Bagaimana Bot Tercipta?*
-Bot ini dirancang sepenuhnya oleh Mr.A Dev, melalui kombinasi:
-
-> • 🧠 AI Engine  
-> • 🧩 Script Modular  
-> • 🔄 Sistem Otomatis  
-> • ⚡ Mekanisme Update Mandiri  
-
-Dibangun tanpa tim, tanpa bantuan eksternal — murni dari perjalanan panjang belajar otodidak.
-
-💬 *Klik link di atas untuk membuka jalur komunikasi.*
+✧ _Stevia · Mr.A Dev_
 `.trim();
-
-
 
     const imgPath = "./bot/owner.png";
 
     if (!fs.existsSync(imgPath)) {
-        return sock.sendMessage(from, { text: "❌ Gambar owner.jpg tidak ditemukan!" });
+        return sock.sendMessage(from, { text: "⚠️ Gambar owner tidak ditemukan." }, { quoted: msg });
     }
 
-    // === BLUR GAMBAR ===
     const blurredImage = await sharp(imgPath)
-        .blur(2) // nilai blur (1 = tipis, 5 = tebal)
+        .blur(2)
         .jpeg()
         .toBuffer();
 
-    // === KIRIM GAMBAR BESAR + CAPTION DIBAWAHNYA ===
     await sock.sendMessage(
         from,
         {

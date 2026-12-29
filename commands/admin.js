@@ -17,53 +17,52 @@ export async function adminMenuCommand({ sock, msg, from, mentionJid }) {
         'followers'
     ];
 
+    const tanggal = new Date().toLocaleDateString('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric'
+    });
+
     const adminMenuText = `
-╭──🛡️ ADMIN MENU ──⬣
-│ 👤 Pengguna : ${mentionText}
-│ 📅 Tanggal  : ${new Date().toLocaleDateString()}
-╰────────────────⭓
+🛡️ *Admin Menu*
+Hai, ${mentionText} · ${tanggal}
 
-╭─⚙️ *MANAJEMEN ADMIN* ─⬣
-│ • !admin @user
-│ • !unadmin @user
-╰────────────────⭓
+*Manajemen Admin*
+• *!admin @user* — Jadikan admin
+• *!unadmin @user* — Lepas admin
 
-╭─👥 *ANGGOTA & INFO GRUP* ─⬣
-│ • !tagall · !hidetag
-│ • !rules · !catatan [judul]
-│ • !lapor [alasan] · !tagadmin
-│ • !infogrup · !linkgrup
-│ • !setqc · !setrules · !setcatatan <kunci>|<isi>
-╰────────────────⭓
+*Anggota & Info Grup*
+• *!tagall* · *!hidetag <pesan>*
+• *!infogrup* · *!linkgrup*
+• *!rules* · *!setrules <aturan>*
+• *!catatan [judul]* · *!setcatatan <kunci>|<isi>*
+• *!lapor [alasan]* · *!tagadmin* · *!setqc*
 
-╭─🔧 *KONTROL & KEAMANAN GRUP* ─⬣
-│ • !clg | !opg · !autoclose / !autoopen <HH:MM>
-│ • !autoschedule on/off/status
-│ • !antispam on/off · !antiforward on/off
-│ • !warn @user · !unwarn @user · !cekwarn
-│ • !verifikasi on/off · !shield on/off · !setverif <menit> · !lolos @user
-│ • !antibot · !antistatus · !antilink · !badword on/off
-│ • !kick · !notif on/off · !del · !invt
-╰────────────────⭓
+*Kontrol & Keamanan*
+• *!clg* · *!opg* — Tutup / buka grup
+• *!autoclose* / *!autoopen <HH:MM>* · *!autoschedule on/off*
+• *!antispam on/off* · *!antiforward on/off*
+• *!warn @user* · *!unwarn @user* · *!cekwarn*
+• *!verifikasi on/off* · *!shield on/off* · *!setverif <menit>* · *!lolos @user*
+• *!antibot* · *!antistatus* · *!antilink* · *!badword on/off*
+• *!kick @user* · *!notif on/off* · *!del* · *!invt*
 
-╭─🚫 *KATA TERLARANG* ─⬣
-│ ${badwordsList.map((w, i) => (i + 1) % 5 === 0 ? w + '\n│' : w).join(', ')}
-╰────────────────⭓
+*Filter Kata (${badwordsList.length})*
+_${badwordsList.join(', ')}_
 
-📌 Gunakan perintah ini dengan bijak.
-📍 Hanya Admin yang bisa mengakses.
-> © MR.A Dev – 2026
+_Khusus admin grup — gunakan dengan bijak._
+✧ _Stevia · Mr.A Dev_
 `.trim();
 
-    // Kirim reaksi 🛡️ ke pesan
     await sock.sendMessage(from, {
         react: {
             text: '🛡️',
             key: msg.key
         }
-    });
+    }).catch(() => {});
 
-    // Kirim menu admin
     await sock.sendMessage(from, {
         text: adminMenuText,
         contextInfo: {

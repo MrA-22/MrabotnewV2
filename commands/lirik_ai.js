@@ -221,7 +221,7 @@ export async function lirik(sock, msg, from, sender, cmd, args) {
 
     if (!query) {
         return sock.sendMessage(from, {
-            text: "Contoh: !lirik bahagia lagi"
+            text: `🎶 *Cari Lirik Lagu*\n\nContoh: *!lirik bahagia lagi*`
         }, { quoted: msg });
     }
 
@@ -268,10 +268,12 @@ export async function lirik(sock, msg, from, sender, cmd, args) {
     const formattedLyrics = formatLyrics(titleLabel, lyrics);
 
     const result =
-`🎶 LIRIK DITEMUKAN
-━━━━━━━━━━━━━━
+`🎶 *Lirik Lagu*
+*${titleLabel}*
 
-${formattedLyrics}`;
+${formattedLyrics}
+
+✧ _Stevia · Mr.A Dev_`;
 
     cache[key] = result;
     saveCache(cache);
