@@ -27,12 +27,19 @@ import {
 } from '../commands/game.js';
 import { stickerFromImage, stickerFromText, memeSticker, stickerAnimasi, stickerReply, toImg, stikerAudio, stikerMusik, replyStickerAudio, handlePendingRstAudio, cekLinkCommand, shortLinkCommand, imgToPdfCommand } from '../commands/tools.js'
 import { vidsCommand } from "../commands/vids.js";
-import { handleGroupFeatures, groupTagHandler } from '../commands/fiturgrup.js';
+import { handleGroupFeatures, groupTagHandler, handlePendingCardReply } from '../commands/fiturgrup.js';
 import { handleVerificationMessage } from '../lib/groupModeration.js';
 import { parseSteviaGroupControl, buildSyntheticGroupMsg } from '../lib/steviaGroupControl.js';
 import { recordIncomingUserPhoto, isPdfSessionActive } from '../lib/steviaImgToPdf.js';
 import { extractUrlsFromText, inspectUrlSafety, formatLinkInspectionReply, shouldNotifyAutoGroupCheck, shouldSkipRecentGroupCheck } from '../lib/steviaLinkGuard.js';
 import { dispatchChannelPromos, getCurrentWibPromoPeriod } from '../lib/steviaChannelPromo.js';
+import {
+    postToSteviaChannel,
+    publishLatestChannelUpdate,
+    publishDailyChannelContent,
+    setSteviaChannelAutoPostEnabled,
+    getSteviaChannelAutoPostStatusText
+} from '../lib/steviaChannelAutoPost.js';
 import { groupConfig } from '../moduls/config.js';
 const groupCache = new Map();
 
@@ -272,6 +279,12 @@ export default async function messageHandler(m, sock,) {
         }
     }
 
+    // HANDLE REPLY UNTUK PASANG INTROCARD / OUTROCARD (sebelum prefix check agar template berawalan simbol tetap tersimpan)
+    if (isGroup) {
+        const cardReplyHandled = await handlePendingCardReply({ sock, msg, from, isGroup, metadata, isAdmin });
+        if (cardReplyHandled) return;
+    }
+
     // HANDLE REPLY ANGKA UNTUK LIST .play, BUKU/ARTIKEL STEVIA & SESI .rstaudio
     if (!isCommand) {
         const pickedSearch = await handleSteviaSearchSelection(sock, msg, from, sender, text, unwrappedMsg);
@@ -482,6 +495,45 @@ export default async function messageHandler(m, sock,) {
             targetGroupIds: onlyHere ? [from] : null
         });
         return await reply(`📣 Promo saluran Stevia (*${period}*) terkirim ke *${res.sentCount}/${res.totalEligible}* grup.`);
+    }
+
+    if (["postsaluran", "updatesaluran", "postchannel"].includes(cmd)) {
+        if (!isOwner(senderJid, msg.key?.participantAlt || '')) {
+            return await reply('❌ Perintah ini khusus Owner bot.');
+        }
+        const arg0 = String(args[0] || '').toLowerCase();
+        if (!arg0 || arg0 === 'status') {
+            const quotedCtx = unwrappedMsg?.extendedTextMessage?.contextInfo?.quotedMessage;
+            const quotedText = quotedCtx?.conversation || quotedCtx?.extendedTextMessage?.text || quotedCtx?.imageMessage?.caption || '';
+            if (!arg0 && quotedText.trim()) {
+                const res = await postToSteviaChannel(sock, quotedText.trim());
+                return await reply(res.ok ? '📢 Isi pesan yang di-reply berhasil diposting ke saluran Stevia!' : `⚠️ ${res.error}`);
+            }
+            const statusText = await getSteviaChannelAutoPostStatusText(sock);
+            return await reply(statusText);
+        }
+        if (arg0 === 'on' || arg0 === 'aktif') {
+            setSteviaChannelAutoPostEnabled(true);
+            return await reply('✅ Auto-post konten ke saluran Stevia *diaktifkan*.');
+        }
+        if (arg0 === 'off' || arg0 === 'mati') {
+            setSteviaChannelAutoPostEnabled(false);
+            return await reply('⏸️ Auto-post konten ke saluran Stevia *dinonaktifkan*.');
+        }
+        if (arg0 === 'update') {
+            const res = await publishLatestChannelUpdate(sock, { force: true });
+            return await reply(res.ok ? '📢 Update terbaru berhasil diposting ke saluran Stevia!' : `⚠️ ${res.error}`);
+        }
+        if (arg0 === 'auto' || arg0 === 'harian') {
+            const res = await publishDailyChannelContent(sock, { force: true });
+            return await reply(res.ok ? '📢 Konten harian berhasil diposting ke saluran Stevia!' : `⚠️ ${res.error}`);
+        }
+        const customText = text.replace(/^[!.\/#]\s*(?:postsaluran|updatesaluran|postchannel)\b/i, '').trim();
+        if (!customText) {
+            return await reply('Format: `.postsaluran <teks>`, atau reply pesan dengan `.postsaluran`.');
+        }
+        const res = await postToSteviaChannel(sock, customText);
+        return await reply(res.ok ? '📢 Pesan berhasil diposting ke saluran Stevia!' : `⚠️ ${res.error}`);
     }
 
     if (cmd === "gam") {

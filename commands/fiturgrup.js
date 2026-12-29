@@ -20,6 +20,168 @@ function isBotOwnerJid(jid = '', altJid = '') {
     return BOT_OWNER_IDS.includes(clean(jid)) || BOT_OWNER_IDS.includes(clean(altJid));
 }
 
+const tempGroupSettingTimers = new Map();
+
+function formatTempDuration(secs = 0) {
+    const s = Math.max(1, Math.round(Number(secs) || 0));
+    if (s < 60) return `${s} detik`;
+    const m = Math.floor(s / 60);
+    const remS = s % 60;
+    if (m < 60) return remS ? `${m} menit ${remS} detik` : `${m} menit`;
+    const h = Math.floor(m / 60);
+    const remM = m % 60;
+    if (h < 24) return remM ? `${h} jam ${remM} menit` : `${h} jam`;
+    const d = Math.floor(h / 24);
+    const remH = h % 24;
+    return remH ? `${d} hari ${remH} jam` : `${d} hari`;
+}
+
+function parseCompactDurationArg(args = []) {
+    if (!Array.isArray(args) || !args.length) return 0;
+    if (args[0] === 'temp' && args[1]) {
+        const secs = Number(args[1]);
+        return Number.isFinite(secs) && secs >= 5 && secs <= 7 * 86400 ? Math.round(secs) : 0;
+    }
+    const joined = args.join(' ').trim();
+    const m = joined.match(/^(\d+(?:[.,]\d+)?)\s*(s|d|dtk|detik|m|mnt|menit|j|h|jam|hari)$/i);
+    if (!m) return 0;
+    const val = Number(m[1].replace(',', '.'));
+    const u = m[2].toLowerCase();
+    const mult = (u === 's' || u === 'dtk' || u.startsWith('det')) ? 1
+        : (u === 'm' || u === 'mnt' || u.startsWith('men')) ? 60
+        : (u === 'j' || u === 'h' || u.startsWith('jam')) ? 3600
+        : 86400;
+    const secs = Math.round(val * mult);
+    return secs >= 5 && secs <= 7 * 86400 ? secs : 0;
+}
+
+const DEFAULT_INTROCARD_PREVIEW = [
+    '🌸 *Selamat Datang*',
+    '> Halo @user, selamat bergabung di *@group* ✨',
+    '> 📅 @tanggal',
+    '',
+    '> 📋 Perintah bot: `.menu`'
+].join('\n');
+
+const DEFAULT_OUTCARD_PREVIEW = [
+    '🌙 *Sampai Jumpa*',
+    '> Terima kasih pernah gabung, @user',
+    '> Dari grup *@group* · @tanggal',
+    '',
+    '> 📋 Perintah bot: `.menu`'
+].join('\n');
+
+const CARD_SESSION_TTL_MS = 10 * 60 * 1000;
+const pendingCardSessions = new Map();
+
+function cleanupPendingCardSessions() {
+    const now = Date.now();
+    for (const [key, session] of pendingCardSessions.entries()) {
+        if (!session || session.expiresAt <= now) {
+            pendingCardSessions.delete(key);
+        }
+    }
+}
+
+function getCardContextInfo(msg) {
+    const raw = msg?.message || {};
+    const unwrapped = extractMessageContent(raw) || raw;
+    return unwrapped?.extendedTextMessage?.contextInfo
+        || unwrapped?.imageMessage?.contextInfo
+        || unwrapped?.videoMessage?.contextInfo
+        || unwrapped?.documentMessage?.contextInfo
+        || raw?.extendedTextMessage?.contextInfo
+        || null;
+}
+
+function getCardReplyText(msg) {
+    const raw = msg?.message || {};
+    const unwrapped = extractMessageContent(raw) || raw;
+    return String(
+        unwrapped?.conversation
+        || unwrapped?.extendedTextMessage?.text
+        || unwrapped?.imageMessage?.caption
+        || unwrapped?.videoMessage?.caption
+        || raw?.conversation
+        || raw?.extendedTextMessage?.text
+        || ''
+    ).trim();
+}
+
+export async function handlePendingCardReply({ sock, msg, from, isGroup, metadata, isAdmin }) {
+    if (!isGroup || !pendingCardSessions.size) return false;
+    cleanupPendingCardSessions();
+
+    const ctx = getCardContextInfo(msg);
+    const stanzaId = ctx?.stanzaId || '';
+    if (!stanzaId) return false;
+
+    const sessionKey = `${from}:${stanzaId}`;
+    const session = pendingCardSessions.get(sessionKey);
+    if (!session) return false;
+
+    const senderJid = msg?.key?.participant || msg?.participant || msg?.key?.remoteJid || '';
+    const senderAlt = msg?.key?.participantAlt || '';
+    const isOwner = isBotOwnerJid(senderJid, senderAlt);
+    let isSenderAdmin = Boolean(isAdmin);
+    if (!isSenderAdmin && !isOwner) {
+        try {
+            const groupMeta = metadata || await sock.groupMetadata(from);
+            isSenderAdmin = Boolean(groupMeta?.participants?.some(p => p.admin && [p.id, p.lid, p.phoneNumber].filter(Boolean).some(pid => areJidsSameUser(pid, senderJid) || (senderAlt && areJidsSameUser(pid, senderAlt)))));
+        } catch {}
+    }
+
+    if (!isOwner && !isSenderAdmin) {
+        await sock.sendMessage(from, {
+            text: formatBox('⛔ AKSES DITOLAK', [
+                'Hanya *Admin Grup* atau *Owner Bot* yang bisa reply untuk pasang kartu ini ya.'
+            ])
+        }, { quoted: msg });
+        return true;
+    }
+
+    const replyText = getCardReplyText(msg);
+    if (!replyText) {
+        await sock.sendMessage(from, {
+            text: 'Kirim teksnya langsung di balasan ini ya (atau reply *batal* buat membatalkan).'
+        }, { quoted: msg });
+        return true;
+    }
+
+    if (/^(?:batal|cancel|gak jadi|ga jadi|ndak jadi)$/i.test(replyText)) {
+        pendingCardSessions.delete(sessionKey);
+        await sock.sendMessage(from, {
+            text: `Oke, pemasangan *${session.type === 'intro' ? 'Introcard' : 'Outrocard'}* dibatalin ya.`
+        }, { quoted: msg });
+        return true;
+    }
+
+    const formattedText = multilineToEscapedNewline(replyText);
+    groupConfig[from] = groupConfig[from] || {};
+    if (session.type === 'intro') {
+        groupConfig[from].introcard = formattedText;
+    } else {
+        groupConfig[from].outcard = formattedText;
+    }
+    saveGroupConfig();
+    pendingCardSessions.delete(sessionKey);
+
+    const label = session.type === 'intro' ? 'Introcard' : 'Outrocard';
+    const notifNote = groupConfig[from]?.notif
+        ? ''
+        : '\n\n> 💡 Notif grup masih mati, ketik `stevia nyalakan notif` biar kartu ini otomatis muncul.';
+
+    await sock.sendMessage(from, {
+        text: formatBox(`✅ ${label} Tersimpan`, [
+            `${label} grup ini udah dipasang yaa!`,
+            'Placeholder: `@user` · `@group` · `@tanggal`',
+            '',
+            escapedNewlineToMultiline(formattedText)
+        ]) + notifNote
+    }, { quoted: msg });
+    return true;
+}
+
 // Struktur awal
 const linkWarnCount = {};
 const afkData = {};
@@ -542,7 +704,7 @@ export async function handleGroupFeatures({
         }
     }
 
-    // ╭──🔒 clg / opg
+    // ╭──🔒 clg / opg (mendukung durasi sementara: "!clg 5m" / "stevia tutup grup dan buka lagi 5 menit")
     if (['clg', 'opg'].includes(cmd)) {
         if (!isAdmin) return onlyAdmin({ sock, from, msg });
 
@@ -554,8 +716,45 @@ export async function handleGroupFeatures({
                 ])
             }, { quoted: msg });
         }
+
+        const prevTimer = tempGroupSettingTimers.get(from);
+        if (prevTimer) {
+            clearTimeout(prevTimer);
+            tempGroupSettingTimers.delete(from);
+        }
+
+        const tempSecs = parseCompactDurationArg(args);
         const setting = cmd === 'clg' ? 'announcement' : 'not_announcement';
+        const revertSetting = cmd === 'clg' ? 'not_announcement' : 'announcement';
         await sock.groupSettingUpdate(from, setting);
+
+        if (tempSecs > 0) {
+            const durLabel = formatTempDuration(tempSecs);
+            const revertLabel = cmd === 'clg'
+                ? 'Grup otomatis dibuka kembali untuk semua anggota.'
+                : 'Grup otomatis ditutup kembali (hanya admin).';
+            const timer = setTimeout(async () => {
+                tempGroupSettingTimers.delete(from);
+                try {
+                    await sock.groupSettingUpdate(from, revertSetting);
+                    await sock.sendMessage(from, {
+                        text: formatBox('🔧 STATUS GRUP', [revertLabel])
+                    });
+                } catch (err) {
+                    console.warn('⚠️ Gagal auto revert status grup:', err?.message || err);
+                }
+            }, tempSecs * 1000);
+            if (typeof timer.unref === 'function') timer.unref();
+            tempGroupSettingTimers.set(from, timer);
+
+            const actionText = cmd === 'clg'
+                ? `Grup ditutup sementara dan akan otomatis dibuka lagi dalam *${durLabel}*.`
+                : `Grup dibuka sementara dan akan otomatis ditutup lagi dalam *${durLabel}*.`;
+            return sock.sendMessage(from, {
+                text: formatBox('🔧 STATUS GRUP', [actionText])
+            }, { quoted: msg });
+        }
+
         const text = cmd === 'clg'
             ? 'Grup kini hanya admin yang dapat kirim pesan.'
             : 'Grup dibuka untuk semua anggota.';
@@ -1045,10 +1244,61 @@ Perintah:
     }
 
 
-    if (cmd === 'setintrocard') {
-        const ownerJid = '98321163149341@lid';
-        const senderJid = msg.participant || msg.key.participant || msg.key.remoteJid;
+    if (cmd === 'cekintrocard') {
+        if (!isGroup) {
+            return sock.sendMessage(from, {
+                text: formatBox('⛔ GAGAL', [
+                    'Command ini hanya bisa digunakan di dalam grup.'
+                ])
+            }, { quoted: msg });
+        }
+        const cfg = groupConfig[from] || {};
+        const isCustom = Boolean(cfg.introcard && String(cfg.introcard).trim());
+        const activeTemplate = isCustom
+            ? escapedNewlineToMultiline(cfg.introcard)
+            : DEFAULT_INTROCARD_PREVIEW;
+        const notifStatus = cfg.notif ? 'AKTIF ✅' : 'NONAKTIF ❌';
+        return sock.sendMessage(from, {
+            text: formatBox('🌸 Introcard Aktif', [
+                `Notif Welcome: *${notifStatus}*`,
+                `Sumber: *${isCustom ? 'Custom Grup' : 'Default Bot'}*`,
+                '',
+                activeTemplate,
+                '',
+                '> Ganti: `stevia setintrocard` atau `.setintrocard <teks>`'
+            ])
+        }, { quoted: msg });
+    }
 
+    if (cmd === 'cekoutcard' || cmd === 'cekoutrocard') {
+        if (!isGroup) {
+            return sock.sendMessage(from, {
+                text: formatBox('⛔ GAGAL', [
+                    'Command ini hanya bisa digunakan di dalam grup.'
+                ])
+            }, { quoted: msg });
+        }
+        const cfg = groupConfig[from] || {};
+        const isCustom = Boolean(cfg.outcard && String(cfg.outcard).trim());
+        const activeTemplate = isCustom
+            ? escapedNewlineToMultiline(cfg.outcard)
+            : DEFAULT_OUTCARD_PREVIEW;
+        const notifStatus = cfg.notif ? 'AKTIF ✅' : 'NONAKTIF ❌';
+        return sock.sendMessage(from, {
+            text: formatBox('🌙 Outrocard Aktif', [
+                `Notif Goodbye: *${notifStatus}*`,
+                `Sumber: *${isCustom ? 'Custom Grup' : 'Default Bot'}*`,
+                '',
+                activeTemplate,
+                '',
+                '> Ganti: `stevia setoutrocard` atau `.setoutrocard <teks>`'
+            ])
+        }, { quoted: msg });
+    }
+
+    if (cmd === 'setintrocard') {
+        const senderJid = msg.participant || msg.key.participant || msg.key.remoteJid;
+        const senderAlt = msg.key.participantAlt || '';
 
         if (!msg.key.remoteJid.endsWith('@g.us')) {
             return sock.sendMessage(from, {
@@ -1058,16 +1308,16 @@ Perintah:
             }, { quoted: msg });
         }
 
-        // Ambil admin grup
-        const groupMeta = await sock.groupMetadata(from);
-        const groupAdmins = groupMeta.participants
-            .filter(p => p.admin !== null)
-            .map(p => p.id);
+        const isOwner = isBotOwnerJid(senderJid, senderAlt);
+        let isSenderAdmin = Boolean(isAdmin);
+        if (!isSenderAdmin && !isOwner) {
+            try {
+                const groupMeta = metadata || await sock.groupMetadata(from);
+                isSenderAdmin = Boolean(groupMeta?.participants?.some(p => p.admin && [p.id, p.lid, p.phoneNumber].filter(Boolean).some(pid => areJidsSameUser(pid, senderJid) || (senderAlt && areJidsSameUser(pid, senderAlt)))));
+            } catch {}
+        }
 
-        const isOwner = senderJid === ownerJid;
-        const isAdmin = groupAdmins.includes(senderJid);
-
-        if (!isOwner && !isAdmin) {
+        if (!isOwner && !isSenderAdmin) {
             return sock.sendMessage(from, {
                 text: formatBox('⛔ AKSES DITOLAK', [
                     'Command ini hanya bisa digunakan oleh *Owner Bot* atau *Admin Grup*!'
@@ -1078,21 +1328,35 @@ Perintah:
         // Input teks
         const textInput = args.join(' ').trim();
         if (!textInput) {
-            return sock.sendMessage(from, {
-                text: formatBox('🌸 Set Introcard', [
-                    'Format: `.setintrocard <teks>`',
+            cleanupPendingCardSessions();
+            const sent = await sock.sendMessage(from, {
+                text: formatBox('🌸 Pasang Introcard', [
+                    'Sip! *Reply pesan ini* pakai teks introcard yang mau dipasang yaa.',
                     'Placeholder: `@user` · `@group` · `@tanggal`',
-                    'Contoh: `.setintrocard Selamat datang @user di *@group*`'
+                    'Contoh: `Selamat datang @user di *@group*`',
+                    '',
+                    '> Atau langsung: `.setintrocard <teks>`',
+                    '> Reply `batal` kalau nggak jadi.'
                 ])
             }, { quoted: msg });
+            if (sent?.key?.id) {
+                pendingCardSessions.set(`${from}:${sent.key.id}`, {
+                    type: 'intro',
+                    chatId: from,
+                    senderJid,
+                    senderAlt,
+                    expiresAt: Date.now() + CARD_SESSION_TTL_MS
+                });
+            }
+            return sent;
         }
 
         let fullMsg = msg.message.conversation
             || msg.message.extendedTextMessage?.text
             || textInput;
 
-        // Hapus prefix command (. / ! / # / /)
-        fullMsg = fullMsg.replace(/^[!.\/#]setintrocard\b/i, '').trim();
+        // Hapus prefix command (. / ! / # / /) termasuk jika ada spasi setelah prefix
+        fullMsg = fullMsg.replace(/^[!.\/#]\s*(?:setintrocard|set\s+introcard)\b/i, '').trim();
 
         const formattedText = multilineToEscapedNewline(fullMsg);
 
@@ -1112,11 +1376,9 @@ Perintah:
         }, { quoted: msg });
     }
 
-    if (cmd === 'setoutcard') {
-        const ownerJid = '6281344195326@s.whatsapp.net';
-        const senderJid = msg.key.participant || msg.key.remoteJid;
-
-        console.log('Sender:', senderJid);
+    if (cmd === 'setoutcard' || cmd === 'setoutrocard') {
+        const senderJid = msg.participant || msg.key.participant || msg.key.remoteJid;
+        const senderAlt = msg.key.participantAlt || '';
 
         if (!msg.key.remoteJid.endsWith('@g.us')) {
             return sock.sendMessage(from, {
@@ -1126,16 +1388,16 @@ Perintah:
             }, { quoted: msg });
         }
 
-        // Ambil admin grup
-        const groupMeta = await sock.groupMetadata(from);
-        const groupAdmins = groupMeta.participants
-            .filter(p => p.admin !== null)
-            .map(p => p.id);
+        const isOwner = isBotOwnerJid(senderJid, senderAlt);
+        let isSenderAdmin = Boolean(isAdmin);
+        if (!isSenderAdmin && !isOwner) {
+            try {
+                const groupMeta = metadata || await sock.groupMetadata(from);
+                isSenderAdmin = Boolean(groupMeta?.participants?.some(p => p.admin && [p.id, p.lid, p.phoneNumber].filter(Boolean).some(pid => areJidsSameUser(pid, senderJid) || (senderAlt && areJidsSameUser(pid, senderAlt)))));
+            } catch {}
+        }
 
-        const isOwner = senderJid === ownerJid;
-        const isAdmin = groupAdmins.includes(senderJid);
-
-        if (!isOwner && !isAdmin) {
+        if (!isOwner && !isSenderAdmin) {
             return sock.sendMessage(from, {
                 text: formatBox('⛔ AKSES DITOLAK', [
                     'Command ini hanya bisa digunakan oleh *Owner Bot* atau *Admin Grup*!'
@@ -1145,30 +1407,36 @@ Perintah:
 
         const textInput = args.join(' ').trim();
         if (!textInput) {
-            return sock.sendMessage(from, {
-                text: formatBox('🌙 Set Outcard', [
-                    'Format: `.setoutcard <teks>`',
+            cleanupPendingCardSessions();
+            const sent = await sock.sendMessage(from, {
+                text: formatBox('🌙 Pasang Outrocard', [
+                    'Sip! *Reply pesan ini* pakai teks outrocard yang mau dipasang yaa.',
                     'Placeholder: `@user` · `@group` · `@tanggal`',
-                    'Contoh: `.setoutcard Sampai jumpa @user dari *@group*`'
+                    'Contoh: `Sampai jumpa @user dari *@group*`',
+                    '',
+                    '> Atau langsung: `.setoutrocard <teks>`',
+                    '> Reply `batal` kalau nggak jadi.'
                 ])
             }, { quoted: msg });
+            if (sent?.key?.id) {
+                pendingCardSessions.set(`${from}:${sent.key.id}`, {
+                    type: 'outro',
+                    chatId: from,
+                    senderJid,
+                    senderAlt,
+                    expiresAt: Date.now() + CARD_SESSION_TTL_MS
+                });
+            }
+            return sent;
         }
 
         let fullMsg = msg.message.conversation || msg.message.extendedTextMessage?.text || textInput;
-        fullMsg = fullMsg.replace(/^[!.\/#]setoutcard\b/i, '').trim();
+        fullMsg = fullMsg.replace(/^[!.\/#]\s*(?:setoutrocard|setoutcard|set\s+out(?:ro)?card)\b/i, '').trim();
 
         const formattedText = multilineToEscapedNewline(fullMsg);
 
         console.log("⏺️ Menyimpan outcard untuk:", from);
         console.log("📦 Value yang disimpan:", formattedText);
-
-        if (!msg.key.remoteJid.endsWith('@g.us')) {
-            return sock.sendMessage(from, {
-                text: formatBox('⛔ GAGAL', [
-                    'Command ini hanya bisa digunakan di dalam grup.'
-                ])
-            }, { quoted: msg });
-        }
 
         groupConfig[from] = groupConfig[from] || {};
         groupConfig[from].outcard = formattedText;
@@ -1176,7 +1444,7 @@ Perintah:
         saveGroupConfig();
 
         await sock.sendMessage(from, {
-            text: formatBox('✅ OUTCARD TERSIMPAN', [
+            text: formatBox('✅ OUTROCARD TERSIMPAN', [
                 'Pesan keluar grup berhasil disimpan!',
                 '',
                 'Placeholder aktif:',

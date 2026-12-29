@@ -21,6 +21,7 @@ import { startSteviaReminderScheduler } from './lib/steviaReminder.js'
 import { listBlockedCallers, removeBlockedCaller, isUserInAngryMode } from './lib/steviaTemper.js'
 import { startSteviaProactiveScheduler, getProactiveContactsCount } from './lib/steviaProactive.js'
 import { startSteviaChannelPromoScheduler } from './lib/steviaChannelPromo.js'
+import { startSteviaChannelAutoPostScheduler } from './lib/steviaChannelAutoPost.js'
 import { startGroupAutoScheduleScheduler, recordRecentGroupJoin } from './lib/groupModeration.js'
 import { sendGroupJoinIntroVn, STEVIA_MOOD_PRESETS, ALL_PRIVATE_CHATS_KEY, getChatAiPrefs, updateChatAiPrefs, loadAiChatConfig, handleIncomingCallReject } from './commands/ai.js'
 const origLog = console.log
@@ -1695,6 +1696,7 @@ async function startBot() {
                 getGroupMeta: (gid) => groupMetaCache[gid] || null,
                 getGroupConfig: () => getGroupConfig()
             });
+            startSteviaChannelAutoPostScheduler(sock);
             startGroupAutoScheduleScheduler(sock);
         }
     });

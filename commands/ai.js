@@ -2944,6 +2944,85 @@ async function handleTagPersonRequest({ sock, msg, from, isGroup, senderJid, act
     return true;
 }
 
+async function handleSteviaReminderRequest({ sock, msg, from, isGroup, senderJid, activeName, body, mentionedJids = [] }) {
+    const botIds = [sock?.user?.id, sock?.user?.lid].filter(Boolean);
+    const isBotJid = (jid) => Boolean(jid) && botIds.some(b => b && areJidsSameUser(b, jid));
+    const filteredMentions = (Array.isArray(mentionedJids) ? mentionedJids : []).filter(j => j && !isBotJid(j));
+
+    const reminderReq = parseReminderRequest(body, filteredMentions);
+    if (!reminderReq) return false;
+
+    let targetJid = '';
+    if (reminderReq.directMentionedJid && !isBotJid(reminderReq.directMentionedJid)) {
+        targetJid = reminderReq.directMentionedJid;
+        if (reminderReq.targetName && !/^(dia|orang|orangnya|ini|itu)$/i.test(reminderReq.targetName)) {
+            saveLearnedAlias({
+                chatId: from,
+                alias: reminderReq.targetName,
+                jid: targetJid,
+                displayName: getCachedContactName([targetJid]) || '',
+                learnedBy: activeName
+            });
+        }
+    } else if (reminderReq.targetName) {
+        let resolved = resolveLearnedAlias(from, reminderReq.targetName);
+        if (!resolved && isGroup) {
+            const grpMatch = await resolveGroupMemberByName({ sock, from, targetName: reminderReq.targetName });
+            if (grpMatch?.jid && !isBotJid(grpMatch.jid)) {
+                resolved = saveLearnedAlias({
+                    chatId: from,
+                    alias: reminderReq.targetName,
+                    jid: grpMatch.jid,
+                    displayName: grpMatch.displayName || '',
+                    learnedBy: 'group_lookup'
+                }) || { jid: grpMatch.jid, alias: reminderReq.targetName, displayName: grpMatch.displayName || '' };
+            }
+        }
+        if (resolved?.jid && !isBotJid(resolved.jid)) {
+            targetJid = resolved.jid;
+        } else {
+            await sock.sendMessage(from, {
+                text: `Aku belum tau nih *${reminderReq.targetName}* yang mana 🤔 coba tag langsung pakai *@orangnya* ya biar nanti bisa aku ingetin/tag otomatis!`
+            }, { quoted: msg });
+            return true;
+        }
+    }
+
+    const prefs = getChatAiPrefs(from);
+    try {
+        const saved = addReminder({
+            chatId: from,
+            senderJid,
+            targetJid,
+            targetName: reminderReq.targetName || '',
+            message: reminderReq.message,
+            dueAt: reminderReq.dueAt,
+            recurring: reminderReq.recurring || null,
+            preferVn: !reminderReq.isTagSchedule && prefs.replyMode !== 'chat',
+            speakerId: prefs.speakerId,
+            speechSpeed: prefs.speechSpeed
+        });
+        const targetTag = saved.targetJid ? formatWaMentionTag(saved.targetJid) : '';
+        const targetPart = targetTag ? `${targetTag} ` : '';
+        const replyMsg = saved.recurringLabel
+            ? (reminderReq.isTagSchedule
+                ? `Siap! Jadwal tag ${targetPart}*${saved.message}* (*${saved.recurringLabel}*) udah dipasang. Tag berikutnya pas *${saved.whenLabel}* (${saved.inLabel} lagi) yaa.`
+                : `Siap! Jadwal rutin ${targetPart}*${saved.message}* (*${saved.recurringLabel}*) udah dipasang. Pengingat berikutnya pas *${saved.whenLabel}* (${saved.inLabel} lagi).`)
+            : (targetTag
+                ? `Siap! Nanti aku ingetin ${targetTag} soal *${saved.message}* pas *${saved.whenLabel}* (${saved.inLabel} lagi) yaa.`
+                : `Siap! Nanti aku ingetin *${saved.message}* pas *${saved.whenLabel}* (${saved.inLabel} lagi).`);
+        await sock.sendMessage(from, {
+            text: replyMsg,
+            ...(saved.targetJid ? { mentions: [saved.targetJid] } : {})
+        }, { quoted: msg });
+    } catch (remErr) {
+        await sock.sendMessage(from, {
+            text: remErr.message || 'Gagal menyimpan pengingat.'
+        }, { quoted: msg });
+    }
+    return true;
+}
+
 export async function steviaCommand({
     sock,
     msg,
@@ -3033,6 +3112,9 @@ export async function steviaCommand({
     if (await handleTeachOrClarify({ sock, msg, from, senderJid, senderName: activeName, text: body, unwrappedMsg })) {
         return true;
     }
+    if (await handleSteviaReminderRequest({ sock, msg, from, isGroup, senderJid, activeName, body, mentionedJids })) {
+        return true;
+    }
     if (await handleTagPersonRequest({ sock, msg, from, isGroup, senderJid, activeName, body, mentionedJids })) {
         return true;
     }
@@ -3071,33 +3153,6 @@ export async function steviaCommand({
             }, { quoted: msg });
             return true;
         }
-    }
-
-    // 2b. Check reminder/alarm intent (one-shot or recurring): "stevia ingetin 30 menit lagi..." / "stevia tiap jam 8 pagi ingetin kerja"
-    const reminderReq = parseReminderRequest(body);
-    if (reminderReq) {
-        const prefs = getChatAiPrefs(from);
-        try {
-            const saved = addReminder({
-                chatId: from,
-                senderJid,
-                message: reminderReq.message,
-                dueAt: reminderReq.dueAt,
-                recurring: reminderReq.recurring || null,
-                preferVn: prefs.replyMode !== 'chat',
-                speakerId: prefs.speakerId,
-                speechSpeed: prefs.speechSpeed
-            });
-            const replyMsg = saved.recurringLabel
-                ? `Oke, jadwal rutin *${saved.message}* (*${saved.recurringLabel}*) sudah dipasang. Pengingat terdekat pada *${saved.whenLabel}* (${saved.inLabel} lagi).`
-                : `Oke, nanti aku ingetin *${saved.message}* pada *${saved.whenLabel}* (${saved.inLabel} lagi).`;
-            await sock.sendMessage(from, { text: replyMsg }, { quoted: msg });
-        } catch (remErr) {
-            await sock.sendMessage(from, {
-                text: remErr.message || 'Gagal menyimpan pengingat.'
-            }, { quoted: msg });
-        }
-        return true;
     }
 
     // 2b-ii. Check personal To-Do add intent: "stevia catat todo beli kopi"
@@ -3718,31 +3773,10 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         if (pcControl && ['todo_list', 'todo_done', 'todo_delete', 'todo_clear_done', 'todo_clear', 'reminder_list', 'reminder_cancel', 'learned_list', 'learned_delete'].includes(pcControl.type)) {
             return handleSteviaControlAction({ sock, msg, from, control: pcControl, senderName: activeName });
         }
-        if (await handleTagPersonRequest({ sock, msg, from, isGroup: false, senderJid, activeName, body: cleanPrompt, mentionedJids })) {
+        if (await handleSteviaReminderRequest({ sock, msg, from, isGroup: false, senderJid, activeName, body: cleanPrompt, mentionedJids })) {
             return true;
         }
-        const pcReminderReq = parseReminderRequest(cleanPrompt);
-        if (pcReminderReq) {
-            try {
-                const saved = addReminder({
-                    chatId: from,
-                    senderJid,
-                    message: pcReminderReq.message,
-                    dueAt: pcReminderReq.dueAt,
-                    recurring: pcReminderReq.recurring || null,
-                    preferVn: prefs.replyMode !== 'chat',
-                    speakerId: prefs.speakerId,
-                    speechSpeed: prefs.speechSpeed
-                });
-                const replyMsg = saved.recurringLabel
-                    ? `Oke, jadwal rutin *${saved.message}* (*${saved.recurringLabel}*) sudah dipasang. Pengingat terdekat pada *${saved.whenLabel}* (${saved.inLabel} lagi).`
-                    : `Oke, nanti aku ingetin *${saved.message}* pada *${saved.whenLabel}* (${saved.inLabel} lagi).`;
-                await sock.sendMessage(from, { text: replyMsg }, { quoted: msg });
-            } catch (remErr) {
-                await sock.sendMessage(from, {
-                    text: remErr.message || 'Gagal menyimpan pengingat.'
-                }, { quoted: msg });
-            }
+        if (await handleTagPersonRequest({ sock, msg, from, isGroup: false, senderJid, activeName, body: cleanPrompt, mentionedJids })) {
             return true;
         }
         const pcTodoItems = parseTodoAddRequest(cleanPrompt);
@@ -3932,6 +3966,9 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         const { channel, prompt: cleanPrompt } = parseReplyChannel(cleanedCall);
         if (isApologyMessage(cleanPrompt) || isApologyMessage(cleanedCall)) {
             return handleSteviaApology({ sock, msg, from, senderJid, senderName: activeName, text: cleanedCall });
+        }
+        if (await handleSteviaReminderRequest({ sock, msg, from, isGroup: true, senderJid, activeName, body: cleanPrompt, mentionedJids })) {
+            return true;
         }
         if (await handleTagPersonRequest({ sock, msg, from, isGroup: true, senderJid, activeName, body: cleanPrompt, mentionedJids })) {
             return true;
