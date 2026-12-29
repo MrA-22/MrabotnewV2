@@ -3,6 +3,7 @@ import fs from 'fs-extra'
 import path from 'path'
 import util from 'util'
 import axios from 'axios'
+import twemoji from 'twemoji'
 import { Sticker } from 'wa-sticker-formatter'
 import { execFile } from 'child_process'
 import { pipeline } from 'stream/promises'
@@ -176,7 +177,172 @@ async function encodeAnimatedWebpSticker(inputPath, outWebpPath) {
     throw new Error('Gagal mengonversi video menjadi stiker animasi.')
 }
 
-function wrapStickerWords(rawText, maxCharsPerLine = 16, maxLines = 6) {
+const EMOJI_TEST_RE = /(?:\p{Extended_Pictographic}|\p{Emoji_Presentation})/u
+const graphemeSegmenter = typeof Intl?.Segmenter === 'function'
+    ? new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    : null
+
+function splitGraphemes(str = '') {
+    const input = String(str || '')
+    if (!input) return []
+    if (graphemeSegmenter) {
+        return Array.from(graphemeSegmenter.segment(input), s => s.segment)
+    }
+    return Array.from(input)
+}
+
+function isEmojiGrapheme(g = '') {
+    return EMOJI_TEST_RE.test(g)
+}
+
+function tokenizeLineWithEmoji(line = '') {
+    const tokens = []
+    let textBuf = ''
+    for (const g of splitGraphemes(line)) {
+        if (isEmojiGrapheme(g)) {
+            if (textBuf) {
+                tokens.push({ type: 'text', value: textBuf })
+                textBuf = ''
+            }
+            tokens.push({ type: 'emoji', value: g })
+        } else {
+            textBuf += g
+        }
+    }
+    if (textBuf) tokens.push({ type: 'text', value: textBuf })
+    return tokens
+}
+
+function visualTextLength(str = '') {
+    let total = 0
+    for (const g of splitGraphemes(str)) {
+        if (isEmojiGrapheme(g)) total += 1.65
+        else if (/\s/.test(g)) total += 0.5
+        else if (/[ilI1.,!':;|]/.test(g)) total += 0.55
+        else if (/[mwMW]/.test(g)) total += 1.25
+        else if (/[A-Z]/.test(g)) total += 1.08
+        else total += 0.92
+    }
+    return total
+}
+
+function estimateTokenWidth(token, fontSizePx) {
+    if (token.type === 'emoji') {
+        return fontSizePx * 1.18
+    }
+    let widthUnits = 0
+    for (const ch of token.value) {
+        if (ch === ' ') widthUnits += 0.34
+        else if (/[ilI1.,!':;|`]/.test(ch)) widthUnits += 0.36
+        else if (/[frjt]/.test(ch)) widthUnits += 0.44
+        else if (/[mwMW]/.test(ch)) widthUnits += 0.98
+        else if (/[A-Z]/.test(ch)) widthUnits += 0.78
+        else widthUnits += 0.66
+    }
+    return widthUnits * fontSizePx
+}
+
+function buildTwemojiCodepoints(emoji = '') {
+    const raw = twemoji.convert.toCodePoint(String(emoji || '').replace(/\uFE0E/g, ''))
+    const noVs = raw.replace(/-fe0f\b/gi, '').replace(/^-+|-+$/g, '')
+    return [...new Set([noVs, raw].filter(Boolean))]
+}
+
+async function getTwemojiPngBuffer(emoji = '') {
+    const candidates = buildTwemojiCodepoints(emoji)
+    if (!candidates.length) return null
+    await fs.ensureDir(emojiFolder)
+
+    for (const cp of candidates) {
+        const cachePath = path.join(emojiFolder, `${cp}.png`)
+        if (await fs.pathExists(cachePath)) {
+            try {
+                const buf = await fs.readFile(cachePath)
+                if (buf && buf.length > 64) return buf
+            } catch {}
+        }
+    }
+
+    const urls = []
+    for (const cp of candidates) {
+        urls.push({ cp, url: `https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/${cp}.png` })
+        urls.push({ cp, url: `https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/${cp}.png` })
+    }
+
+    for (const { cp, url } of urls) {
+        try {
+            const res = await axios.get(url, { responseType: 'arraybuffer', timeout: 8_000 })
+            const buf = Buffer.from(res.data)
+            if (buf.length > 64) {
+                const cachePath = path.join(emojiFolder, `${cp}.png`)
+                await fs.writeFile(cachePath, buf).catch(() => {})
+                return buf
+            }
+        } catch {}
+    }
+    return null
+}
+
+async function buildStyledTextLineLayers({
+    lines,
+    fsSize,
+    lineH,
+    startY,
+    fill = '#111827',
+    stroke = '',
+    strokeWidth = 0,
+    fontWeight = 800,
+    canvasWidth = 512
+}) {
+    const svgNodes = []
+    const emojiOverlays = []
+    const emojiPx = Math.max(16, Math.round(fsSize * 1.06))
+    const emojiCache = new Map()
+
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i]
+        const baselineY = startY + i * lineH
+        const tokens = tokenizeLineWithEmoji(line)
+        const widths = tokens.map(t => estimateTokenWidth(t, fsSize))
+        const totalWidth = widths.reduce((a, b) => a + b, 0)
+        let cursorX = (canvasWidth - totalWidth) / 2
+
+        for (let j = 0; j < tokens.length; j++) {
+            const tok = tokens[j]
+            const w = widths[j]
+            if (tok.type === 'text') {
+                if (tok.value.trim()) {
+                    const safe = escapeXml(tok.value)
+                    const xPos = cursorX.toFixed(1)
+                    if (stroke && strokeWidth > 0) {
+                        svgNodes.push(`<text x="${xPos}" y="${baselineY}" text-anchor="start" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}" stroke-linejoin="round" xml:space="preserve" font-family="Noto Sans, DejaVu Sans, Liberation Sans, sans-serif" font-size="${fsSize}" font-weight="${fontWeight}">${safe}</text>`)
+                    }
+                    svgNodes.push(`<text x="${xPos}" y="${baselineY}" text-anchor="start" fill="${fill}" xml:space="preserve" font-family="Noto Sans, DejaVu Sans, Liberation Sans, sans-serif" font-size="${fsSize}" font-weight="${fontWeight}">${safe}</text>`)
+                }
+            } else {
+                let rawPng = emojiCache.get(tok.value)
+                if (rawPng === undefined) {
+                    rawPng = await getTwemojiPngBuffer(tok.value)
+                    emojiCache.set(tok.value, rawPng)
+                }
+                if (rawPng) {
+                    const resized = await sharp(rawPng)
+                        .resize(emojiPx, emojiPx, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+                        .png()
+                        .toBuffer()
+                    const left = Math.max(0, Math.min(canvasWidth - emojiPx, Math.round(cursorX + (w - emojiPx) / 2)))
+                    const top = Math.max(0, Math.min(canvasWidth - emojiPx, Math.round(baselineY - fsSize * 0.86)))
+                    emojiOverlays.push({ input: resized, left, top })
+                }
+            }
+            cursorX += w
+        }
+    }
+
+    return { svgNodes, emojiOverlays }
+}
+
+function wrapStickerWords(rawText, maxUnitsPerLine = 14, maxLines = 6) {
     const paragraphs = String(rawText || '').trim().split(/\r?\n/)
     const lines = []
 
@@ -186,7 +352,7 @@ function wrapStickerWords(rawText, maxCharsPerLine = 16, maxLines = 6) {
         for (const word of words) {
             if (!current) {
                 current = word
-            } else if ((current + ' ' + word).length <= maxCharsPerLine) {
+            } else if (visualTextLength(current + ' ' + word) <= maxUnitsPerLine) {
                 current += ' ' + word
             } else {
                 lines.push(current)
@@ -334,29 +500,36 @@ export async function stickerFromText({ sock, msg, from, text }) {
     }).catch(() => {})
 
     try {
-        const len = cleanText.length
-        const maxChars = len <= 12 ? 9 : len <= 30 ? 12 : len <= 60 ? 16 : 20
-        const lines = wrapStickerWords(cleanText, maxChars, 7)
+        const totalVisualLen = visualTextLength(cleanText)
+        const maxUnits = totalVisualLen <= 12 ? 9.5 : totalVisualLen <= 28 ? 12.5 : totalVisualLen <= 56 ? 16 : 20
+        const lines = wrapStickerWords(cleanText, maxUnits, 7)
         const count = Math.max(1, lines.length)
-        const maxLineLen = Math.max(...lines.map(l => l.length), 1)
-        const computedByWidth = Math.floor(420 / (maxLineLen * 0.62))
+        const maxLineUnits = Math.max(...lines.map(l => visualTextLength(l)), 1)
+        const computedByWidth = Math.floor(420 / (maxLineUnits * 0.62))
         const computedByHeight = Math.floor(380 / (count * 1.24))
-        const fsSize = Math.max(30, Math.min(84, computedByWidth, computedByHeight))
-        const lineH = Math.round(fsSize * 1.22)
+        const fsSize = Math.max(30, Math.min(82, computedByWidth, computedByHeight))
+        const lineH = Math.round(fsSize * 1.24)
         const totalH = count * lineH
-        const startY = Math.round((512 - totalH) / 2 + fsSize * 0.8)
+        const startY = Math.round((512 - totalH) / 2 + fsSize * 0.85)
 
-        const textNodes = lines.map((line, i) => {
-            const y = startY + i * lineH
-            return `<text x="256" y="${y}" text-anchor="middle" fill="#111827" font-family="Noto Sans, DejaVu Sans, Noto Color Emoji, sans-serif" font-size="${fsSize}" font-weight="800">${escapeXml(line)}</text>`
-        }).join('\n')
+        const { svgNodes, emojiOverlays } = await buildStyledTextLineLayers({
+            lines,
+            fsSize,
+            lineH,
+            startY,
+            fill: '#111827',
+            fontWeight: 800
+        })
 
         const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
             <rect x="20" y="20" width="472" height="472" rx="44" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="6"/>
-            ${textNodes}
+            ${svgNodes.join('\n')}
         </svg>`
 
-        const finalPng = await sharp(Buffer.from(svg)).png().toBuffer()
+        const basePng = await sharp(Buffer.from(svg)).png().toBuffer()
+        const finalPng = emojiOverlays.length > 0
+            ? await sharp(basePng).composite(emojiOverlays).png().toBuffer()
+            : basePng
 
         const sticker = new Sticker(finalPng, {
             pack: 'Stevia',
@@ -418,32 +591,42 @@ export async function memeSticker({ sock, msg, from, text }) {
             }, { quoted: msg })
         }
 
-        const renderBlock = (blockText, position) => {
-            if (!blockText) return ''
+        const buildMemeBlock = async (blockText, position) => {
+            if (!blockText) return { svgNodes: [], emojiOverlays: [] }
             const upper = blockText.toUpperCase()
-            const lines = wrapStickerWords(upper, 15, 3)
-            const maxLineLen = Math.max(...lines.map(l => l.length), 1)
-            const size = Math.max(30, Math.min(54, Math.floor(460 / (maxLineLen * 0.62))))
-            const lh = Math.round(size * 1.15)
+            const lines = wrapStickerWords(upper, 14.5, 3)
+            const maxLineUnits = Math.max(...lines.map(l => visualTextLength(l)), 1)
+            const size = Math.max(30, Math.min(54, Math.floor(455 / (maxLineUnits * 0.62))))
+            const lh = Math.round(size * 1.18)
             const startY = position === 'top'
-                ? 22 + size
-                : 512 - 22 - (lines.length - 1) * lh
-
-            return lines.map((line, i) => {
-                const y = startY + i * lh
-                const safeLine = escapeXml(line)
-                return `<text x="256" y="${y}" text-anchor="middle" fill="none" stroke="#000000" stroke-width="10" stroke-linejoin="round" font-family="Noto Sans, DejaVu Sans, Noto Color Emoji, sans-serif" font-size="${size}" font-weight="900">${safeLine}</text>\n<text x="256" y="${y}" text-anchor="middle" fill="#FFFFFF" font-family="Noto Sans, DejaVu Sans, Noto Color Emoji, sans-serif" font-size="${size}" font-weight="900">${safeLine}</text>`
-            }).join('\n')
+                ? 24 + size
+                : 512 - 24 - (lines.length - 1) * lh
+            return buildStyledTextLineLayers({
+                lines,
+                fsSize: size,
+                lineH: lh,
+                startY,
+                fill: '#FFFFFF',
+                stroke: '#000000',
+                strokeWidth: 10,
+                fontWeight: 900
+            })
         }
 
+        const topBlock = await buildMemeBlock(topText, 'top')
+        const bottomBlock = await buildMemeBlock(bottomText, 'bottom')
         const overlaySvg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-            ${renderBlock(topText, 'top')}
-            ${renderBlock(bottomText, 'bottom')}
+            ${topBlock.svgNodes.join('\n')}
+            ${bottomBlock.svgNodes.join('\n')}
         </svg>`
 
         const memeBuffer = await sharp(filePath)
             .resize(512, 512, { fit: 'cover', position: 'attention' })
-            .composite([{ input: Buffer.from(overlaySvg), top: 0, left: 0 }])
+            .composite([
+                { input: Buffer.from(overlaySvg), top: 0, left: 0 },
+                ...topBlock.emojiOverlays,
+                ...bottomBlock.emojiOverlays
+            ])
             .webp({ quality: 88 })
             .toBuffer()
 

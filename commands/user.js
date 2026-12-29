@@ -5,7 +5,8 @@ import {
     getSenderRawId,
     unwrapMessageContent,
     getMessageContextInfo,
-    resolveUserKeySmart
+    resolveUserKeySmart,
+    resolveTargetIdentity
 } from '../moduls/user.js';
 import fetch from 'node-fetch';
 
@@ -66,13 +67,31 @@ function getMessageText(msg) {
     );
 }
 
+function normalizePhoneTokenToJid(token = '') {
+    const raw = String(token || '').trim().replace(/^@+/, '').replace(/[\s\-()]/g, '');
+    if (/^\+?62\d{7,13}$/.test(raw)) {
+        return `${raw.replace(/^\+/, '')}@s.whatsapp.net`;
+    }
+    if (/^08\d{7,12}$/.test(raw)) {
+        return `62${raw.slice(1)}@s.whatsapp.net`;
+    }
+    return '';
+}
+
+function isPhoneLikeToken(token = '') {
+    const s = String(token || '').trim();
+    if (!s || s.startsWith('@')) return false;
+    return Boolean(normalizePhoneTokenToJid(s));
+}
+
 function extractTargetRef(msg, args = []) {
     const contextInfo = getMessageContextInfo(msg);
     const mentionedJid = contextInfo?.mentionedJid?.[0] || '';
     if (mentionedJid) {
         const text = getMessageText(msg);
         const plainMatch = text.match(/@([^\s@]+)/);
-        const fallbackName = plainMatch && !/^\d+$/.test(plainMatch[1]) ? plainMatch[1] : '';
+        const cleanedPlain = plainMatch ? plainMatch[1].replace(/^~+/, '').trim() : '';
+        const fallbackName = cleanedPlain && !/^\d+$/.test(cleanedPlain) ? cleanedPlain : '';
         return { rawId: mentionedJid, fallbackName, mentionJid: mentionedJid };
     }
 
@@ -84,13 +103,23 @@ function extractTargetRef(msg, args = []) {
     const joined = Array.isArray(args) ? args.join(' ') : '';
     const digitMatch = joined.match(/@(\d{5,20})/);
     if (digitMatch) {
-        const jid = `${digitMatch[1]}@s.whatsapp.net`;
+        const digits = digitMatch[1].startsWith('08') ? `62${digitMatch[1].slice(1)}` : digitMatch[1];
+        const jid = `${digits}@s.whatsapp.net`;
         return { rawId: jid, fallbackName: '', mentionJid: jid };
+    }
+
+    if (Array.isArray(args)) {
+        for (const tok of args) {
+            const phoneJid = normalizePhoneTokenToJid(tok);
+            if (phoneJid) {
+                return { rawId: phoneJid, fallbackName: '', mentionJid: phoneJid };
+            }
+        }
     }
 
     const nameMatch = joined.match(/@([^\s@]+)/);
     if (nameMatch) {
-        return { rawId: '', fallbackName: nameMatch[1].trim(), mentionJid: '' };
+        return { rawId: '', fallbackName: nameMatch[1].replace(/^~+/, '').trim(), mentionJid: '' };
     }
 
     return { rawId: '', fallbackName: '', mentionJid: '' };
@@ -100,7 +129,7 @@ function parseAmountArg(args = [], { allowZero = false } = {}) {
     if (!Array.isArray(args)) return null;
     for (const token of args) {
         const s = String(token || '').trim();
-        if (!s || s.startsWith('@')) continue;
+        if (!s || s.startsWith('@') || isPhoneLikeToken(s)) continue;
         if (/^\d+$/.test(s)) {
             const val = parseInt(s, 10);
             if (!Number.isFinite(val)) continue;
@@ -110,12 +139,29 @@ function parseAmountArg(args = [], { allowZero = false } = {}) {
     return null;
 }
 
-function buildMentionJid(targetKey, preferredJid = '') {
+function buildMentionJid(targetKey, preferredJid = '', resolvedIds = []) {
     if (preferredJid && (preferredJid.endsWith('@s.whatsapp.net') || preferredJid.endsWith('@lid'))) {
         return preferredJid;
     }
+    if (Array.isArray(resolvedIds)) {
+        const pn = resolvedIds.find(id => String(id || '').endsWith('@s.whatsapp.net'));
+        if (pn) return String(pn).replace(/:.*/g, '').trim();
+        const lid = resolvedIds.find(id => String(id || '').endsWith('@lid'));
+        if (lid) return String(lid).replace(/:.*/g, '').trim();
+    }
     const digits = cleanUserDigits(targetKey);
     return digits ? `${digits}@s.whatsapp.net` : '';
+}
+
+function formatTargetTag(targetKey, mentionJid, userObj = null) {
+    const tagDigits = cleanUserDigits(mentionJid || targetKey);
+    const label = String(userObj?.name || userObj?.pushName || '').trim();
+    const hasReadableLabel = label && label !== 'Unknown' && !/^\d{6,}$/.test(label);
+    return {
+        tagDigits,
+        tagText: tagDigits ? `@${tagDigits}` : (hasReadableLabel ? label : 'User'),
+        labelText: hasReadableLabel ? label : ''
+    };
 }
 
 function resolveSyncKeyInDB(userDB, candidateIds = []) {
@@ -187,6 +233,39 @@ async function resolveOrEnsureSender(sock, from, msg, userDB) {
     return { userKey, rawId, altId };
 }
 
+async function ensureTargetUser(sock, from, targetRef, userDB) {
+    const resolved = await resolveTargetIdentity(sock, from, targetRef.rawId, userDB, {
+        fallbackName: targetRef.fallbackName
+    });
+
+    let targetKey = resolved.userKey;
+    const allIds = [...new Set([targetRef.rawId, targetRef.mentionJid, ...(resolved.ids || [])].filter(Boolean))];
+
+    if (!targetKey || !userDB[targetKey]) {
+        // Jika target adalah mention/reply/nomor/kontak grup yang valid, buat akun penampung otomatis
+        // sehingga limit langsung masuk dan tetap tersimpan saat user menjalankan !daftar nanti.
+        if (!resolved.preferredKey) {
+            return { targetKey: null, resolved, created: false };
+        }
+        targetKey = resolved.preferredKey;
+        userDB[targetKey] = {
+            pushName: resolved.displayName || targetRef.fallbackName || 'User',
+            ids: [],
+            Vidlimit: 0,
+            xp: 0,
+            saldo: 0
+        };
+        appendUniqueIds(userDB[targetKey], ...allIds);
+        return { targetKey, resolved, created: true };
+    }
+
+    appendUniqueIds(userDB[targetKey], ...allIds);
+    if (resolved.displayName && (!userDB[targetKey].pushName || userDB[targetKey].pushName === 'Unknown')) {
+        userDB[targetKey].pushName = resolved.displayName;
+    }
+    return { targetKey, resolved, created: false };
+}
+
 async function resolveTargetForCommand(sock, from, msg, args, userDB, { allowZero = false } = {}) {
     const targetRef = extractTargetRef(msg, args);
     const amount = parseAmountArg(args, { allowZero });
@@ -195,20 +274,17 @@ async function resolveTargetForCommand(sock, from, msg, args, userDB, { allowZer
         return { error: "mention" };
     }
 
-    const targetKey = await resolveUserKeySmart(sock, from, targetRef.rawId, userDB, {
-        fallbackName: targetRef.fallbackName
-    });
-
-    if (!targetKey || !userDB[targetKey]) {
-        return { error: "notfound" };
-    }
-
     if (amount === null) {
         return { error: "amount" };
     }
 
-    const mentionJid = buildMentionJid(targetKey, targetRef.mentionJid);
-    return { targetKey, amount, mentioned: mentionJid, targetRef };
+    const { targetKey, resolved, created } = await ensureTargetUser(sock, from, targetRef, userDB);
+    if (!targetKey || !userDB[targetKey]) {
+        return { error: "notfound", targetRef };
+    }
+
+    const mentionJid = buildMentionJid(targetKey, targetRef.mentionJid, resolved.ids);
+    return { targetKey, amount, mentioned: mentionJid, targetRef, resolved, created };
 }
 
 export function isOwner(rawId, extraAltId = '') {
@@ -324,13 +400,14 @@ export const userCommands = async (sock, msg, from, _, cmd, args) => {
         }
 
         if (!data.umur) {
+            const savedLimit = Number(data.Vidlimit || 0);
             return sock.sendMessage(from, {
                 text: isSelf
                     ? `╭──❗ *BELUM DAFTAR* ──⬣
-│ 🚫 Kamu belum memiliki akun!
+│ 🚫 Kamu belum memiliki akun!${savedLimit > 0 ? `\n│ 🎁 Kamu sudah punya *${isUnlimited(savedLimit) ? '∞ Unlimited' : savedLimit} limit* tersimpan!` : ''}
 │ 👉 gunakan *!daftar Arif | 20*
 ╰⬣`
-                    : `⚠️ User target belum terdaftar.`
+                    : `⚠️ User target belum terdaftar.${savedLimit > 0 ? `\n📦 Limit tersimpan: *${isUnlimited(savedLimit) ? '∞ Unlimited' : savedLimit}*` : ''}`
             }, { quoted: msg });
         }
 
@@ -483,31 +560,9 @@ export async function tflimitCommand({ sock, msg, from, args }) {
 │ ❌ Contoh:
 │ 👉 *!tflimit @user 5*
 │ 👉 *!tflimit 5 @user*
+│ 👉 *!tflimit 5 0812xxxx*
 │ 👉 atau reply pesan user dengan *!tflimit 5*
 ╰⬣`
-        }, { quoted: msg });
-    }
-
-    const targetKey = await resolveUserKeySmart(sock, from, targetRef.rawId, userDB, {
-        fallbackName: targetRef.fallbackName
-    });
-
-    if (!targetKey || !userDB[targetKey]) {
-        return sock.sendMessage(from, {
-            text: `⚠️ User target belum pernah terdeteksi oleh bot.\n📩 Suruh dia kirim pesan dulu atau tag langsung dari daftar kontak grup.`
-        }, { quoted: msg });
-    }
-
-    const target = userDB[targetKey];
-    if (!target.umur) {
-        return sock.sendMessage(from, {
-            text: `⚠️ User target belum terdaftar.`
-        }, { quoted: msg });
-    }
-
-    if (userKey && targetKey === userKey) {
-        return sock.sendMessage(from, {
-            text: `⚠️ Tidak bisa transfer ke diri sendiri.`
         }, { quoted: msg });
     }
 
@@ -515,6 +570,20 @@ export async function tflimitCommand({ sock, msg, from, args }) {
     if (!amount || amount <= 0) {
         return sock.sendMessage(from, {
             text: `⚠️ Masukkan jumlah limit yang valid.\nContoh: !tflimit @user 5`
+        }, { quoted: msg });
+    }
+
+    const { targetKey, resolved, created } = await ensureTargetUser(sock, from, targetRef, userDB);
+    if (!targetKey || !userDB[targetKey]) {
+        const hint = targetRef.fallbackName ? ` (*${targetRef.fallbackName}*)` : '';
+        return sock.sendMessage(from, {
+            text: `⚠️ User target${hint} belum ditemukan.\n📩 Tag langsung dari daftar kontak grup, reply pesannya, atau pakai nomor WA (contoh: *!tflimit ${amount} 0812xxxx*).`
+        }, { quoted: msg });
+    }
+
+    if (userKey && targetKey === userKey) {
+        return sock.sendMessage(from, {
+            text: `⚠️ Tidak bisa transfer ke diri sendiri.`
         }, { quoted: msg });
     }
 
@@ -538,23 +607,27 @@ export async function tflimitCommand({ sock, msg, from, args }) {
         userDB[userKey] = sender;
     }
 
+    const target = userDB[targetKey];
     target.Vidlimit = (Number(target.Vidlimit) || 0) + amount;
-    appendUniqueIds(target, targetRef.rawId);
     userDB[targetKey] = target;
     setAllUserData(userDB);
 
-    const mentionJid = buildMentionJid(targetKey, targetRef.mentionJid);
+    const mentionJid = buildMentionJid(targetKey, targetRef.mentionJid, resolved.ids);
+    const { tagText, labelText } = formatTargetTag(targetKey, mentionJid, target);
     const remainingLabel = bypassBalance ? '∞ Unlimited' : String(sender?.Vidlimit ?? 0);
     const senderLabel = senderIsOwner ? OWNER_NAME : (sender?.name || sender?.pushName || 'User');
+    const pendingNote = !target.umur
+        ? `\n\nℹ️ _Target belum !daftar — limit langsung tersimpan dan otomatis aktif saat dia daftar._`
+        : '';
 
     return sock.sendMessage(from, {
         text: `╭──💸 *TRANSFER BERHASIL* ──⬣
 │ 📤 Dari   : *${senderLabel}*
-│ 📥 Ke     : *@${cleanUserDigits(targetKey)}*
+│ 📥 Ke     : ${tagText}${labelText ? ` (${labelText})` : ''}
 │ 🎁 Jumlah : *${amount} limit*
 │ 📦 Total limit target: *${isUnlimited(target.Vidlimit) ? '∞ Unlimited' : target.Vidlimit}*
 │ 📦 Sisa limit kamu   : *${remainingLabel}*
-╰⬣`,
+╰⬣${pendingNote}`,
         mentions: mentionJid ? [mentionJid] : []
     }, { quoted: msg });
 }
@@ -568,10 +641,10 @@ export async function addLimitCommand({ sock, msg, from, args }) {
     }
 
     const userDB = getAllUserData();
-    const { targetKey, amount, mentioned, error } = await resolveTargetForCommand(sock, from, msg, args, userDB, { allowZero: false });
+    const { targetKey, amount, mentioned, error, targetRef } = await resolveTargetForCommand(sock, from, msg, args, userDB, { allowZero: false });
 
-    if (error === "mention") return sock.sendMessage(from, { text: "❌ Tag/reply user.\nContoh: !addlimit @user 10" }, { quoted: msg });
-    if (error === "notfound") return sock.sendMessage(from, { text: "❌ User belum terdaftar/terdeteksi di bot." }, { quoted: msg });
+    if (error === "mention") return sock.sendMessage(from, { text: "❌ Tag/reply user atau tulis nomor WA.\nContoh: !addlimit @user 10" }, { quoted: msg });
+    if (error === "notfound") return sock.sendMessage(from, { text: `❌ User target${targetRef?.fallbackName ? ` (*${targetRef.fallbackName}*)` : ''} tidak ditemukan. Tag dari daftar grup, reply pesan, atau pakai nomor WA.` }, { quoted: msg });
     if (error === "amount") return sock.sendMessage(from, { text: "❌ Jumlah tidak valid.\nContoh: !addlimit @user 10" }, { quoted: msg });
 
     const target = userDB[targetKey];
@@ -579,8 +652,9 @@ export async function addLimitCommand({ sock, msg, from, args }) {
     userDB[targetKey] = target;
     setAllUserData(userDB);
 
+    const { tagText, labelText } = formatTargetTag(targetKey, mentioned, target);
     return sock.sendMessage(from, {
-        text: `✅ +${amount} limit ke @${cleanUserDigits(targetKey)}\n📦 Total: ${isUnlimited(target.Vidlimit) ? '∞ Unlimited' : target.Vidlimit}`,
+        text: `✅ +${amount} limit ke ${tagText}${labelText ? ` (${labelText})` : ''}\n📦 Total: ${isUnlimited(target.Vidlimit) ? '∞ Unlimited' : target.Vidlimit}`,
         mentions: mentioned ? [mentioned] : []
     }, { quoted: msg });
 }
@@ -606,23 +680,24 @@ export async function setLimitCommand({ sock, msg, from, args }) {
     }
 
     if (targetRef.rawId || targetRef.fallbackName) {
-        const targetKey = await resolveUserKeySmart(sock, from, targetRef.rawId, userDB, {
-            fallbackName: targetRef.fallbackName
-        });
+        const { targetKey, resolved } = await ensureTargetUser(sock, from, targetRef, userDB);
 
         if (!targetKey || !userDB[targetKey]) {
             return sock.sendMessage(from, {
-                text: "❌ User target belum terdaftar/terdeteksi di bot."
+                text: `❌ User target${targetRef.fallbackName ? ` (*${targetRef.fallbackName}*)` : ''} tidak ditemukan. Tag dari daftar grup, reply pesan, atau pakai nomor WA.`
             }, { quoted: msg });
         }
 
-        userDB[targetKey].Vidlimit = amount;
+        const target = userDB[targetKey];
+        target.Vidlimit = amount;
+        userDB[targetKey] = target;
         setAllUserData(userDB);
 
-        const mentionJid = buildMentionJid(targetKey, targetRef.mentionJid);
+        const mentionJid = buildMentionJid(targetKey, targetRef.mentionJid, resolved.ids);
+        const { tagText, labelText } = formatTargetTag(targetKey, mentionJid, target);
         return sock.sendMessage(from, {
             text: `╭──✅ *SET LIMIT USER* ──⬣
-│ 👤 User  : @${cleanUserDigits(targetKey)}
+│ 👤 User  : ${tagText}${labelText ? ` (${labelText})` : ''}
 │ 📦 Limit : ${isUnlimited(amount) ? '∞ Unlimited' : amount}
 ╰⬣`,
             mentions: mentionJid ? [mentionJid] : []
@@ -664,10 +739,10 @@ export async function remLimitCommand({ sock, msg, from, args }) {
     }
 
     const userDB = getAllUserData();
-    const { targetKey, amount, mentioned, error } = await resolveTargetForCommand(sock, from, msg, args, userDB, { allowZero: false });
+    const { targetKey, amount, mentioned, error, targetRef } = await resolveTargetForCommand(sock, from, msg, args, userDB, { allowZero: false });
 
-    if (error === "mention") return sock.sendMessage(from, { text: "❌ Tag/reply user.\nContoh: !remlimit @user 5" }, { quoted: msg });
-    if (error === "notfound") return sock.sendMessage(from, { text: "❌ User belum terdaftar/terdeteksi di bot." }, { quoted: msg });
+    if (error === "mention") return sock.sendMessage(from, { text: "❌ Tag/reply user atau tulis nomor WA.\nContoh: !remlimit @user 5" }, { quoted: msg });
+    if (error === "notfound") return sock.sendMessage(from, { text: `❌ User target${targetRef?.fallbackName ? ` (*${targetRef.fallbackName}*)` : ''} tidak ditemukan. Tag dari daftar grup, reply pesan, atau pakai nomor WA.` }, { quoted: msg });
     if (error === "amount") return sock.sendMessage(from, { text: "❌ Jumlah tidak valid.\nContoh: !remlimit @user 5" }, { quoted: msg });
 
     const target = userDB[targetKey];
@@ -675,8 +750,9 @@ export async function remLimitCommand({ sock, msg, from, args }) {
     userDB[targetKey] = target;
     setAllUserData(userDB);
 
+    const { tagText, labelText } = formatTargetTag(targetKey, mentioned, target);
     return sock.sendMessage(from, {
-        text: `✅ -${amount} limit dari @${cleanUserDigits(targetKey)}\n📦 Sisa: ${isUnlimited(target.Vidlimit) ? '∞ Unlimited' : target.Vidlimit}`,
+        text: `✅ -${amount} limit dari ${tagText}${labelText ? ` (${labelText})` : ''}\n📦 Sisa: ${isUnlimited(target.Vidlimit) ? '∞ Unlimited' : target.Vidlimit}`,
         mentions: mentioned ? [mentioned] : []
     }, { quoted: msg });
 }
