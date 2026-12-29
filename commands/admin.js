@@ -30,30 +30,31 @@ export async function adminMenuCommand({ sock, msg, from, mentionJid }) {
 Hai, ${mentionText} · ${tanggal}
 
 *Manajemen Admin*
-• *!admin @user* — Jadikan admin
-• *!unadmin @user* — Lepas admin
+> \`!admin @user\` jadikan admin
+> \`!unadmin @user\` lepas admin
 
 *Anggota & Info Grup*
-• *!tagall* · *!hidetag <pesan>*
-• *!infogrup* · *!linkgrup*
-• *!rules* · *!setrules <aturan>*
-• *!catatan [judul]* · *!setcatatan <kunci>|<isi>*
-• *!lapor [alasan]* · *!tagadmin* · *!setqc*
+> \`!tagall\` · \`!hidetag <pesan>\`
+> \`!infogrup\` · \`!linkgrup\`
+> \`!rules\` · \`!setrules <aturan>\`
+> \`!catatan [judul]\` · \`!setcatatan <kunci>|<isi>\`
+> \`!lapor [alasan]\` · \`!tagadmin\` · \`!setqc\`
 
 *Kontrol & Keamanan*
-• *!clg* · *!opg* — Tutup / buka grup
-• *!autoclose* / *!autoopen <HH:MM>* · *!autoschedule on/off*
-• *!antispam on/off* · *!antiforward on/off*
-• *!warn @user* · *!unwarn @user* · *!cekwarn*
-• *!verifikasi on/off* · *!shield on/off* · *!setverif <menit>* · *!lolos @user*
-• *!antibot* · *!antistatus* · *!antilink* · *!badword on/off*
-• *!kick @user* · *!notif on/off* · *!del* · *!invt*
+> \`!clg\` · \`!opg\` tutup / buka grup
+> \`!autoclose\` / \`!autoopen <HH:MM>\`
+> \`!autoschedule on/off\`
+> \`!antispam on/off\` · \`!antiforward on/off\`
+> \`!warn @user\` · \`!unwarn @user\` · \`!cekwarn\`
+> \`!verifikasi on/off\` · \`!shield on/off\`
+> \`!setverif <menit>\` · \`!lolos @user\`
+> \`!antibot\` · \`!antistatus\` · \`!antilink\` · \`!badword\`
+> \`!kick @user\` · \`!notif on/off\` · \`!del\` · \`!invt\`
 
 *Filter Kata (${badwordsList.length})*
-_${badwordsList.join(', ')}_
+> _${badwordsList.join(', ')}_
 
-_Khusus admin grup — gunakan dengan bijak._
-✧ _Stevia · Mr.A Dev_
+> Khusus admin grup · Perintah bot: \`.menu\`
 `.trim();
 
     await sock.sendMessage(from, {

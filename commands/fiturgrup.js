@@ -98,7 +98,8 @@ function escapedNewlineToMultiline(text) {
 }
 
 function formatBox(title, lines = []) {
-    return `✨ *${title}*\n\n${lines.join('\n')}`;
+    const body = lines.map(l => l ? `> ${l}` : '>').join('\n');
+    return `✨ *${title}*\n${body}`;
 }
 
 function onlyAdmin({ sock, from, msg }) {
@@ -504,10 +505,10 @@ export async function handleGroupFeatures({
 
         const top = result.slice(0, 20); // top 20
 
-        const text = top.map((u, i) => `${i + 1}. @${u.id.split('@')[0]} — *${u.count} pesan*`).join('\n');
+        const text = top.map((u, i) => `> ${i + 1}. @${u.id.split('@')[0]} · *${u.count} pesan*`).join('\n');
 
         return sock.sendMessage(from, {
-            text: `📊 *Member Paling Aktif*\n\n${text}`,
+            text: `📊 *Member Paling Aktif*\n${text}`,
             mentions: top.map(u => u.id)
         }, { quoted: msg });
     }
@@ -1208,12 +1209,12 @@ export async function groupTagHandler({ sock, msg, from, cmd, args, groupId }) {
 
     const mentions = participants.map(p => p.id);
     const mentionList = participants
-        .map((p, i) => `${i + 1}. @${p.id.split('@')[0]}`)
+        .map((p, i) => `> ${i + 1}. @${p.id.split('@')[0]}`)
         .join('\n');
 
     if (cmd === "tagall") {
         const text = `📣 *Tag Semua Member*
-_Dari ${senderName} · ${currentUsage + 1}/${TAG_LIMIT_MAX} hari ini_${customMsg ? `\n\n${customMsg}` : ''}
+> Dari ${senderName} · ${currentUsage + 1}/${TAG_LIMIT_MAX} hari ini${customMsg ? `\n> ${customMsg}` : ''}
 
 ${mentionList}`;
 
@@ -1224,7 +1225,7 @@ ${mentionList}`;
     }
 
     if (cmd === "hidetag") {
-        const text = `🤫 *Hide Tag* · _${currentUsage + 1}/${TAG_LIMIT_MAX} hari ini_${customMsg ? `\n\n${customMsg}` : ''}`;
+        const text = `🤫 *Hide Tag*\n> ${currentUsage + 1}/${TAG_LIMIT_MAX} hari ini${customMsg ? `\n> ${customMsg}` : ''}`;
 
         await sock.sendMessage(from, {
             text,

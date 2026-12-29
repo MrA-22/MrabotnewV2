@@ -6,16 +6,16 @@ export async function ownerCommand({ sock, msg, from }) {
 👑 *Owner & Developer*
 
 *Mr.A Dev*
-• WhatsApp — wa.me/6281344195326
-• GitHub — https://github.com/MrA-22
+> WhatsApp · wa.me/6281344195326
+> GitHub · https://github.com/MrA-22
 
 *Tentang Developer*
-Fokus pada otomasi, sistem AI lokal, dan asisten WhatsApp serbaguna. Dibangun mandiri dengan konsistensi dan perhatian pada detail.
+> Fokus pada otomasi, sistem AI lokal, dan asisten WhatsApp serbaguna yang dibangun mandiri dengan perhatian pada detail.
 
 *Tentang Stevia*
-Asisten WhatsApp yang dirancang ringan, hangat, dan siap membantu aktivitas harian — dari obrolan AI & voice note, pencarian media, stiker kreatif, hingga manajemen grup.
+> Asisten WhatsApp ringan dan hangat untuk obrolan AI & voice note, pencarian media, stiker kreatif, hingga manajemen grup.
 
-✧ _Stevia · Mr.A Dev_
+> 📋 Perintah bot: \`.menu\`
 `.trim();
 
     const imgPath = "./bot/owner.png";

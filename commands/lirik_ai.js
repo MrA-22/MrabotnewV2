@@ -221,7 +221,7 @@ export async function lirik(sock, msg, from, sender, cmd, args) {
 
     if (!query) {
         return sock.sendMessage(from, {
-            text: `🎶 *Cari Lirik Lagu*\n\nContoh: *!lirik bahagia lagi*`
+            text: `🎶 *Cari Lirik Lagu*\n\n> \`!lirik bahagia lagi\``
         }, { quoted: msg });
     }
 
@@ -269,11 +269,11 @@ export async function lirik(sock, msg, from, sender, cmd, args) {
 
     const result =
 `🎶 *Lirik Lagu*
-*${titleLabel}*
+> *${titleLabel}*
 
 ${formattedLyrics}
 
-✧ _Stevia · Mr.A Dev_`;
+> 📋 Perintah bot: \`.menu\``;
 
     cache[key] = result;
     saveCache(cache);

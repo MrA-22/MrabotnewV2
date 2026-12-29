@@ -34,7 +34,7 @@ export async function vidsCommand({ sock, msg, from, text }) {
     const user = userKey ? (userDB?.[String(userKey)] ?? null) : null;
     if (!user && !senderIsOwner) {
         return sock.sendMessage(from, {
-            text: `🌸 *Belum Terdaftar*\n\nYuk daftar dulu dengan *!daftar Nama | Umur*`
+            text: `🌸 *Belum Terdaftar*\n\n> Daftar dulu pakai \`!daftar Nama | Umur\``
         }, { quoted: msg });
     }
 
@@ -45,13 +45,13 @@ export async function vidsCommand({ sock, msg, from, text }) {
 
     if (!bypassLimit && userLimit <= 0) {
         return sock.sendMessage(from, {
-            text: `✨ *Limit Media Habis*\n\nKlaim limit harianmu dengan *.lmclaim*.`
+            text: `✨ *Limit Media Habis*\n\n> Klaim harian pakai \`.lmclaim\``
         }, { quoted: msg });
     }
     const query = text.replace('!vids', '').trim();
     if (!query) {
         return sock.sendMessage(from, {
-            text: `🔞 *Video 18+ (Pribadi)*\n\nMasukkan kata kunci atau link langsung.\n• *!vids <kata kunci>*\n• *!vids <link>*`
+            text: `🔞 *Video 18+ (Pribadi)*\n\n> \`!vids <kata kunci>\`\n> \`!vids <link>\``
         }, { quoted: msg });
     }
 
@@ -108,7 +108,7 @@ export async function vidsCommand({ sock, msg, from, text }) {
 
         await sock.sendMessage(from, {
             video: { url: filePath },
-            caption: `🎬 *${query}*\n${videoUrl}`
+            caption: `🎬 *${query}*\n> ${videoUrl}`
         }, { quoted: msg });
 
         // Kurangi limit

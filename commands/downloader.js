@@ -77,7 +77,7 @@ export async function downloaderCommand({ sock, msg, from, text }) {
 
     if (!url) {
         return sock.sendMessage(from, {
-            text: `📥 *Unduh Media*\n\nKirim link IG, TikTok, YouTube, atau Facebook.\n• Contoh: *.media https://vt.tiktok.com/...*\n\n_Atau reply pesan yang berisi link._`
+            text: `📥 *Unduh Media*\n\n> \`.media <link>\` unduh IG, TikTok, YT, FB\n> \`.media https://vt.tiktok.com/...\`\n> Bisa juga sambil reply pesan yang berisi link`
         }, { quoted: msg });
     }
 
@@ -97,7 +97,7 @@ export async function downloaderCommand({ sock, msg, from, text }) {
 
     if (!user && !senderIsOwner) {
         return sock.sendMessage(from, {
-            text: `🌸 *Belum Terdaftar*\n\nYuk daftar dulu dengan *!daftar Nama | Umur*`
+            text: `🌸 *Belum Terdaftar*\n\n> Daftar dulu pakai \`!daftar Nama | Umur\``
         }, { quoted: msg });
     }
 
@@ -110,7 +110,7 @@ export async function downloaderCommand({ sock, msg, from, text }) {
 
     if (!bypassLimit && userLimit <= 0) {
         return sock.sendMessage(from, {
-            text: `✨ *Limit Media Habis*\n\nKlaim limit harianmu dengan *.lmclaim* ya.`
+            text: `✨ *Limit Media Habis*\n\n> Klaim harian pakai \`.lmclaim\``
         }, { quoted: msg });
     }
 
@@ -150,7 +150,7 @@ export async function downloaderCommand({ sock, msg, from, text }) {
             const titleStr = sanitizeFileName(info.title || "-");
             const authorStr = sanitizeFileName(info.uploader || "-");
             const viewsStr = info.view_count ? Number(info.view_count).toLocaleString('id-ID') : '0';
-            caption += `\n\n• *${titleStr}*\n• ${authorStr} · ${viewsStr} views`;
+            caption += `\n\n> *${titleStr}*\n> ${authorStr} · ${viewsStr} views`;
         }
 
         // ==============================
@@ -449,7 +449,7 @@ async function downloadAndSendTrack(sock, msg, from, track) {
     let audioPath = null;
     let success = false;
 
-    const caption = `🎵 *Memutar Lagu*\n\n• *${title}*\n• ${uploader} · ${track.timestamp || formatDuration(duration)}\n\n_Sedang menyiapkan audio..._`;
+    const caption = `🎵 *Memutar Lagu*\n\n> *${title}*\n> ${uploader} · ${track.timestamp || formatDuration(duration)}\n\n> _Sedang menyiapkan audio..._`;
 
     try {
         if (thumbnail) {
@@ -562,7 +562,7 @@ export async function play(sock, msg, from, sender, cmd, args) {
 
     if (!query) {
         return sock.sendMessage(from, {
-            text: `🎵 *Cari & Putar Lagu*\n\nTulis judul lagu, nama penyanyi, atau link YouTube:\n• *.play afgan*\n• *.play menerima luka*\n• *.play https://youtu.be/...*`
+            text: `🎵 *Cari & Putar Lagu*\n\n> \`.play afgan\`\n> \`.play menerima luka\`\n> \`.play https://youtu.be/...\``
         }, { quoted: msg });
     }
 
@@ -619,16 +619,16 @@ export async function play(sock, msg, from, sender, cmd, args) {
         const listBody = results
             .map((item, idx) => {
                 const shortTitle = item.title.length > 62 ? item.title.slice(0, 59) + "..." : item.title;
-                return `*${idx + 1}.* ${shortTitle}\n   _${item.uploader} · ${item.timestamp}_`;
+                return `> *${idx + 1}.* ${shortTitle}\n> _${item.uploader} · ${item.timestamp}_`;
             })
             .join("\n\n");
 
         const listText = `🎵 *Hasil Pencarian Lagu*
-Kata kunci: *${query}*
+> Kata kunci: *${query}*
 
 ${listBody}
 
-_Balas pesan ini dengan angka *1–${results.length}* untuk mengunduh lagunya._`;
+> Balas angka \`1\`–\`${results.length}\` untuk mengunduh lagunya.`;
 
         const sentMsg = await sock.sendMessage(from, { text: listText }, { quoted: msg });
 

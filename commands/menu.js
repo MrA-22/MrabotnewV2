@@ -101,29 +101,29 @@ export async function menuCommand({ sock, msg, from, senderName, mentionJid }) {
 🌸 *Stevia Menu*
 Hai, *${safeName}* ✨
 
-${tanggal} · ${waktu} WIB
+> ${tanggal} · ${waktu} WIB
+> Tekan tombol *Pilih Menu* di bawah untuk langsung menjalankan perintah.
 
-Tekan tombol *Pilih Menu* di bawah untuk membuka daftar perintah dan langsung menjalankannya.
-
-✧ _Stevia · Mr.A Dev_
+> _Stevia · Mr.A Dev_
 `.trim();
 
         const fallbackText = `
 🌸 *Stevia Menu*
 Hai, *${safeName}* ✨
 
-${tanggal} · ${waktu} WIB
+> ${tanggal} · ${waktu} WIB
 
-• *.allmenu* — Semua perintah lengkap
-• *.menustiker* — Stiker & stiker suara
-• *.tutorial* — Panduan penggunaan
-• *.profil* — Kartu profil & XP
-• *.lmclaim* — Klaim limit harian
-• *.stevia* — Panduan & status AI
-• *.adminmenu* — Kontrol grup
-• *.owner* — Kontak developer
+*Daftar Menu*
+> \`.allmenu\` semua fitur lengkap
+> \`.menustiker\` stiker & stiker suara
+> \`.tutorial\` panduan penggunaan
+> \`.profil\` kartu profil & XP
+> \`.lmclaim\` klaim limit harian
+> \`.stevia\` panduan & status AI
+> \`.adminmenu\` kontrol grup
+> \`.owner\` kontak developer
 
-✧ _Stevia · Mr.A Dev_
+> _Stevia · Mr.A Dev_
 `.trim();
 
         const groupConfig = getGroupConfig();
@@ -272,120 +272,119 @@ export function allMenu({ senderName }) {
         const safeName = String(senderName || 'Kamu').trim() || 'Kamu';
         return `
 🌸 *Stevia All Menu*
-Hai, *${safeName}* — ini semua fitur yang bisa kamu pakai ✨
+Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
 
 *Utama*
-• *.menu* — Menu tombol interaktif
-• *.allmenu* — Daftar lengkap semua fitur
-• *.tutorial* — Panduan cara penggunaan
-• *.adminmenu* — Menu kontrol grup
-• *.owner* — Info & kontak developer
+> \`.menu\` menu tombol interaktif
+> \`.allmenu\` semua fitur lengkap
+> \`.tutorial\` panduan penggunaan
+> \`.adminmenu\` kontrol grup
+> \`.owner\` kontak developer
 
 *Stevia AI & Asisten*
-• *stevia <pesan>* — Ngobrol santai (tanpa titik)
-• *stevia vn <pesan>* — Balas dengan voice note
-• *stevia mode / gaya / speaker / speed* — Atur suara & gaya
-• *stevia status / reset* — Cek status atau reset chat
-• *stevia inget <info>* · *memori* — Catatan memori pribadi
-• *stevia ingetin <waktu> <pesan>* — Pengingat sekali / rutin
-• *stevia catat todo <tugas>* · *todo* — Daftar tugas harian
+> \`stevia <pesan>\` ngobrol santai
+> \`stevia vn <pesan>\` balas voice note
+> \`stevia mode\` · \`gaya\` · \`speaker\` · \`speed\`
+> \`stevia status\` · \`reset\` cek & reset chat
+> \`stevia inget <info>\` · \`memori\`
+> \`stevia ingetin <waktu> <pesan>\` pengingat
+> \`stevia catat todo <tugas>\` · \`todo\`
 
 *Pencarian & Media*
-• *.play <judul>* — Cari & unduh lagu MP3
-• *.media <link>* — Unduh IG, TikTok, YT & FB
-• *.vid <kata kunci>* — Cari & unduh video YouTube
-• *.gam <kata kunci>* — Cari gambar bebas
-• *.cuaca <kota>* — Cek cuaca real-time
-• *!lirik <judul>* — Cari lirik lagu
-• *!apk <nama>* — Unduh file APK
-• *stevia cariin buku <judul>* — Cari buku & PDF
-• *stevia cariin artikel <topik>* — Cari artikel & PDF
-• *stevia cariin film <judul>* — Info film & streaming resmi
+> \`.play <judul>\` cari & unduh lagu MP3
+> \`.media <link>\` unduh IG, TikTok, YT, FB
+> \`.vid <kata kunci>\` cari & unduh video
+> \`.gam <kata kunci>\` cari gambar
+> \`.cuaca <kota>\` info cuaca real-time
+> \`!lirik <judul>\` cari lirik lagu
+> \`!apk <nama>\` unduh file APK
+> \`stevia cariin buku <judul>\` cari buku PDF
+> \`stevia cariin artikel <topik>\` cari artikel PDF
+> \`stevia cariin film <judul>\` info & streaming
 
 *Stiker*
-• *.stkr* · *.toimg* — Gambar ke stiker / sebaliknya
-• *.strss <teks>* — Stiker teks & emoji warna
-• *.stmm <atas>|<bawah>* — Stiker meme teks
-• *.stnim* — Stiker animasi video/GIF
-• *.rstkr <pack>|<author>* — Ubah pack stiker
-• *.stkaudio <teks/reply>* — Stiker bersuara WA
-• *.stkmusik <judul>* — Stiker musik YouTube
-• *.rstaudio <nama sound>* — Stiker + sound meme
+> \`.stkr\` · \`.toimg\` gambar ↔ stiker
+> \`.strss <teks>\` stiker teks & emoji warna
+> \`.stmm <atas>|<bawah>\` stiker meme
+> \`.stnim\` stiker animasi video/GIF
+> \`.rstkr <pack>|<author>\` ubah pack stiker
+> \`.stkaudio <teks/reply>\` stiker suara WA
+> \`.stkmusik <judul>\` stiker musik YouTube
+> \`.rstaudio <sound>\` stiker + sound meme
 
 *Profil & Limit*
-• *!daftar <Nama> | <Umur>* — Daftar akun
-• *.profil* — Lihat kartu profil, saldo & XP
-• *.lmclaim* — Klaim +10 limit & +15 XP harian
-• *!tflimit @user <jumlah>* — Transfer limit media
+> \`!daftar Nama | Umur\` daftar akun
+> \`.profil\` kartu profil, saldo & XP
+> \`.lmclaim\` klaim +10 limit & +15 XP
+> \`!tflimit @user <jumlah>\` transfer limit
 
 *Seru-seruan & Game*
-• *!comblang* · *!pacaran yuk @user* · *!putus yuk @user*
-• *!tebaklagu* · *!tebakgambar* · *!sambungkata* · *!fam100*
-• *!mancing* · *!slot* · *!bom* · *!kocok*
-• *!truth* · *!dare* · *!mister* · *!roast* · *!ramal*
-• *!tampar* · *!pukul* · *!cium* · *!peluk*
+> \`!comblang\` · \`!pacaran yuk @user\` · \`!putus yuk @user\`
+> \`!tebaklagu\` · \`!tebakgambar\` · \`!sambungkata\` · \`!fam100\`
+> \`!mancing\` · \`!slot\` · \`!bom\` · \`!kocok\`
+> \`!truth\` · \`!dare\` · \`!mister\` · \`!roast\` · \`!ramal\`
+> \`!tampar\` · \`!pukul\` · \`!cium\` · \`!peluk\`
 
-✧ _Prefix didukung: ! . / # · Stevia · Mr.A Dev_
+> 📋 Perintah bot: \`.menu\`
+> Prefix didukung: \`!\` \`.\` \`/\` \`#\` · _Stevia · Mr.A Dev_
 `.trim();
 }
 
 export function tutorialMenu() {
         return `
 📖 *Panduan Stevia*
-Cara singkat biar pakai semua fitur makin gampang ✨
+Cara singkat pakai semua fitur ✨
 
-*1. Menu & Navigasi*
-• *.menu* — Buka menu tombol *Pilih Menu*
-• *.allmenu* — Lihat daftar semua perintah
-• *.owner* — Hubungi developer bot
+*Menu & Navigasi*
+> \`.menu\` buka tombol *Pilih Menu*
+> \`.allmenu\` lihat semua perintah
+> \`.owner\` hubungi developer bot
 
-*2. Ngobrol dengan Stevia AI*
-Cukup panggil tanpa titik di awal pesan:
-• *stevia <pesan>* — Ngobrol santai
-• *stevia vn <pesan>* — Minta balasan voice note
-• *stevia chat <pesan>* — Minta balasan teks
-• *stevia gaya <santai/kalem/ceria/serius/humoris>*
-• *stevia mode <auto/1:2/chat/vn>*
-• *stevia auto on/off* · *stevia nimbrung on/off*
-• *stevia speaker 0-9* · *stevia speed 1.0*
-• *stevia status* · *stevia reset*
-Kamu juga bisa sebut *"Stevia"* lewat voice note.
+*Ngobrol dengan Stevia AI*
+> \`stevia <pesan>\` ngobrol santai tanpa titik
+> \`stevia vn <pesan>\` balas dengan voice note
+> \`stevia chat <pesan>\` balas dengan teks
+> \`stevia gaya <santai/kalem/ceria/serius/humoris>\`
+> \`stevia mode <auto/1:2/chat/vn>\`
+> \`stevia auto on/off\` · \`nimbrung on/off\`
+> \`stevia speaker 0-9\` · \`speed 1.0\`
+> \`stevia status\` · \`reset\`
+> Sebut *"Stevia"* di voice note untuk dibalas VN
 
-*3. Memori, Pengingat & To-Do*
-• *stevia inget <info>* · *stevia memori* · *stevia lupa memori*
-• *stevia ingetin 30 menit lagi <pesan>*
-• *stevia tiap jam 8 pagi ingetin kerja* · *stevia reminder*
-• *stevia catat todo <tugas>* · *stevia todo*
-• *stevia selesai todo 1* · *stevia hapus todo 1*
+*Memori, Pengingat & To-Do*
+> \`stevia inget <info>\` · \`memori\` · \`lupa memori\`
+> \`stevia ingetin 30 menit lagi <pesan>\`
+> \`stevia tiap jam 8 pagi ingetin kerja\` · \`reminder\`
+> \`stevia catat todo <tugas>\` · \`todo\`
+> \`stevia selesai todo 1\` · \`hapus todo 1\`
 
-*4. Download & Pencarian*
-• *.media <link>* — Unduh IG, TikTok, YT, FB (bisa reply link)
-• *.play <judul lagu>* — Pilih angka 1–10 untuk unduh MP3
-• *.vid <kata kunci>* — Cari video YouTube
-• *.gam <kata kunci>* — Cari gambar
-• *.cuaca <kota>* · *!lirik <judul>*
-• *stevia cariin buku <judul>* — Balas angka untuk unduh PDF
-• *stevia cariin artikel <topik>* — Balas angka untuk unduh PDF
-• *stevia cariin film <judul>* — Sinopsis & link streaming resmi
+*Download & Pencarian*
+> \`.media <link>\` IG, TikTok, YT, FB (bisa reply link)
+> \`.play <judul>\` balas angka 1–10 untuk unduh MP3
+> \`.vid <kata kunci>\` cari video YouTube
+> \`.gam <kata kunci>\` cari gambar
+> \`.cuaca <kota>\` · \`!lirik <judul>\`
+> \`stevia cariin buku <judul>\` balas angka → PDF
+> \`stevia cariin artikel <topik>\` balas angka → PDF
+> \`stevia cariin film <judul>\` info & streaming
 
-*5. Stiker & Audio*
-• *.stkr* — Reply foto/video jadi stiker · *.toimg* ke gambar
-• *.strss <teks>* — Stiker teks + emoji berwarna
-• *.stmm <atas>|<bawah>* — Stiker meme
-• *.stnim* — Stiker animasi · *.rstkr <pack>|<author>*
-• *.stkaudio <teks/reply>* — Stiker bersuara WA
-• *.stkmusik <judul>* — Stiker musik · *.rstaudio <sound>*
+*Stiker & Audio*
+> \`.stkr\` reply foto/video → stiker · \`.toimg\` → PNG
+> \`.strss <teks>\` stiker teks + emoji warna
+> \`.stmm <atas>|<bawah>\` stiker meme
+> \`.stnim\` stiker animasi · \`.rstkr <pack>|<author>\`
+> \`.stkaudio <teks/reply>\` stiker suara WA
+> \`.stkmusik <judul>\` · \`.rstaudio <sound>\`
 
-*6. Akun, Limit & Grup*
-• *!daftar <Nama> | <Umur>* — Daftar sekali saja
-• *.profil* — Cek saldo, XP & sisa limit
-• *.lmclaim* — Klaim +10 limit setiap hari
-• *!tflimit @user <jumlah>* — Kirim limit ke teman
-• *.adminmenu* — Daftar perintah admin grup
+*Akun, Limit & Grup*
+> \`!daftar Nama | Umur\` daftar sekali saja
+> \`.profil\` cek saldo, XP & sisa limit
+> \`.lmclaim\` klaim +10 limit tiap hari
+> \`!tflimit @user <jumlah>\` transfer limit
+> \`.adminmenu\` perintah khusus admin grup
 
-_Tips: reply pesan saat fitur butuh media/link, dan tag user saat butuh target._
-
-✧ _Stevia · Mr.A Dev_
+> 💡 Reply pesan saat butuh media/link, tag user saat butuh target.
+> 📋 Perintah bot: \`.menu\`
 `.trim();
 }
 
@@ -395,34 +394,20 @@ export async function menuStiker({ sock, msg, from }) {
 🎨 *Menu Stiker*
 Pilih format stiker favoritmu ✨
 
-• *.stkr*
-  Balas atau kirim gambar jadi stiker
+*Stiker Dasar*
+> \`.stkr\` balas/kirim gambar jadi stiker
+> \`.toimg\` ubah stiker jadi gambar PNG
+> \`.strss <teks>\` stiker teks + emoji berwarna
+> \`.stmm <atas>|<bawah>\` stiker meme teks
+> \`.stnim\` stiker animasi video atau GIF
+> \`.rstkr <pack>|<author>\` ganti pack stiker
 
-• *.toimg*
-  Ubah stiker kembali jadi gambar PNG
+*Stiker Audio & Musik*
+> \`.stkaudio <teks/reply>\` stiker bersuara WA
+> \`.stkmusik <judul lagu>\` stiker musik YouTube
+> \`.rstaudio <sound>\` stiker + sound meme
 
-• *.strss <teks>*
-  Stiker teks besar + emoji berwarna
-
-• *.stmm <atas>|<bawah>*
-  Stiker meme dari gambar (dukung emoji)
-
-• *.stnim*
-  Stiker animasi dari video atau GIF
-
-• *.rstkr <pack>|<author>*
-  Ganti nama pack & author stiker
-
-• *.stkaudio <teks / reply video>*
-  Stiker bersuara asli WhatsApp
-
-• *.stkmusik <judul lagu>*
-  Stiker musik langsung dari YouTube
-
-• *.rstaudio <nama sound>*
-  Balas stiker/gambar + sound meme
-
-✧ _Stevia · Mr.A Dev_
+> 📋 Perintah bot: \`.menu\`
 `.trim();
 
         await sock.sendMessage(from, { text: menuText }, { quoted: msg });

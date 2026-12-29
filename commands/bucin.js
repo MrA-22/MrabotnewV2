@@ -6,7 +6,6 @@ const pendingPutus = {};  // putus
 export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
     let text = msg.message?.conversation || msg.message?.extendedTextMessage?.text || "";
 
-    // Jika `args` dikirim (array), gabungkan jadi string
     if (!text && Array.isArray(args)) {
         text = args.join(" ");
     }
@@ -17,7 +16,7 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
     if (cmd === "pacaran") {
         if (!text.toLowerCase().includes("yuk") || mentionJidList.length === 0) {
             return sock.sendMessage(from, {
-                text: `💖 *Ajak Pacaran*\n\nGunakan format:\n• *!pacaran yuk @user*`
+                text: `💖 *Ajak Pacaran*\n\n> \`!pacaran yuk @user\``
             }, { quoted: msg });
         }
 
@@ -31,14 +30,14 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
 
         if (!pengajakData || !diajakData) {
             return sock.sendMessage(from, {
-                text: `⚠️ Pastikan kamu dan @${yangDiajak} sudah terdaftar dengan *!daftar* ya.`,
+                text: `⚠️ *Belum Terdaftar*\n\n> Pastikan kamu dan @${yangDiajak} sudah \`!daftar\`.`,
                 mentions: [yangDiajakJid]
             }, { quoted: msg });
         }
 
         if (pengajakData.pasangan || diajakData.pasangan) {
             return sock.sendMessage(from, {
-                text: `💫 Salah satu dari kalian sudah punya pasangan.`,
+                text: `💫 *Sudah Punya Pasangan*\n\n> Salah satu dari kalian sudah berpasangan.`,
                 mentions: [yangDiajakJid]
             }, { quoted: msg });
         }
@@ -46,12 +45,12 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
         pendingAjakan[yangDiajak] = { pengajak, from, originalMsg: msg };
 
         await sock.sendMessage(from, {
-            text: `💌 *Ajakan Terkirim*\n\nKamu mengajak @${yangDiajak} pacaran.`,
+            text: `💌 *Ajakan Terkirim*\n\n> Kamu mengajak @${yangDiajak} pacaran.`,
             mentions: [yangDiajakJid]
         }, { quoted: msg });
 
         await sock.sendMessage(from, {
-            text: `💘 *Ajakan Pacaran*\n\nHai @${yangDiajak}, kamu diajak pacaran oleh @${pengajak}.\n_Balas dengan *aku mau* untuk menerima._`,
+            text: `💘 *Ajakan Pacaran*\n\n> Hai @${yangDiajak}, kamu diajak pacaran oleh @${pengajak}.\n> Balas \`aku mau\` untuk menerima.`,
             mentions: [yangDiajakJid, `${pengajak}@s.whatsapp.net`]
         });
     }
@@ -68,14 +67,14 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
 
         if (!pengajakData || !diajakData) {
             return sock.sendMessage(from, {
-                text: `⚠️ Pastikan kamu dan @${yangDiajak} sudah terdaftar dengan *!daftar* ya.`,
+                text: `⚠️ *Belum Terdaftar*\n\n> Pastikan kamu dan @${yangDiajak} sudah \`!daftar\`.`,
                 mentions: [yangDiajakJid]
             }, { quoted: msg });
         }
 
         if (pengajakData.pasangan !== yangDiajak || diajakData.pasangan !== pengajak) {
             return sock.sendMessage(from, {
-                text: `💫 Kalian belum tercatat sebagai pasangan.`,
+                text: `💫 *Bukan Pasangan*\n\n> Kalian belum tercatat sebagai pasangan.`,
                 mentions: [yangDiajakJid]
             }, { quoted: msg });
         }
@@ -83,12 +82,12 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
         pendingPutus[yangDiajak] = { pengajak, from };
 
         await sock.sendMessage(from, {
-            text: `💔 *Ajakan Putus*\n\nKamu meminta @${yangDiajak} untuk putus.`,
+            text: `💔 *Ajakan Putus*\n\n> Kamu meminta @${yangDiajak} untuk putus.`,
             mentions: [yangDiajakJid]
         }, { quoted: msg });
 
         await sock.sendMessage(from, {
-            text: `💔 *Konfirmasi Putus*\n\n@${yangDiajak}, kamu diajak putus oleh @${pengajak}.\n_Balas dengan *aku mau* untuk menyetujui._`,
+            text: `💔 *Konfirmasi Putus*\n\n> @${yangDiajak}, kamu diajak putus oleh @${pengajak}.\n> Balas \`aku mau\` untuk menyetujui.`,
             mentions: [yangDiajakJid, `${pengajak}@s.whatsapp.net`]
         });
     }
@@ -97,7 +96,6 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
     if (text.toLowerCase() === "aku mau") {
         const penjawab = sender.split("@")[0];
 
-        // === Terima ajakan pacaran
         if (pendingAjakan[penjawab]) {
             const { pengajak, from } = pendingAjakan[penjawab];
             const userDB = getAllUserData();
@@ -121,13 +119,10 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
             delete pendingAjakan[penjawab];
 
             await sock.sendMessage(from, {
-                text: `💝 *Resmi Pacaran*\n\nSelamat @${penjawab} & @${pengajak}! ✨\n• Tanggal jadian — *${now}*`,
+                text: `💝 *Resmi Pacaran*\n\n> Selamat @${penjawab} & @${pengajak}! ✨\n> Tanggal jadian: *${now}*`,
                 mentions: [`${penjawab}@s.whatsapp.net`, `${pengajak}@s.whatsapp.net`]
             }, { quoted: msg });
-        }
-
-        // === Terima ajakan putus
-        else if (pendingPutus[penjawab]) {
+        } else if (pendingPutus[penjawab]) {
             const { pengajak, from } = pendingPutus[penjawab];
             const userDB = getAllUserData();
 
@@ -148,7 +143,7 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
             delete pendingPutus[penjawab];
 
             await sock.sendMessage(from, {
-                text: `💔 *Resmi Putus*\n\n@${penjawab} dan @${pengajak} sudah berpisah.\n_Semangat move on ya._`,
+                text: `💔 *Resmi Putus*\n\n> @${penjawab} dan @${pengajak} sudah berpisah.\n> Semangat move on ya.`,
                 mentions: [`${penjawab}@s.whatsapp.net`, `${pengajak}@s.whatsapp.net`]
             }, { quoted: msg });
         }

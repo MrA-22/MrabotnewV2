@@ -381,7 +381,7 @@ export async function toImg({ sock, msg, from }) {
         if (!filePath) {
             await sock.sendMessage(from, { react: { text: '⚠️', key: msg.key } }).catch(() => {})
             return await sock.sendMessage(from, {
-                text: `🖼️ *Stiker ke Gambar*\n\nBalas stiker dengan *.toimg*.`
+                text: `🖼️ *Stiker ke Gambar*\n> Balas stiker dengan \`.toimg\``
             }, { quoted: msg })
         }
 
@@ -441,7 +441,7 @@ export async function stickerFromImage({ sock, msg, from }) {
         if (!filePath) {
             await sock.sendMessage(from, { react: { text: '⚠️', key: msg.key } }).catch(() => {})
             return await sock.sendMessage(from, {
-                text: `🎨 *Buat Stiker*\n\nKirim atau balas gambar/video dengan *.stkr*.`
+                text: `🎨 *Buat Stiker*\n> Kirim atau balas gambar/video dengan \`.stkr\``
             }, { quoted: msg })
         }
 
@@ -486,7 +486,7 @@ export async function stickerFromText({ sock, msg, from, text }) {
     const cleanText = String(text || '').trim()
     if (!cleanText) {
         return await sock.sendMessage(from, {
-            text: `✨ *Stiker Teks*\n\nContoh: *.strss halo guys 😎*`
+            text: `✨ *Stiker Teks*\n> \`.strss halo guys 😎\``
         }, { quoted: msg })
     }
 
@@ -556,7 +556,7 @@ export async function memeSticker({ sock, msg, from, text }) {
     const raw = String(text || '').trim()
     if (!raw) {
         return await sock.sendMessage(from, {
-            text: `🎨 *Stiker Meme*\n\nKirim atau balas gambar dengan:\n• *.stmm atas|bawah*\n• Contoh: *.stmm ketawa|banget*`
+            text: `🎨 *Stiker Meme*\n> \`.stmm atas|bawah\`\n> \`.stmm ketawa|banget\` sambil reply gambar`
         }, { quoted: msg })
     }
 
@@ -680,7 +680,7 @@ export async function stickerAnimasi({ sock, msg, from }) {
         if (!inputFile) {
             await sock.sendMessage(from, { react: { text: '⚠️', key: msg.key } }).catch(() => {})
             return await sock.sendMessage(from, {
-                text: `✨ *Stiker Animasi*\n\nKirim atau balas video/GIF dengan *.stnim*.`
+                text: `✨ *Stiker Animasi*\n> Kirim atau balas video/GIF dengan \`.stnim\``
             }, { quoted: msg })
         }
 
@@ -736,7 +736,7 @@ export async function stickerReply({ sock, msg, from, text }) {
         if (!quoted?.stickerMessage) {
             await sock.sendMessage(from, { react: { text: '⚠️', key: msg.key } }).catch(() => {})
             return await sock.sendMessage(from, {
-                text: `✨ *Ubah Pack Stiker*\n\nBalas stiker dengan:\n• *.rstkr pack|author*\n• Contoh: *.rstkr Stevia|Sticker*`
+                text: `✨ *Ubah Pack Stiker*\n> \`.rstkr pack|author\` sambil reply stiker\n> Contoh: \`.rstkr Stevia|Sticker\``
             }, { quoted: msg })
         }
 
@@ -1119,17 +1119,14 @@ export async function stikerAudio({ sock, msg, from, text = '', isMusicMode = fa
             return await sock.sendMessage(from, {
                 text: isMusicMode
                     ? `🎵 *Stiker Musik*
-
-• *.stkmusik <judul lagu>* — Ambil cover & audio otomatis
-• Reply gambar/video/stiker + *.stkmusik <judul>*
-• Reply video/audio + *.stkmusik*`
+> \`.stkmusik <judul lagu>\` ambil cover & audio
+> \`.stkmusik <judul>\` sambil reply media
+> \`.stkmusik\` sambil reply video/audio`
                     : `🔊 *Stiker Suara*
-
-• Reply video + *.stkaudio* — Stiker video bersuara
-• Reply audio/VN + *.stkaudio [teks]*
-• *.stkaudio <teks>* — Teks + suara AI
-• Reply gambar/stiker + *.stkaudio <teks>*
-• *.stkmusik <judul lagu>* — Stiker musik YouTube`
+> \`.stkaudio\` reply video jadi stiker bersuara
+> \`.stkaudio [teks]\` reply audio/VN
+> \`.stkaudio <teks>\` teks + suara AI
+> \`.stkmusik <judul lagu>\` stiker musik YT`
             }, { quoted: msg })
         }
 
@@ -1396,13 +1393,10 @@ export async function replyStickerAudio({ sock, msg, from, sender = '', text = '
     if (!hasVisual && !hasAudio && !cleanText) {
         return await sock.sendMessage(from, {
             text: `🎧 *Reply Stiker Audio*
-
-• Reply stiker/gambar/video + *.rstaudio <nama sound>*
-  _Contoh: *.rstaudio fahh* (MyInstants / lagu / TTS)_
-  _Pakai *.rstaudio tts <teks>* untuk suara AI_
-• Reply stiker/gambar/video + *.rstaudio*, lalu kirim audio sendiri
-• Reply audio/VN + *.rstaudio*, lalu kirim stiker/gambar/video
-• *.rstaudio batal* untuk membatalkan sesi`
+> \`.rstaudio <sound>\` reply stiker/gambar/video
+> \`.rstaudio tts <teks>\` pakai suara AI
+> \`.rstaudio\` lalu kirim audio atau stiker
+> \`.rstaudio batal\` batalkan sesi`
         }, { quoted: msg })
     }
 
@@ -1532,7 +1526,7 @@ export async function replyStickerAudio({ sock, msg, from, sender = '', text = '
         // CASE 6: Only text (no visual & no pending session) -> explain
         await sock.sendMessage(from, { react: { text: '⚠️', key: msg.key } }).catch(() => {})
         return await sock.sendMessage(from, {
-            text: `⚠️ Balas *stiker / gambar / video* dulu lalu ketik:\n• *.rstaudio ${cleanText}*`
+            text: `⚠️ Balas stiker/gambar/video lalu ketik \`.rstaudio ${cleanText}\``
         }, { quoted: msg })
     } catch (err) {
         console.error('❌ Error replyStickerAudio:', err)
