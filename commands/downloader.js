@@ -465,9 +465,9 @@ async function downloadAndSendTrack(sock, msg, from, track) {
     }
 
     try {
-        // 1) Download via downloadAudioSmart (Python yt-dlp if available -> pure Node.js SoundCloud fallback)
+        // 1) Download via downloadAudioSmart (Python yt-dlp / CLI yt-dlp -> pure Node.js SoundCloud full-track fallback)
         try {
-            const dl = await downloadAudioSmart({ url: videoUrl, title });
+            const dl = await downloadAudioSmart({ url: videoUrl, title, expectedDuration: duration });
             console.log("🎵 Audio source:", dl.source);
             audioPath = dl.filePath;
             if (!track.title && dl.title) title = dl.title;

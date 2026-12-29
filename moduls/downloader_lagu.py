@@ -26,6 +26,7 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 args = sys.argv[1:]
 direct_url = None
 fallback_title = ""
+expected_duration = 0
 query = ""
 
 i = 0
@@ -35,6 +36,12 @@ while i < len(args):
         i += 2
     elif args[i] == "--title" and i + 1 < len(args):
         fallback_title = args[i + 1].strip()
+        i += 2
+    elif args[i] == "--duration" and i + 1 < len(args):
+        try:
+            expected_duration = max(0, int(float(args[i + 1].strip())))
+        except Exception:
+            expected_duration = 0
         i += 2
     else:
         query = (query + " " + args[i]).strip()
@@ -58,9 +65,9 @@ if not direct_url and not query:
 
 def clean_search_title(raw_title):
     cleaned = str(raw_title or "")
-    # Remove noisy YouTube suffixes like "| Official Music Video", "(Lyrics)", "[HD]"
-    cleaned = re.sub(r"[\(\[\{][^)\]\}]*(official|music video|lyric|lirik|audio|mv|hd|4k|video|klip|ft\.?)[^)\]\}]*[\)\]\}]", " ", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"[\(\[\{][^)\]\}]*(official|music video|lyric|lirik|audio|mv|hd|4k|video|klip|ft\.?|feat\.?)[^)\]\}]*[\)\]\}]", " ", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"\|\s*(official|music video|lyric|lirik|audio|mv|hd|4k).*", " ", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\b(official\s*(music\s*video|lyric\s*video|video|audio|mv|visualizer)|lyric\s*video|video\s*lirik)\b", " ", cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     return cleaned or str(raw_title or "").strip()
 
@@ -81,6 +88,38 @@ def find_downloaded_file(filepath, filename_prefix):
         if os.path.isfile(candidate):
             return candidate
     return None
+
+
+def probe_duration_seconds(file_path):
+    try:
+        res = subprocess.run(
+            [
+                "ffprobe",
+                "-v", "error",
+                "-show_entries", "format=duration",
+                "-of", "default=noprint_wrappers=1:nokey=1",
+                file_path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        val = float((res.stdout or "").strip() or 0)
+        return val if val > 0 else 0
+    except Exception:
+        return 0
+
+
+def is_snipped_preview(actual_duration, target_duration=0):
+    try:
+        actual = float(actual_duration or 0)
+    except Exception:
+        actual = 0
+    if actual <= 0:
+        return False
+    if target_duration >= 60:
+        return actual < max(45.0, target_duration * 0.45)
+    return actual <= 32.0
 
 
 def run_ytdlp_download(target_url, outtmpl, cookie_file=None, extractor_args=None):
@@ -107,7 +146,30 @@ def run_ytdlp_download(target_url, outtmpl, cookie_file=None, extractor_args=Non
         return info, filepath
 
 
-def search_soundcloud_best(search_term):
+def is_full_soundcloud_entry(entry, target_duration=0):
+    if not entry or not entry.get("webpage_url"):
+        return False
+    dur = float(entry.get("duration") or 0)
+    if dur < 45 or dur > 720:
+        return False
+    if target_duration >= 60 and dur < max(45.0, target_duration * 0.45):
+        return False
+    url = str(entry.get("url") or "")
+    if "/preview/" in url:
+        return False
+    formats = entry.get("formats") or []
+    if formats:
+        has_full_fmt = any(
+            "/preview/" not in str(f.get("url") or "")
+            and "preview" not in str(f.get("format_id") or "").lower()
+            for f in formats
+        )
+        if not has_full_fmt:
+            return False
+    return True
+
+
+def search_soundcloud_candidates(search_term, target_duration=0):
     opts = {
         "quiet": True,
         "no_warnings": True,
@@ -119,26 +181,55 @@ def search_soundcloud_best(search_term):
     penalized = ("cover", "metal", "remix", "slowed", "reverb", "karaoke", "instrumental", "mashup", "parody", "koplo", "sped up", "nightcore", "dj ")
     words = [w for w in re.findall(r"[a-z0-9]+", term_lower) if len(w) >= 2]
 
+    queries = [search_term]
+    no_dash = re.sub(r"\s*[-–|]\s*", " ", search_term).strip()
+    if no_dash and no_dash not in queries:
+        queries.append(no_dash)
+    parts = [p.strip() for p in re.split(r"\s*[-–]\s*", search_term) if p.strip()]
+    if len(parts) >= 2 and len(parts[1]) >= 3:
+        queries.append(f"{parts[1]} {parts[0]}")
+
+    collected = []
+    seen_urls = set()
+
     with YoutubeDL(opts) as ydl:
-        res = ydl.extract_info(f"scsearch10:{search_term}", download=False)
-        entries = [e for e in (res.get("entries") or []) if e and e.get("webpage_url")]
-        if not entries:
-            return None
+        for q in queries:
+            try:
+                res = ydl.extract_info(f"scsearch15:{q}", download=False)
+                for e in (res.get("entries") or []):
+                    if not is_full_soundcloud_entry(e, target_duration):
+                        continue
+                    wurl = e.get("webpage_url")
+                    if wurl in seen_urls:
+                        continue
+                    seen_urls.add(wurl)
+                    collected.append(e)
+            except Exception:
+                pass
+            if len(collected) >= 5:
+                break
 
-        singles = [e for e in entries if 30 <= (e.get("duration") or 0) <= 720] or entries
+    if not collected:
+        return []
 
-        def score(entry):
-            t = str(entry.get("title") or "").lower()
-            s = sum(3 for w in words if w in t)
-            for bad in penalized:
-                if bad in t and bad not in term_lower:
-                    s -= 5
-            if "official" in t:
+    def score(entry):
+        t = str(entry.get("title") or "").lower()
+        s = sum(3 for w in words if w in t)
+        for bad in penalized:
+            if bad in t and bad not in term_lower:
+                s -= 5
+        if "official" in t:
+            s += 2
+        if target_duration >= 60 and entry.get("duration"):
+            diff = abs(float(entry.get("duration")) - target_duration)
+            if diff <= 15:
+                s += 5
+            elif diff <= 35:
                 s += 2
-            return s
+        return s
 
-        singles.sort(key=score, reverse=True)
-        return singles[0]
+    collected.sort(key=score, reverse=True)
+    return collected
 
 
 def convert_to_mp3(input_path, mp3_path):
@@ -200,16 +291,19 @@ try:
                         f"https://www.youtube.com/watch?v={video['id']}" if video.get("id") else None
                     )
                     title = video.get("title", title)
+                    if not expected_duration and video.get("duration"):
+                        expected_duration = int(video.get("duration") or 0)
         except Exception as e:
             errors.append(f"ytsearch: {e}")
 
-    # Attempts 1–3: YouTube strategies (cookies + alternate player clients)
+    # Attempts 1–4: YouTube strategies (cookies + alternate player clients)
     if video_url:
         strategies = []
         if cookie_file:
             strategies.append(("yt-cookies", cookie_file, None))
             strategies.append(("yt-cookies-tv", cookie_file, {"youtube": {"player_client": ["tv", "mweb", "web_safari"]}}))
         strategies.append(("yt-nocookie-alt", None, {"youtube": {"player_client": ["android_vr", "ios", "tv"]}}))
+        strategies.append(("yt-nocookie-sdkless", None, {"youtube": {"player_client": ["android_sdkless", "tv_embedded", "web_safari"]}}))
 
         for label, cfile, eargs in strategies:
             try:
@@ -221,23 +315,43 @@ try:
             except Exception as err:
                 errors.append(f"{label}: {str(err)[:220]}")
 
-    # Attempt 4: SoundCloud fallback (works reliably on Oracle Cloud / datacenter IPs)
+    # Attempt 5: SoundCloud full-track fallback (rejects Go+ 30s preview snippets)
     if not filepath:
         search_term = clean_search_title(fallback_title or title or query)
         if search_term:
             try:
-                sc_entry = search_soundcloud_best(search_term)
-                if sc_entry and sc_entry.get("webpage_url"):
-                    sc_url = sc_entry["webpage_url"]
-                    info, raw_path = run_ytdlp_download(sc_url, outtmpl, None, None)
-                    filepath = find_downloaded_file(raw_path, filename)
-                    if filepath:
+                sc_candidates = search_soundcloud_candidates(search_term, expected_duration)
+                for idx, sc_entry in enumerate(sc_candidates[:5]):
+                    sc_url = sc_entry.get("webpage_url")
+                    if not sc_url:
+                        continue
+                    try:
+                        cand_prefix = f"{filename}_sc{idx}"
+                        cand_tmpl = os.path.join(OUTPUT_DIR, cand_prefix + ".%(ext)s")
+                        cand_info, cand_raw = run_ytdlp_download(sc_url, cand_tmpl, None, None)
+                        cand_path = find_downloaded_file(cand_raw, cand_prefix)
+                        if not cand_path:
+                            continue
+                        actual_dur = probe_duration_seconds(cand_path) or float(cand_info.get("duration") or sc_entry.get("duration") or 0)
+                        if is_snipped_preview(actual_dur, expected_duration):
+                            try:
+                                os.remove(cand_path)
+                            except Exception:
+                                pass
+                            errors.append(f"soundcloud-preview-skipped: {int(actual_dur)}s")
+                            continue
+
+                        filepath = cand_path
+                        info = cand_info
                         source_used = "soundcloud"
                         video_url = sc_url
                         title = info.get("title") or sc_entry.get("title") or title
                         video["thumbnail"] = info.get("thumbnail") or sc_entry.get("thumbnail") or video.get("thumbnail", "")
                         video["uploader"] = info.get("uploader") or sc_entry.get("uploader") or "SoundCloud"
-                        video["duration"] = info.get("duration") or sc_entry.get("duration") or 0
+                        video["duration"] = int(actual_dur or info.get("duration") or sc_entry.get("duration") or 0)
+                        break
+                    except Exception as inner_err:
+                        errors.append(f"soundcloud-cand{idx}: {str(inner_err)[:160]}")
             except Exception as err:
                 errors.append(f"soundcloud: {str(err)[:220]}")
 
@@ -251,13 +365,21 @@ try:
     if os.path.exists(filepath) and os.path.abspath(filepath) != os.path.abspath(mp3_path):
         os.remove(filepath)
 
+    final_dur = probe_duration_seconds(mp3_path)
+    if is_snipped_preview(final_dur, expected_duration):
+        try:
+            os.remove(mp3_path)
+        except Exception:
+            pass
+        raise Exception(f"Audio hasil download hanya potongan preview ({int(final_dur)}s)")
+
     if info:
         title = info.get("title", title)
         video_url = info.get("webpage_url", video_url)
         video["title"] = title
         video["thumbnail"] = info.get("thumbnail") or video.get("thumbnail", "")
         video["uploader"] = info.get("uploader") or info.get("channel") or video.get("uploader", "-")
-        video["duration"] = info.get("duration") or video.get("duration", 0)
+        video["duration"] = int(final_dur or info.get("duration") or video.get("duration", 0))
 
     print(f"::SOURCE::{source_used}", flush=True)
     print(f"::SUCCESS::{mp3_path}", flush=True)
