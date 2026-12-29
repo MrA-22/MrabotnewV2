@@ -180,12 +180,25 @@ const hadithList = [
 // ======================
 // Template welcome & goodbye
 // ======================
-const defaultIntroCard = '╭──🎉 SELAMAT DATANG ──╮\n│ Halo @user\n│ Di grup @group\n│ Pada @tanggal\n╰────────────────────╯';
-const defaultOutCard = '╭──👋 GOOD BYE ─╮\n│ @user telah keluar\n│ Dari grup @group\n│ Pada @tanggal\n╰────────────────╯';
+const defaultIntroCard = [
+    '🌸 *Selamat Datang*',
+    '> Halo @user, selamat bergabung di *@group* ✨',
+    '> 📅 @tanggal',
+    '',
+    '> 📋 Perintah bot: `.menu`'
+].join('\n');
+const defaultOutCard = [
+    '🌙 *Sampai Jumpa*',
+    '> Terima kasih pernah gabung, @user',
+    '> Dari grup *@group* · @tanggal',
+    '',
+    '> 📋 Perintah bot: `.menu`'
+].join('\n');
 
 function renderIntroCard(template, { userTag, groupName }) {
     const now = new Date();
     const tanggal = now.toLocaleDateString('id-ID', {
+        timeZone: 'Asia/Jakarta',
         weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
     });
     return template.replace(/@user/g, userTag)

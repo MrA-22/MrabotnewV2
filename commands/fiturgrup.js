@@ -675,18 +675,18 @@ export async function handleGroupFeatures({
         } else if (!option) {
             const status = groupConfig[from].notif ? 'AKTIF ✅' : 'NONAKTIF ❌';
             return sock.sendMessage(from, {
-                text: formatBox('🔔 FITUR NOTIFIKASI', [
-                    `Status sekarang: ${status}`,
-                    'Notifikasi welcome/goodbye akan dikirim otomatis.'
+                text: formatBox('🔔 Status Notifikasi', [
+                    `Status: *${status}*`,
+                    'Notifikasi kartu welcome & goodbye otomatis.',
+                    'Atur: `!notif on` · `!notif off`'
                 ])
             }, { quoted: msg });
         } else {
             return sock.sendMessage(from, {
-                text: formatBox('ℹ️ FORMAT SALAH', [
-                    'Gunakan:',
-                    '!notif on',
-                    '!notif off',
-                    '!notif      → Cek status'
+                text: formatBox('🔔 Format Notifikasi', [
+                    '`!notif on` aktifkan welcome/goodbye',
+                    '`!notif off` matikan welcome/goodbye',
+                    '`!notif` cek status'
                 ])
             }, { quoted: msg });
         }
@@ -1034,15 +1034,10 @@ Perintah:
         const textInput = args.join(' ').trim();
         if (!textInput) {
             return sock.sendMessage(from, {
-                text: formatBox('📇 SET INTROCARD', [
-                    'Format penggunaan:',
-                    '!setintrocard [teks intro]',
-                    '',
-                    'Contoh:',
-                    '!setintrocard Selamat datang @user di @group',
-                    '',
-                    'Multiline (gunakan \\n):',
-                    '🌸 *Selamat Datang*\\nHalo @user\\nDi grup @group · @tanggal'
+                text: formatBox('🌸 Set Introcard', [
+                    'Format: `.setintrocard <teks>`',
+                    'Placeholder: `@user` · `@group` · `@tanggal`',
+                    'Contoh: `.setintrocard Selamat datang @user di *@group*`'
                 ])
             }, { quoted: msg });
         }
@@ -1051,10 +1046,8 @@ Perintah:
             || msg.message.extendedTextMessage?.text
             || textInput;
 
-        // Hapus prefix command
-        if (fullMsg.toLowerCase().startsWith('!setintrocard')) {
-            fullMsg = fullMsg.slice('!setintrocard'.length).trim();
-        }
+        // Hapus prefix command (. / ! / # / /)
+        fullMsg = fullMsg.replace(/^[!.\/#]setintrocard\b/i, '').trim();
 
         const formattedText = multilineToEscapedNewline(fullMsg);
 
@@ -1067,16 +1060,8 @@ Perintah:
         saveGroupConfig();
 
         await sock.sendMessage(from, {
-            text: formatBox('✅ INTROCARD TERSIMPAN', [
-                'Pesan intro berhasil disimpan!',
-                '',
-                '📎 Placeholder:',
-                '- @user   → Tag member baru',
-                '- @group  → Nama grup',
-                '- @tanggal→ Tanggal sekarang',
-                '',
-                '📋 Preview:',
-                '',
+            text: formatBox('✅ Introcard Tersimpan', [
+                'Placeholder: `@user` · `@group` · `@tanggal`',
                 escapedNewlineToMultiline(formattedText)
             ])
         }, { quoted: msg });
@@ -1116,23 +1101,16 @@ Perintah:
         const textInput = args.join(' ').trim();
         if (!textInput) {
             return sock.sendMessage(from, {
-                text: formatBox('📇 SET OUTCARD', [
-                    'Format penggunaan:',
-                    '!setoutcard [teks out]',
-                    '',
-                    'Contoh:',
-                    '!setoutcard Selamat tinggal @user dari @group',
-                    '',
-                    'Multiline (gunakan \\n):',
-                    '👋 *Selamat Tinggal*\\nSampai jumpa @user dari @group · @tanggal'
+                text: formatBox('🌙 Set Outcard', [
+                    'Format: `.setoutcard <teks>`',
+                    'Placeholder: `@user` · `@group` · `@tanggal`',
+                    'Contoh: `.setoutcard Sampai jumpa @user dari *@group*`'
                 ])
             }, { quoted: msg });
         }
 
         let fullMsg = msg.message.conversation || msg.message.extendedTextMessage?.text || textInput;
-        if (fullMsg.toLowerCase().startsWith('!setoutcard')) {
-            fullMsg = fullMsg.slice('!setoutcard'.length).trim();
-        }
+        fullMsg = fullMsg.replace(/^[!.\/#]setoutcard\b/i, '').trim();
 
         const formattedText = multilineToEscapedNewline(fullMsg);
 
