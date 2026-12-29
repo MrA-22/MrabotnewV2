@@ -289,6 +289,8 @@ Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
 > \`stevia inget <info>\` · \`memori\`
 > \`stevia ingetin <waktu> <pesan>\` pengingat
 > \`stevia catat todo <tugas>\` · \`todo\`
+> \`stevia nyalakan notif / antibot / antistatus\`
+> \`stevia tutup / buka grup\` · kontrol grup natural
 
 *Pencarian & Media*
 > \`.play <judul>\` cari & unduh lagu MP3

@@ -2830,12 +2830,19 @@ export async function steviaCommand({
     // 1. Check control commands FIRST (never forwarded to AI!)
     const control = parseSteviaControl(body, { strictBare: false });
     if (control) {
+        const burst = recordCommandBurst(from, temperKey, activeName);
+        if (burst.silent) return true;
+        if (burst.annoyed && burst.reply) {
+            await sendTemperReply({ sock, msg, from, temper: burst });
+            if (burst.block) return true;
+        }
         return handleSteviaControlAction({ sock, msg, from, control, senderName: activeName || senderName });
     }
 
-    // Bare "stevia" / "stevi" -> instant greeting OR scold when spammed (4x+ VN)!
+    // Bare "stevia" / "stevi" -> instant greeting OR scold only when strictly single-phrase stevia is spammed
     if (!body) {
-        const callTemper = recordSteviaCall(from, temperKey, activeName);
+        const isStrictBareStevia = /^(?:[!./#])?(?:stevia|stevi)[\s!?.,~]*$/i.test(String(text || '').trim());
+        const callTemper = isStrictBareStevia ? recordSteviaCall(from, temperKey, activeName) : { level: 0, silent: false, reply: null };
         if (callTemper.silent) return true;
         if (hasPrefix && detectedForced !== 'vn') {
             if (callTemper.level >= 2 && callTemper.reply) {
@@ -3030,26 +3037,9 @@ export async function steviaCommand({
     const effectiveChannel = botQuestion ? 'vn' : ((identityQuestion && channel !== 'chat') ? 'vn' : channel);
     const expectVoice = effectiveChannel === 'vn' || fromIncomingVn || (effectiveChannel === 'default' && prefs.replyMode === 'vn');
 
-    // Instant greeting OR scold when greeting-spammed ("hai stevia" beruntun -> 4x+ VN)
+    // Instant greeting (hanya kalimat tunggal "stevia" yang kena spam panggilan)
     if (!longReq && isSimpleGreetingPrompt(cleanPrompt)) {
-        const callTemper = recordSteviaCall(from, temperKey, activeName);
-        if (callTemper.silent) return true;
-        if (callTemper.level >= 1 && callTemper.reply) {
-            await sendTemperReply({ sock, msg, from, temper: callTemper });
-            return true;
-        }
         return sendCachedGreetingReply({ sock, msg, from, cleanPrompt, channel, fromIncomingVn, senderName: activeName });
-    }
-
-    // Track panggilan/spam beruntun pada panggilan "stevia <pesan>" agar 4x spam tetap marah pakai VN
-    if (!longReq) {
-        const promptWords = cleanPrompt.split(/\s+/).filter(Boolean).length;
-        const callTemper = recordSteviaCall(from, temperKey, activeName);
-        if (callTemper.silent) return true;
-        if ((callTemper.level >= 2 || (promptWords <= 5 && callTemper.level >= 1)) && callTemper.reply) {
-            await sendTemperReply({ sock, msg, from, temper: callTemper });
-            return true;
-        }
     }
 
     // Marah-marah kalau user masih kirim perintah/chat bertumpuk saat download/tugas berjalan
@@ -3584,24 +3574,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         learnFromUserMessage(senderJid, cleanPrompt);
         const longReq = detectLongFormRequest(cleanPrompt, from);
         if (!longReq && isSimpleGreetingPrompt(cleanPrompt)) {
-            const callTemper = recordSteviaCall(from, temperKey, activeName);
-            if (callTemper.silent) return true;
-            if (callTemper.level >= 1 && callTemper.reply) {
-                await sendTemperReply({ sock, msg, from, temper: callTemper });
-                return true;
-            }
             return sendCachedGreetingReply({ sock, msg, from, cleanPrompt, channel, fromIncomingVn: false, senderName: activeName });
-        }
-        if (!longReq) {
-            const pcWords = cleanPrompt.split(/\s+/).filter(Boolean).length;
-            if (pcWords <= 3) {
-                const callTemper = recordSteviaCall(from, temperKey, activeName);
-                if (callTemper.silent) return true;
-                if (callTemper.level >= 2 && callTemper.reply) {
-                    await sendTemperReply({ sock, msg, from, temper: callTemper });
-                    return true;
-                }
-            }
         }
         const activeTaskPc = getUserActiveTask(from, senderJid);
         if (activeTaskPc) {
@@ -3771,24 +3744,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         learnFromUserMessage(senderJid, cleanPrompt);
         const longReq = detectLongFormRequest(cleanPrompt, from);
         if (!longReq && isSimpleGreetingPrompt(cleanPrompt)) {
-            const callTemper = recordSteviaCall(from, temperKey, activeName);
-            if (callTemper.silent) return true;
-            if (callTemper.level >= 1 && callTemper.reply) {
-                await sendTemperReply({ sock, msg, from, temper: callTemper });
-                return true;
-            }
             return sendCachedGreetingReply({ sock, msg, from, cleanPrompt, channel, fromIncomingVn: false, senderName: activeName });
-        }
-        if (!longReq) {
-            const grpWords = cleanPrompt.split(/\s+/).filter(Boolean).length;
-            if (grpWords <= 3) {
-                const callTemper = recordSteviaCall(from, temperKey, activeName);
-                if (callTemper.silent) return true;
-                if (callTemper.level >= 2 && callTemper.reply) {
-                    await sendTemperReply({ sock, msg, from, temper: callTemper });
-                    return true;
-                }
-            }
         }
         const activeTaskGrp = getUserActiveTask(from, senderJid);
         if (activeTaskGrp) {

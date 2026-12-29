@@ -54,6 +54,14 @@ Hai, ${mentionText} · ${tanggal}
 *Filter Kata (${badwordsList.length})*
 > _${badwordsList.join(', ')}_
 
+*Kontrol Natural via Stevia*
+> \`stevia nyalakan notif\` · \`stevia matikan notif\`
+> \`stevia tutup grup\` · \`stevia buka grup\`
+> \`stevia nyalakan antibot\` · \`stevia nyalakan antistatus\`
+> \`stevia nyalakan antilink\` · \`stevia nyalakan badword\`
+> \`stevia kick @user\` · \`stevia warn @user\` · \`stevia tag all\`
+> Semua perintah admin juga bisa dipanggil langsung lewat \`stevia ...\`
+
 > Khusus admin grup · Perintah bot: \`.menu\`
 `.trim();
 

@@ -214,6 +214,13 @@ export async function handleGroupFeatures({
             }, { quoted: msg });
         }
 
+        if (option === 'status' || option === 'cek') {
+            const cur = groupConfig[from].antibot ? 'AKTIF ✅' : 'NONAKTIF ❌';
+            return sock.sendMessage(from, {
+                text: formatBox('🤖 Status Antibot', [`Status: *${cur}*`])
+            }, { quoted: msg });
+        }
+
         if (!isBotAdmin) {
             return sock.sendMessage(from, {
                 text: formatBox('❌ BOT BUKAN ADMIN', [
@@ -374,11 +381,11 @@ export async function handleGroupFeatures({
                     key: msg.key
                 }
             });
-        } else if (!option) {
+        } else if (!option || option === 'status' || option === 'cek') {
             const status = groupConfig[from].antilink ? 'AKTIF ✅' : 'NONAKTIF ❌';
             return sock.sendMessage(from, {
-                text: formatBox('🔗 STATUS ANTILINK', [
-                    `Status sekarang: ${status}`,
+                text: formatBox('🔗 Status Antilink', [
+                    `Status: *${status}*`,
                     'Fitur akan otomatis hapus link yang tidak diizinkan.'
                 ])
             }, { quoted: msg });
@@ -566,15 +573,25 @@ export async function handleGroupFeatures({
         }, { quoted: msg });
 
         groupConfig[from] = groupConfig[from] || {};
+        const opt = String(args?.[0] || '').toLowerCase();
 
-        groupConfig[from].antistatus = !groupConfig[from].antistatus;
-
-        saveGroupConfig?.();
+        if (opt === 'on') {
+            groupConfig[from].antistatus = true;
+            saveGroupConfig?.();
+        } else if (opt === 'off') {
+            groupConfig[from].antistatus = false;
+            saveGroupConfig?.();
+        } else if (opt === 'status' || opt === 'cek') {
+            // hanya cek status tanpa mengubah
+        } else {
+            groupConfig[from].antistatus = !groupConfig[from].antistatus;
+            saveGroupConfig?.();
+        }
 
         const status = groupConfig[from].antistatus ? 'AKTIF ✅' : 'NONAKTIF ❌';
 
         return sock.sendMessage(from, {
-            text: formatBox('📌 ANTISTATUS', [`Status: ${status}`])
+            text: formatBox('📌 Status Antistatus', [`Status: *${status}*`])
         }, { quoted: msg });
 
     }
@@ -672,7 +689,7 @@ export async function handleGroupFeatures({
                     key: msg.key
                 }
             });
-        } else if (!option) {
+        } else if (!option || option === 'status' || option === 'cek') {
             const status = groupConfig[from].notif ? 'AKTIF ✅' : 'NONAKTIF ❌';
             return sock.sendMessage(from, {
                 text: formatBox('🔔 Status Notifikasi', [
@@ -847,11 +864,11 @@ export async function handleGroupFeatures({
                     key: msg.key
                 }
             });
-        } else if (!sub) {
+        } else if (!sub || sub === 'status' || sub === 'cek') {
             const status = groupConfig[from].badword ? 'AKTIF ✅' : 'NONAKTIF ❌';
             return sock.sendMessage(from, {
-                text: formatBox('🚫 FITUR BADWORD', [
-                    `Status sekarang: ${status}`,
+                text: formatBox('🚫 Status Badword', [
+                    `Status: *${status}*`,
                     'Pesan berisi kata kasar akan dihapus otomatis.'
                 ])
             }, { quoted: msg });

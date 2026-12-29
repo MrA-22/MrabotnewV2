@@ -29,6 +29,7 @@ import { stickerFromImage, stickerFromText, memeSticker, stickerAnimasi, sticker
 import { vidsCommand } from "../commands/vids.js";
 import { handleGroupFeatures, groupTagHandler } from '../commands/fiturgrup.js';
 import { handleVerificationMessage } from '../lib/groupModeration.js';
+import { parseSteviaGroupControl, buildSyntheticGroupMsg } from '../lib/steviaGroupControl.js';
 const groupCache = new Map();
 
 async function getGroupMetadataCached(jid, sock) {
@@ -349,6 +350,51 @@ export default async function messageHandler(m, sock,) {
             from,
             mentionJid
         });
+    }
+
+    // KONTROL GRUP NATURAL VIA STEVIA (mis. "stevia nyalakan notif", "stevia tutup grup", "stevia nyalakan antibot")
+    if (!handledByRule) {
+        const steviaGroupCtrl = parseSteviaGroupControl(text);
+        if (steviaGroupCtrl) {
+            const grpBurst = recordCommandBurst(from, temperKey, senderName);
+            if (grpBurst.silent) return;
+            if (grpBurst.annoyed && grpBurst.reply) {
+                await sendTemperReply({ sock, msg, from, temper: grpBurst });
+                if (grpBurst.block) return;
+            }
+            if (steviaGroupCtrl.cmd === 'adminmenu') {
+                await adminMenuCommand({ sock, msg, from, mentionJid: senderJid });
+                return;
+            }
+            if (!isGroup) {
+                return sock.sendMessage(from, {
+                    text: '✨ *Kontrol Grup Stevia*\n> Perintah kontrol grup hanya bisa dipakai di dalam grup ya.'
+                }, { quoted: msg });
+            }
+            const execMsg = buildSyntheticGroupMsg(msg, steviaGroupCtrl);
+            if (['tagall', 'hidetag'].includes(steviaGroupCtrl.cmd)) {
+                return await groupTagHandler({
+                    sock,
+                    msg: execMsg,
+                    from,
+                    cmd: steviaGroupCtrl.cmd,
+                    args: steviaGroupCtrl.args,
+                    groupId: from
+                });
+            }
+            await handleGroupFeatures({
+                sock,
+                msg: execMsg,
+                cmd: steviaGroupCtrl.cmd,
+                args: steviaGroupCtrl.args,
+                metadata,
+                isGroup,
+                isAdmin,
+                isBotAdmin,
+                reply
+            });
+            return;
+        }
     }
 
     const groupResult = await handleGroupFeatures({
