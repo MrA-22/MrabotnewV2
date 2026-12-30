@@ -3053,7 +3053,7 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
 
     const runSing = async () => {
         markUserTaskStart(from, senderJid, 'nyanyi');
-        const stopRecording = startBriefRecordingPresence(sock, from);
+        let stopRecording = startBriefRecordingPresence(sock, from);
         try {
             await sock.sendMessage(from, { react: { text: '🎤', key: msg.key } }).catch(() => {});
             const song = await resolveSingSongReff({ chatId: from, query: singIntent.query });
@@ -3065,7 +3065,24 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
             // 1. Prefer real Singing Voice Conversion (Seed-VC + Demucs) if installed on VPS
             if (isSvcReady()) {
                 try {
-                    const svcAudio = await synthesizeSteviaSingingCoverSvc({ song, targetDurationSec: 30 });
+                    let wasQueued = false;
+                    const svcAudio = await synthesizeSteviaSingingCoverSvc({
+                        song,
+                        targetDurationSec: 30,
+                        onQueued: (pos) => {
+                            wasQueued = true;
+                            stopRecording?.();
+                            stopRecording = null;
+                            console.log(`⏳ Antrean nyanyi SVC #${pos} untuk "${song.title}"`);
+                            sock.sendMessage(from, { react: { text: '⏳', key: msg.key } }).catch(() => {});
+                        },
+                        onStart: () => {
+                            if (wasQueued) {
+                                sock.sendMessage(from, { react: { text: '🎤', key: msg.key } }).catch(() => {});
+                                stopRecording = startBriefRecordingPresence(sock, from);
+                            }
+                        }
+                    });
                     if (svcAudio?.buffer?.length >= 4000) {
                         finalAudio = svcAudio;
                         engineLabel = svcAudio.fromCache ? 'seed-vc (cache)' : 'seed-vc';
