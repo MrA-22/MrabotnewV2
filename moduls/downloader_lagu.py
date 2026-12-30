@@ -54,6 +54,9 @@ if not direct_url and query.startswith(("http://", "https://")):
 if not fallback_title and query:
     fallback_title = query
 
+if not direct_url and not query and fallback_title:
+    query = fallback_title
+
 if not direct_url and not query:
     print("::ERROR::Query atau URL kosong", flush=True)
     sys.exit(1)
