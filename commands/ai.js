@@ -3064,16 +3064,25 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
             });
             stopRecording?.();
 
+            if (!vn?.buffer || vn.buffer.length < 2000 || (typeof vn.durationSec === 'number' && vn.durationSec > 0 && vn.durationSec < 1.5)) {
+                throw new Error(`File audio hasil nyanyi terlalu pendek (${vn?.buffer?.length || 0} bytes, ${vn?.durationSec || 0}s).`);
+            }
+
             const state = groupNimbrungState.get(from) || { lastAiAt: 0, msgCount: 0 };
             state.lastAiAt = Date.now();
             state.msgCount = 0;
             groupNimbrungState.set(from, state);
 
-            await sock.sendMessage(from, {
+            const audioPayload = {
                 audio: vn.buffer,
-                mimetype: vn.mimetype,
+                mimetype: 'audio/ogg; codecs=opus',
                 ptt: true
-            }, { quoted: msg });
+            };
+            if (vn.durationSec > 0) audioPayload.seconds = Math.max(1, Math.round(vn.durationSec));
+            if (vn.waveform) audioPayload.waveform = vn.waveform;
+
+            await sock.sendMessage(from, audioPayload, { quoted: msg });
+            console.log(`🎤 Stevia nyanyi terkirim [${vn.engine} · ${vn.durationSec ? `${vn.durationSec.toFixed(1)}s` : 'cache'} · ${vn.buffer.length} bytes] "${song.title}"`);
 
             const infoText = song.fallbackUsed && song.requestedQuery
                 ? `🎤 Lirik *${song.requestedQuery}* belum ketemu nih, jadi aku nyanyiin reff *${song.title} — ${song.artist}* versi suara Stevia ✨`
