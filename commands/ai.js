@@ -3068,7 +3068,7 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
                 const cachedSvc = isSvcCoverCached(song);
                 if (!cachedSvc) {
                     await sock.sendMessage(from, {
-                        text: `🎤 Bentar yaa, lagi rekaman cover akustik *${song.title}* pakai suara Stevia (±1–2 menit buat lagu baru)...`
+                        text: `🎤 Bentar yaa, lagi rekaman cover *${song.title}* pakai nada asli & suara Stevia (Seed-VC, ±1–2 menit buat lagu baru)...`
                     }, { quoted: msg }).catch(() => {});
                 }
                 try {
@@ -3076,14 +3076,28 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
                     if (svcAudio?.buffer?.length >= 4000) {
                         finalAudio = svcAudio;
                         engineLabel = svcAudio.fromCache ? 'seed-vc (cache)' : 'seed-vc';
-                        backingLabel = 'Cover Akustik (Seed-VC)';
+                        backingLabel = svcAudio.sourceTitle && /cover|akustik|acoustic|gitar/i.test(svcAudio.sourceTitle)
+                            ? 'Cover Akustik (Seed-VC)'
+                            : 'Cover Vokal (Seed-VC)';
+                    } else {
+                        throw new Error('Hasil audio Seed-VC kosong atau terlalu pendek.');
                     }
                 } catch (svcErr) {
-                    console.warn('⚠️ SVC Seed-VC gagal, fallback ke F5-TTS + gitar akustik:', svcErr.message);
+                    const allowTtsFallback = String(process.env.SVC_FALLBACK_TTS || 'false').trim().toLowerCase() === 'true';
+                    console.error('❌ SVC Seed-VC gagal:', svcErr.message);
+                    if (!allowTtsFallback) {
+                        stopRecording?.();
+                        const shortErr = String(svcErr?.message || 'error tidak diketahui').replace(/\s+/g, ' ').slice(0, 220);
+                        await sock.sendMessage(from, {
+                            text: `⚠️ Maaf yaa, gagal bikin VN nyanyi pakai *Seed-VC* untuk *${song.title}*.\n> Alasan: ${shortErr}\n\n_(Nggak aku kirim versi baca F5-TTS biar nggak kayak baca puisi. Cek *pm2 logs mrabot* untuk detailnya.)_`
+                        }, { quoted: msg }).catch(() => {});
+                        return;
+                    }
+                    console.warn('⚠️ SVC_FALLBACK_TTS=true aktif, fallback ke F5-TTS + gitar akustik.');
                 }
             }
 
-            // 2. Graceful fallback: F5-TTS + acoustic karaoke guitar (or Karplus-Strong guitar)
+            // 2. Fallback only when SVC is NOT installed yet (or SVC_FALLBACK_TTS=true)
             if (!finalAudio) {
                 const vn = await synthesizeVoiceNoteOpus(song.reff, {
                     sid: prefs.speakerId,
