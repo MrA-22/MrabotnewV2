@@ -8,6 +8,7 @@ node_modules
 models
 database/tts_cache
 database/sing_karaoke_cache
+database/sing_svc_cache
 database/tts_context_pools.json
 database/stevia_temper_state.json
 database/private_intro_sent.json

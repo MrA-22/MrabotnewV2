@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""
+Stevia Singing Voice Conversion (SVC) Runner
+Pipeline:
+  1. Demucs (htdemucs, 2 stems) separates the ~30s acoustic cover clip into vocals.wav + no_vocals.wav (guitar)
+  2. Seed-VC zero-shot SVC (--f0-condition True) converts vocals.wav into Stevia's voice using ref.wav
+     while preserving exact melody, pitch, vibrato, and rhythm!
+Outputs a single JSON line to stdout:
+  {"ok": true, "vocals": "...", "instrumental": "...", "converted": "..."}
+or:
+  {"ok": false, "error": "..."}
+"""
+
+import argparse
+import glob
+import json
+import os
+import runpy
+import shutil
+import subprocess
+import sys
+import traceback
+from pathlib import Path
+
+
+def log_err(msg: str):
+    sys.stderr.write(f"[SVC] {msg}\n")
+    sys.stderr.flush()
+
+
+def find_demucs_stems(demucs_out_dir: Path, input_stem_name: str):
+    candidates = [
+        demucs_out_dir / "htdemucs" / input_stem_name,
+        demucs_out_dir / "htdemucs_ft" / input_stem_name,
+        demucs_out_dir / "mdx_extra" / input_stem_name,
+    ]
+    for d in candidates:
+        voc = d / "vocals.wav"
+        novoc = d / "no_vocals.wav"
+        if voc.is_file() and novoc.is_file():
+            return str(voc), str(novoc)
+
+    # Fallback recursive search
+    vocs = list(demucs_out_dir.rglob("vocals.wav"))
+    if vocs:
+        parent = vocs[0].parent
+        novoc = parent / "no_vocals.wav"
+        if novoc.is_file():
+            return str(vocs[0]), str(novoc)
+    raise FileNotFoundError(f"Output stem Demucs (vocals.wav / no_vocals.wav) tidak ditemukan di {demucs_out_dir}")
+
+
+TORCHAUDIO_SF_PATCH = r"""
+import os, runpy, sys
+from pathlib import Path
+
+try:
+    import numpy as np
+    import soundfile as sf
+    import torch
+    import torchaudio
+
+    _orig_load = torchaudio.load
+    def _sf_load(uri, frame_offset=0, num_frames=-1, normalize=True, channels_first=True, format=None, buffer_size=4096, backend=None):
+        target = os.fspath(uri) if isinstance(uri, os.PathLike) else uri
+        try:
+            data, sr = sf.read(target, dtype="float32", always_2d=True)
+        except Exception:
+            try:
+                from pydub import AudioSegment
+                seg = AudioSegment.from_file(target, format=format)
+                sr = int(seg.frame_rate)
+                arr = np.array(seg.get_array_of_samples(), dtype=np.float32)
+                max_val = float(1 << (8 * seg.sample_width - 1))
+                if max_val > 0:
+                    arr = arr / max_val
+                ch = max(1, int(seg.channels))
+                data = arr.reshape((-1, ch))
+            except Exception:
+                return _orig_load(uri, frame_offset=frame_offset, num_frames=num_frames, normalize=normalize, channels_first=channels_first, format=format, buffer_size=buffer_size, backend=backend)
+        if frame_offset:
+            data = data[int(frame_offset):]
+        if num_frames is not None and int(num_frames) > 0:
+            data = data[:int(num_frames)]
+        tensor = torch.from_numpy(np.ascontiguousarray(data.T if channels_first else data))
+        return tensor, int(sr)
+
+    _orig_save = torchaudio.save
+    def _sf_save(uri, src, sample_rate, channels_first=True, compression=None, format=None, encoding=None, bits_per_sample=None, buffer_size=4096, backend=None):
+        try:
+            arr = src.detach().cpu().numpy() if hasattr(src, "detach") else np.asarray(src)
+            if arr.ndim == 2 and channels_first:
+                arr = arr.T
+            arr = np.clip(arr, -1.0, 1.0)
+            target = os.fspath(uri) if isinstance(uri, os.PathLike) else uri
+            subtype = None
+            if bits_per_sample == 16:
+                subtype = "PCM_16"
+            elif bits_per_sample == 24:
+                subtype = "PCM_24"
+            elif bits_per_sample == 32:
+                subtype = "FLOAT"
+            sf.write(target, arr, int(sample_rate), subtype=subtype, format=format)
+        except Exception:
+            return _orig_save(uri, src, sample_rate, channels_first=channels_first, compression=compression, format=format, encoding=encoding, bits_per_sample=bits_per_sample, buffer_size=buffer_size, backend=backend)
+
+    torchaudio.load = _sf_load
+    torchaudio.save = _sf_save
+    if hasattr(torchaudio, "load_with_torchcodec"):
+        torchaudio.load_with_torchcodec = _sf_load
+    if hasattr(torchaudio, "save_with_torchcodec"):
+        torchaudio.save_with_torchcodec = _sf_save
+except Exception as _exc:
+    sys.stderr.write(f"[SVC-AudioPatch] Note patch torchaudio: {_exc}\n")
+"""
+
+
+def run_demucs(input_wav: Path, demucs_out_dir: Path, threads: int, model: str = "htdemucs"):
+    demucs_out_dir.mkdir(parents=True, exist_ok=True)
+    bootstrap = TORCHAUDIO_SF_PATCH + """
+sys.argv = ["demucs"] + sys.argv[1:]
+runpy.run_module("demucs", run_name="__main__")
+"""
+    cmd = [
+        sys.executable, "-c", bootstrap,
+        "-n", model,
+        "--two-stems=vocals",
+        "--device", "cpu",
+        "-j", str(max(1, min(8, threads))),
+        "-o", str(demucs_out_dir),
+        str(input_wav),
+    ]
+    log_err(f"Menjalankan Demucs ({model}) dengan {threads} thread...")
+    env = os.environ.copy()
+    env.setdefault("OMP_NUM_THREADS", str(max(1, threads)))
+    env.setdefault("MKL_NUM_THREADS", str(max(1, threads)))
+    env.setdefault("CUDA_VISIBLE_DEVICES", "")
+    proc = subprocess.run(cmd, stdout=sys.stderr, stderr=sys.stderr, env=env, check=False)
+    if proc.returncode != 0:
+        raise RuntimeError(f"Demucs gagal (kode {proc.returncode}).")
+    return find_demucs_stems(demucs_out_dir, input_wav.stem)
+
+
+def run_seedvc_subprocess(
+    seedvc_dir: Path,
+    source_vocals: str,
+    ref_audio: str,
+    vc_out_dir: Path,
+    steps: int,
+    auto_f0_adjust: bool,
+    semitone_shift: int,
+    cfg_rate: float,
+    threads: int,
+):
+    vc_out_dir.mkdir(parents=True, exist_ok=True)
+    inference_py = seedvc_dir / "inference.py"
+    if not inference_py.is_file():
+        raise FileNotFoundError(f"Seed-VC inference.py tidak ditemukan di {seedvc_dir}")
+
+    bootstrap = TORCHAUDIO_SF_PATCH + """
+seed_dir = Path(sys.argv[1]).resolve()
+os.chdir(str(seed_dir))
+sys.path.insert(0, str(seed_dir))
+sys.argv = [str(seed_dir / "inference.py")] + sys.argv[2:]
+runpy.run_path(str(seed_dir / "inference.py"), run_name="__main__")
+"""
+
+    inf_args = [
+        "--source", str(Path(source_vocals).resolve()),
+        "--target", str(Path(ref_audio).resolve()),
+        "--output", str(vc_out_dir.resolve()),
+        "--diffusion-steps", str(max(8, min(50, int(steps)))),
+        "--length-adjust", "1.0",
+        "--inference-cfg-rate", str(cfg_rate),
+        "--f0-condition", "True",
+        "--auto-f0-adjust", "True" if auto_f0_adjust else "False",
+        "--semi-tone-shift", str(int(semitone_shift)),
+        "--fp16", "False",
+    ]
+
+    env = os.environ.copy()
+    env.setdefault("OMP_NUM_THREADS", str(max(1, threads)))
+    env.setdefault("MKL_NUM_THREADS", str(max(1, threads)))
+    env.setdefault("CUDA_VISIBLE_DEVICES", "")
+
+    log_err(f"Menjalankan Seed-VC (steps={steps}, auto_f0={auto_f0_adjust}, semi={semitone_shift}, threads={threads})...")
+    proc = subprocess.run(
+        [sys.executable, "-c", bootstrap, str(seedvc_dir)] + inf_args,
+        stdout=sys.stderr,
+        stderr=sys.stderr,
+        env=env,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"Seed-VC gagal (kode {proc.returncode}).")
+
+    wavs = sorted(
+        (Path(p) for p in glob.glob(str(vc_out_dir / "**" / "*.wav"), recursive=True)),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    if not wavs:
+        raise FileNotFoundError(f"Seed-VC tidak menghasilkan file WAV di {vc_out_dir}")
+    return str(wavs[0])
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Stevia Singing Voice Conversion (Demucs + Seed-VC)")
+    parser.add_argument("--input", required=True, help="Path klip lagu cover akustik (~30s)")
+    parser.add_argument("--ref", required=True, help="Path ref.wav suara Stevia")
+    parser.add_argument("--out-dir", required=True, help="Direktori output sementara")
+    parser.add_argument("--seedvc-dir", default="./models/seed-vc")
+    parser.add_argument("--demucs-model", default="htdemucs")
+    parser.add_argument("--steps", type=int, default=18)
+    parser.add_argument("--threads", type=int, default=6)
+    parser.add_argument("--cfg", type=float, default=0.7)
+    parser.add_argument("--auto-f0-adjust", default="false")
+    parser.add_argument("--semitone", type=int, default=0)
+    args = parser.parse_args()
+
+    try:
+        input_wav = Path(args.input).expanduser().resolve()
+        ref_wav = Path(args.ref).expanduser().resolve()
+        out_dir = Path(args.out_dir).expanduser().resolve()
+        seedvc_dir = Path(args.seedvc_dir).expanduser().resolve()
+
+        if not input_wav.is_file():
+            raise FileNotFoundError(f"Input audio tidak ditemukan: {input_wav}")
+        if not ref_wav.is_file():
+            raise FileNotFoundError(f"Ref audio tidak ditemukan: {ref_wav}")
+
+        out_dir.mkdir(parents=True, exist_ok=True)
+        demucs_dir = out_dir / "demucs"
+        vc_dir = out_dir / "vc"
+
+        vocals_path, instrumental_path = run_demucs(input_wav, demucs_dir, args.threads, args.demucs_model)
+        auto_f0 = str(args.auto_f0_adjust).strip().lower() in ("1", "true", "yes", "ya")
+        converted_path = run_seedvc_subprocess(
+            seedvc_dir=seedvc_dir,
+            source_vocals=vocals_path,
+            ref_audio=str(ref_wav),
+            vc_out_dir=vc_dir,
+            steps=args.steps,
+            auto_f0_adjust=auto_f0,
+            semitone_shift=args.semitone,
+            cfg_rate=args.cfg,
+            threads=args.threads,
+        )
+
+        # Copy final artifacts to predictable filenames inside out_dir
+        final_voc = out_dir / "stevia_vocals.wav"
+        final_inst = out_dir / "acoustic_instrumental.wav"
+        shutil.copy2(converted_path, final_voc)
+        shutil.copy2(instrumental_path, final_inst)
+
+        sys.stdout.write(json.dumps({
+            "ok": True,
+            "vocals": str(final_voc),
+            "instrumental": str(final_inst),
+            "source_vocals": vocals_path,
+        }) + "\n")
+        sys.stdout.flush()
+    except Exception as exc:
+        log_err(traceback.format_exc().strip())
+        sys.stdout.write(json.dumps({"ok": False, "error": str(exc)}) + "\n")
+        sys.stdout.flush()
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

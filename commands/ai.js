@@ -43,7 +43,10 @@ import {
 import {
     parseSingIntent,
     resolveSingSongReff,
-    mixVoiceWithAcousticGuitar
+    mixVoiceWithAcousticGuitar,
+    isSvcReady,
+    isSvcCoverCached,
+    synthesizeSteviaSingingCoverSvc
 } from '../lib/steviaSing.js';
 import {
     parseTodoAddRequest,
@@ -3055,31 +3058,59 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
         try {
             await sock.sendMessage(from, { react: { text: '🎤', key: msg.key } }).catch(() => {});
             const song = await resolveSingSongReff({ chatId: from, query: singIntent.query });
-            const vn = await synthesizeVoiceNoteOpus(song.reff, {
-                sid: prefs.speakerId,
-                speed: 0.88,
-                emotion: 'singing',
-                pauseMs: 280,
-                maxChars: 480,
-                priority: 'high'
-            });
 
-            if (!vn?.buffer || vn.buffer.length < 2000 || (typeof vn.durationSec === 'number' && vn.durationSec > 0 && vn.durationSec < 1.5)) {
-                throw new Error(`File audio hasil nyanyi terlalu pendek (${vn?.buffer?.length || 0} bytes, ${vn?.durationSec || 0}s).`);
+            let finalAudio = null;
+            let engineLabel = '';
+            let backingLabel = '';
+
+            // 1. Prefer real Singing Voice Conversion (Seed-VC + Demucs) if installed on VPS
+            if (isSvcReady()) {
+                const cachedSvc = isSvcCoverCached(song);
+                if (!cachedSvc) {
+                    await sock.sendMessage(from, {
+                        text: `🎤 Bentar yaa, lagi rekaman cover akustik *${song.title}* pakai suara Stevia (±1–2 menit buat lagu baru)...`
+                    }, { quoted: msg }).catch(() => {});
+                }
+                try {
+                    const svcAudio = await synthesizeSteviaSingingCoverSvc({ song, targetDurationSec: 30 });
+                    if (svcAudio?.buffer?.length >= 4000) {
+                        finalAudio = svcAudio;
+                        engineLabel = svcAudio.fromCache ? 'seed-vc (cache)' : 'seed-vc';
+                        backingLabel = 'Cover Akustik (Seed-VC)';
+                    }
+                } catch (svcErr) {
+                    console.warn('⚠️ SVC Seed-VC gagal, fallback ke F5-TTS + gitar akustik:', svcErr.message);
+                }
             }
 
-            let finalAudio = vn;
-            let backingLabel = '';
-            try {
-                const mixed = await mixVoiceWithAcousticGuitar({ voiceBuffer: vn.buffer, song });
-                if (mixed?.buffer?.length >= 2000) {
-                    finalAudio = mixed;
-                    backingLabel = mixed.backingType === 'karaoke'
-                        ? 'Karaoke Gitar Akustik'
-                        : 'Gitar Akustik';
+            // 2. Graceful fallback: F5-TTS + acoustic karaoke guitar (or Karplus-Strong guitar)
+            if (!finalAudio) {
+                const vn = await synthesizeVoiceNoteOpus(song.reff, {
+                    sid: prefs.speakerId,
+                    speed: 0.88,
+                    emotion: 'singing',
+                    pauseMs: 280,
+                    maxChars: 480,
+                    priority: 'high'
+                });
+
+                if (!vn?.buffer || vn.buffer.length < 2000 || (typeof vn.durationSec === 'number' && vn.durationSec > 0 && vn.durationSec < 1.5)) {
+                    throw new Error(`File audio hasil nyanyi terlalu pendek (${vn?.buffer?.length || 0} bytes, ${vn?.durationSec || 0}s).`);
                 }
-            } catch (mixErr) {
-                console.warn('⚠️ Mix gitar akustik gagal, kirim suara Stevia polos:', mixErr.message);
+
+                finalAudio = vn;
+                engineLabel = vn.engine || 'f5-tts';
+                try {
+                    const mixed = await mixVoiceWithAcousticGuitar({ voiceBuffer: vn.buffer, song });
+                    if (mixed?.buffer?.length >= 2000) {
+                        finalAudio = mixed;
+                        backingLabel = mixed.backingType === 'karaoke'
+                            ? 'Karaoke Gitar Akustik'
+                            : 'Gitar Akustik';
+                    }
+                } catch (mixErr) {
+                    console.warn('⚠️ Mix gitar akustik gagal, kirim suara Stevia polos:', mixErr.message);
+                }
             }
             stopRecording?.();
 
@@ -3097,12 +3128,17 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
             if (finalAudio.waveform) audioPayload.waveform = finalAudio.waveform;
 
             await sock.sendMessage(from, audioPayload, { quoted: msg });
-            console.log(`🎤 Stevia nyanyi terkirim [${vn.engine} · ${backingLabel || 'vocal-only'} · ${finalAudio.durationSec ? `${finalAudio.durationSec.toFixed(1)}s` : 'cache'} · ${finalAudio.buffer.length} bytes] "${song.title}"`);
+            console.log(`🎤 Stevia nyanyi terkirim [${engineLabel} · ${backingLabel || 'vocal-only'} · ${finalAudio.durationSec ? `${finalAudio.durationSec.toFixed(1)}s` : 'cache'} · ${finalAudio.buffer.length} bytes] "${song.title}"`);
 
+            const isSvcUsed = finalAudio.engine === 'seed-vc';
             const backingLine = backingLabel ? ` + ${backingLabel}` : '';
-            const infoText = song.fallbackUsed && song.requestedQuery
-                ? `🎤 Lirik *${song.requestedQuery}* belum ketemu nih, jadi aku bawain reff *${song.title} — ${song.artist}*${backingLine} ✨`
-                : `🎤 *${song.title}* — _${song.artist}_\n> Bagian reff versi suara Stevia${backingLine} ✨`;
+            const infoText = isSvcUsed
+                ? (song.fallbackUsed && song.requestedQuery
+                    ? `🎤 Lagu *${song.requestedQuery}* belum ketemu liriknya, jadi aku bawain cover akustik *${song.title} — ${song.artist}* · Suara Stevia (Seed-VC) ✨`
+                    : `🎤 *${song.title}* — _${song.artist}_\n> Reff cover akustik · Suara Stevia (Seed-VC) ✨`)
+                : (song.fallbackUsed && song.requestedQuery
+                    ? `🎤 Lirik *${song.requestedQuery}* belum ketemu nih, jadi aku bawain reff *${song.title} — ${song.artist}*${backingLine} ✨`
+                    : `🎤 *${song.title}* — _${song.artist}_\n> Bagian reff versi suara Stevia${backingLine} ✨`);
             await sock.sendMessage(from, { text: infoText }, { quoted: msg }).catch(() => {});
         } catch (err) {
             stopRecording?.();
