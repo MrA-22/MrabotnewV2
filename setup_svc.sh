@@ -42,26 +42,31 @@ else
 fi
 
 echo "=== [4/5] Memasang PyTorch CPU + Demucs + dependensi Seed-VC ==="
-INSTALL_CMD=""
+REQ_FILTERED="${MODELS_DIR}/seedvc_cpu_requirements.txt"
+if [ -f "${SEEDVC_DIR}/requirements.txt" ]; then
+  grep -vE '^\s*(#|$|torch|torchvision|torchaudio|sounddevice|--pre|--index-url|--extra-index-url)' "${SEEDVC_DIR}/requirements.txt" > "$REQ_FILTERED" || true
+fi
+
 if command -v uv >/dev/null 2>&1; then
   uv pip install --python "$PY" --upgrade pip wheel setuptools
   if ! uv pip install --python "$PY" torch torchaudio --index-url https://download.pytorch.org/whl/cpu; then
     uv pip install --python "$PY" torch torchaudio
   fi
-  uv pip install --python "$PY" demucs soundfile pydub librosa numpy scipy einops transformers huggingface_hub omegaconf hydra-core munch pyyaml funasr descript-audio-codec julius || true
-  if [ -f "${SEEDVC_DIR}/requirements.txt" ]; then
-    uv pip install --python "$PY" -r "${SEEDVC_DIR}/requirements.txt" || true
+  uv pip install --python "$PY" demucs soundfile pydub librosa numpy scipy einops transformers huggingface_hub omegaconf hydra-core munch pyyaml funasr descript-audio-codec julius python-dotenv accelerate || true
+  if [ -s "$REQ_FILTERED" ]; then
+    uv pip install --python "$PY" -r "$REQ_FILTERED" || true
   fi
 else
   "$PY" -m pip install --upgrade pip wheel setuptools
   if ! "$PY" -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu; then
     "$PY" -m pip install torch torchaudio
   fi
-  "$PY" -m pip install demucs soundfile pydub librosa numpy scipy einops transformers huggingface_hub omegaconf hydra-core munch pyyaml funasr descript-audio-codec julius || true
-  if [ -f "${SEEDVC_DIR}/requirements.txt" ]; then
-    "$PY" -m pip install -r "${SEEDVC_DIR}/requirements.txt" || true
+  "$PY" -m pip install demucs soundfile pydub librosa numpy scipy einops transformers huggingface_hub omegaconf hydra-core munch pyyaml funasr descript-audio-codec julius python-dotenv accelerate || true
+  if [ -s "$REQ_FILTERED" ]; then
+    "$PY" -m pip install -r "$REQ_FILTERED" || true
   fi
 fi
+rm -f "$REQ_FILTERED"
 
 echo "=== [5/5] Verifikasi instalasi Demucs & Seed-VC ==="
 "$PY" - "$SEEDVC_DIR" <<'PYEOF'

@@ -343,63 +343,115 @@
           </div>
         </div>
 
-        <!-- Manajemen Blokir Call & Cache Voice Note -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <!-- Daftar Nomor Terblokir (Spam Call) -->
-          <div class="bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-col justify-between gap-4">
+        <!-- Daftar Nomor Terblokir (Spam Call) -->
+        <div class="bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-col justify-between gap-4">
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-semibold text-[#0F172A]">Daftar Nomor Terblokir (Spam Call)</h2>
+                <p class="mt-0.5 text-xs text-[#64748B]">Nomor yang terblokir otomatis karena spam call/video call 5x berturut-turut.</p>
+              </div>
+              <button onclick="loadSteviaConfig()" class="px-2.5 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] hover:bg-slate-50 rounded-lg shrink-0">
+                Segarkan
+              </button>
+            </div>
+            <div id="steviaBlockedList" class="mt-4 space-y-2 max-h-56 overflow-y-auto pr-1">
+              <div class="py-6 text-center text-xs text-[#64748B] border border-dashed border-[#E2E8F0] rounded-lg">Memuat daftar blokir...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Kelola & Daftar Cache Voice Note -->
+        <div class="bg-white border border-[#E2E8F0] rounded-xl p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <div class="flex items-center justify-between gap-2">
-                <div>
-                  <h2 class="text-sm font-semibold text-[#0F172A]">Daftar Nomor Terblokir (Spam Call)</h2>
-                  <p class="mt-0.5 text-xs text-[#64748B]">Nomor yang terblokir otomatis karena spam call/video call 5x berturut-turut.</p>
-                </div>
-                <button onclick="loadSteviaConfig()" class="px-2.5 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] hover:bg-slate-50 rounded-lg shrink-0">
-                  Segarkan
-                </button>
-              </div>
-              <div id="steviaBlockedList" class="mt-4 space-y-2 max-h-64 overflow-y-auto pr-1">
-                <div class="py-6 text-center text-xs text-[#64748B] border border-dashed border-[#E2E8F0] rounded-lg">Memuat daftar blokir...</div>
-              </div>
+              <h2 class="text-sm font-semibold text-[#0F172A]">Daftar Cache Voice Note (VN)</h2>
+              <p class="mt-0.5 text-xs text-[#64748B]">Putar dan hapus file VN cache yang sudah tidak dipakai: VN marah, sapaan/intro, TTS umum, cover Seed-VC, dan karaoke akustik.</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span id="vnCacheTotalBadge" class="text-xs font-medium text-[#64748B] tabular-nums">0 file · 0 KB</span>
+              <button onclick="loadVnCacheList()" class="px-2.5 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] hover:bg-slate-50 rounded-lg">
+                Segarkan Daftar
+              </button>
             </div>
           </div>
 
-          <!-- Kelola Cache Voice Note -->
-          <div class="bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-col justify-between gap-4">
-            <div>
-              <div class="flex items-center justify-between gap-2">
-                <div>
-                  <h2 class="text-sm font-semibold text-[#0F172A]">Cache Voice Note (VN)</h2>
-                  <p class="mt-0.5 text-xs text-[#64748B]">Audio instan yang otomatis dibuat saat bot menyala: 10 VN marah manggil, 10 VN marah perintah, dan VN sapaan/intro.</p>
-                </div>
-                <button onclick="manageVnCache('check', 'all')" class="px-2.5 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] hover:bg-slate-50 rounded-lg shrink-0">
-                  Cek Cache
-                </button>
-              </div>
+          <!-- Ringkasan Kategori (Klik untuk Filter) -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+            <button type="button" onclick="setVnCacheFilter('angry')" data-vncat-tile="angry" class="text-left p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-slate-100 transition-colors">
+              <div class="text-[11px] font-medium text-[#64748B]">VN Marah</div>
+              <div id="vnCacheAngryStat" class="mt-0.5 text-sm font-bold text-[#0F172A]">0 file</div>
+              <div id="vnCacheAngrySub" class="mt-0.5 text-[11px] text-[#64748B] truncate">0 KB</div>
+            </button>
+            <button type="button" onclick="setVnCacheFilter('greeting')" data-vncat-tile="greeting" class="text-left p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-slate-100 transition-colors">
+              <div class="text-[11px] font-medium text-[#64748B]">Sapaan &amp; Intro</div>
+              <div id="vnCacheGreetStat" class="mt-0.5 text-sm font-bold text-[#0F172A]">0 file</div>
+              <div id="vnCacheGreetSub" class="mt-0.5 text-[11px] text-[#64748B] truncate">0 KB</div>
+            </button>
+            <button type="button" onclick="setVnCacheFilter('tts')" data-vncat-tile="tts" class="text-left p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-slate-100 transition-colors">
+              <div class="text-[11px] font-medium text-[#64748B]">TTS Umum</div>
+              <div id="vnCacheTtsStat" class="mt-0.5 text-sm font-bold text-[#0F172A]">0 file</div>
+              <div id="vnCacheTtsSub" class="mt-0.5 text-[11px] text-[#64748B] truncate">0 KB</div>
+            </button>
+            <button type="button" onclick="setVnCacheFilter('sing_svc')" data-vncat-tile="sing_svc" class="text-left p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-slate-100 transition-colors">
+              <div class="text-[11px] font-medium text-[#64748B]">Cover Seed-VC</div>
+              <div id="vnCacheSvcStat" class="mt-0.5 text-sm font-bold text-[#0F172A]">0 file</div>
+              <div id="vnCacheSvcSub" class="mt-0.5 text-[11px] text-[#64748B] truncate">0 KB</div>
+            </button>
+            <button type="button" onclick="setVnCacheFilter('sing_karaoke')" data-vncat-tile="sing_karaoke" class="text-left p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-slate-100 transition-colors">
+              <div class="text-[11px] font-medium text-[#64748B]">Karaoke Akustik</div>
+              <div id="vnCacheKaraokeStat" class="mt-0.5 text-sm font-bold text-[#0F172A]">0 file</div>
+              <div id="vnCacheKaraokeSub" class="mt-0.5 text-[11px] text-[#64748B] truncate">0 KB</div>
+            </button>
+          </div>
 
-              <div class="mt-4 grid grid-cols-2 gap-3">
-                <div class="p-3.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC]">
-                  <div class="text-xs font-medium text-[#64748B]">VN Marah (Spam)</div>
-                  <div id="vnCacheAngryStat" class="mt-1 text-base font-bold text-[#0F172A]">0 file</div>
-                  <div id="vnCacheAngrySub" class="mt-0.5 text-[11px] text-[#64748B]">0 KB · 0 spam manggil · 0 spam perintah</div>
-                </div>
-                <div class="p-3.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC]">
-                  <div class="text-xs font-medium text-[#64748B]">VN Sapaan &amp; Intro</div>
-                  <div id="vnCacheGreetStat" class="mt-1 text-base font-bold text-[#0F172A]">0 file</div>
-                  <div id="vnCacheGreetSub" class="mt-0.5 text-[11px] text-[#64748B]">0 KB tersimpan</div>
-                </div>
-              </div>
+          <!-- Filter & Pencarian -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
+            <div class="flex flex-wrap items-center gap-1.5" id="vnCacheFilterBar">
+              <button type="button" data-vncat="all" onclick="setVnCacheFilter('all')" class="vncat-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-[#0F172A] text-white transition-colors">Semua</button>
+              <button type="button" data-vncat="angry" onclick="setVnCacheFilter('angry')" class="vncat-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 text-[#475569] hover:bg-slate-200 transition-colors">VN Marah</button>
+              <button type="button" data-vncat="greeting" onclick="setVnCacheFilter('greeting')" class="vncat-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 text-[#475569] hover:bg-slate-200 transition-colors">Sapaan</button>
+              <button type="button" data-vncat="tts" onclick="setVnCacheFilter('tts')" class="vncat-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 text-[#475569] hover:bg-slate-200 transition-colors">TTS Umum</button>
+              <button type="button" data-vncat="sing_svc" onclick="setVnCacheFilter('sing_svc')" class="vncat-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 text-[#475569] hover:bg-slate-200 transition-colors">Cover Seed-VC</button>
+              <button type="button" data-vncat="sing_karaoke" onclick="setVnCacheFilter('sing_karaoke')" class="vncat-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 text-[#475569] hover:bg-slate-200 transition-colors">Karaoke</button>
             </div>
+            <input
+              id="vnCacheSearchInput"
+              type="text"
+              oninput="renderVnCacheList()"
+              placeholder="Cari teks, nama lagu, atau file..."
+              class="w-full sm:w-64 px-3 py-1.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-slate-300"
+            />
+          </div>
 
-            <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[#F1F5F9]">
-              <button onclick="manageVnCache('clear', 'angry')" class="px-3 py-1.5 text-xs font-medium text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg transition-colors">
-                Hapus Cache Marah
-              </button>
-              <button onclick="manageVnCache('clear', 'greeting')" class="px-3 py-1.5 text-xs font-medium text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg transition-colors">
-                Hapus Cache Sapaan
-              </button>
-              <button onclick="manageVnCache('clear', 'all')" class="px-3 py-1.5 text-xs font-medium text-white bg-[#DC2626] hover:bg-[#B91C1C] rounded-lg transition-colors ml-auto">
-                Hapus Semua Cache VN
-              </button>
+          <!-- Daftar File Cache VN -->
+          <div id="vnCacheListContainer" class="border border-[#E2E8F0] rounded-lg divide-y divide-[#F1F5F9] max-h-96 overflow-y-auto">
+            <div class="py-8 text-center text-xs text-[#64748B]">Memuat daftar cache VN...</div>
+          </div>
+
+          <!-- Tombol Hapus Massal -->
+          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[#F1F5F9]">
+            <button type="button" id="vnCacheClearActiveBtn" onclick="confirmClearVnCache(activeVnCacheFilter)" class="hidden px-3 py-1.5 text-xs font-medium text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg transition-colors">
+              Hapus Kategori Ini
+            </button>
+            <button type="button" onclick="confirmClearVnCache('angry')" class="px-3 py-1.5 text-xs font-medium text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg transition-colors">
+              Hapus Marah
+            </button>
+            <button type="button" onclick="confirmClearVnCache('greeting')" class="px-3 py-1.5 text-xs font-medium text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg transition-colors">
+              Hapus Sapaan
+            </button>
+            <button type="button" onclick="confirmClearVnCache('sing_svc')" class="px-3 py-1.5 text-xs font-medium text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg transition-colors">
+              Hapus Cover
+            </button>
+            <button type="button" id="vnCacheClearAllBtn" onclick="confirmClearVnCache('all')" class="px-3 py-1.5 text-xs font-medium text-white bg-[#DC2626] hover:bg-[#B91C1C] rounded-lg transition-colors ml-auto">
+              Hapus Semua Cache VN
+            </button>
+          </div>
+          <div id="vnCacheConfirmBar" class="hidden flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#991B1B]">
+            <span id="vnCacheConfirmText">Yakin ingin menghapus cache ini?</span>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="cancelClearVnCache()" class="px-2.5 py-1 text-xs font-medium text-[#475569] bg-white border border-[#E2E8F0] hover:bg-slate-50 rounded-lg">Batal</button>
+              <button type="button" onclick="executeConfirmedClearVnCache()" class="px-2.5 py-1 text-xs font-medium text-white bg-[#DC2626] hover:bg-[#B91C1C] rounded-lg">Ya, Hapus</button>
             </div>
           </div>
         </div>
@@ -876,6 +928,7 @@
         renderSteviaChats();
         renderBlockedCallers();
         renderVnCacheStats();
+        loadVnCacheList(true);
       } catch (err) {
         showToast(err?.message || 'Gagal memuat kontrol Stevia AI.', 'error');
       }
@@ -1054,22 +1107,265 @@
       }).join('');
     }
 
+    let cachedVnItems = [];
+    let activeVnCacheFilter = 'all';
+    let pendingClearVnScope = null;
+    let vnPreviewAudio = null;
+    let playingVnId = null;
+
+    function fmtVnBytes(b) {
+      const n = Number(b) || 0;
+      if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+      return `${Math.max(1, Math.round(n / 1024))} KB`;
+    }
+
+    function fmtVnDate(ms) {
+      if (!ms) return '-';
+      try {
+        return new Date(ms).toLocaleString('id-ID', {
+          day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'
+        });
+      } catch {
+        return '-';
+      }
+    }
+
     function renderVnCacheStats() {
       const vc = cachedStevia.vnCache || {};
       const angry = vc.angry || { count: 0, callCount: 0, cmdCount: 0, totalBytes: 0 };
       const greet = vc.greeting || { count: 0, totalBytes: 0 };
-      const fmtKb = (b) => {
-        const kb = Math.round((Number(b) || 0) / 1024);
-        return kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`;
+      const tts = vc.tts || { count: 0, totalBytes: 0 };
+      const svc = vc.sing_svc || { count: 0, totalBytes: 0 };
+      const karaoke = vc.sing_karaoke || { count: 0, totalBytes: 0 };
+
+      const totalCount = vc.totalCount !== undefined
+        ? vc.totalCount
+        : (angry.count + greet.count + tts.count + svc.count + karaoke.count);
+      const totalBytes = vc.totalBytes !== undefined
+        ? vc.totalBytes
+        : (angry.totalBytes + greet.totalBytes + tts.totalBytes + svc.totalBytes + karaoke.totalBytes);
+
+      const setText = (id, txt) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = txt;
       };
-      const angryEl = document.getElementById('vnCacheAngryStat');
-      const angrySub = document.getElementById('vnCacheAngrySub');
-      const greetEl = document.getElementById('vnCacheGreetStat');
-      const greetSub = document.getElementById('vnCacheGreetSub');
-      if (angryEl) angryEl.textContent = `${angry.count || 0} file`;
-      if (angrySub) angrySub.textContent = `${fmtKb(angry.totalBytes)} · ${angry.callCount || 0} spam manggil · ${angry.cmdCount || 0} spam perintah`;
-      if (greetEl) greetEl.textContent = `${greet.count || 0} file`;
-      if (greetSub) greetSub.textContent = `${fmtKb(greet.totalBytes)} tersimpan`;
+
+      setText('vnCacheTotalBadge', `${totalCount} file · ${totalBytes > 0 ? fmtVnBytes(totalBytes) : '0 KB'}`);
+      setText('vnCacheAngryStat', `${angry.count || 0} file`);
+      setText('vnCacheAngrySub', `${angry.totalBytes ? fmtVnBytes(angry.totalBytes) : '0 KB'} · ${angry.callCount || 0} call · ${angry.cmdCount || 0} cmd`);
+      setText('vnCacheGreetStat', `${greet.count || 0} file`);
+      setText('vnCacheGreetSub', `${greet.totalBytes ? fmtVnBytes(greet.totalBytes) : '0 KB'}`);
+      setText('vnCacheTtsStat', `${tts.count || 0} file`);
+      setText('vnCacheTtsSub', `${tts.totalBytes ? fmtVnBytes(tts.totalBytes) : '0 KB'}`);
+      setText('vnCacheSvcStat', `${svc.count || 0} file`);
+      setText('vnCacheSvcSub', `${svc.totalBytes ? fmtVnBytes(svc.totalBytes) : '0 KB'}`);
+      setText('vnCacheKaraokeStat', `${karaoke.count || 0} file`);
+      setText('vnCacheKaraokeSub', `${karaoke.totalBytes ? fmtVnBytes(karaoke.totalBytes) : '0 KB'}`);
+    }
+
+    function setVnCacheFilter(category = 'all') {
+      activeVnCacheFilter = category || 'all';
+      document.querySelectorAll('.vncat-btn').forEach(btn => {
+        const isActive = btn.getAttribute('data-vncat') === activeVnCacheFilter;
+        btn.className = isActive
+          ? 'vncat-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-[#0F172A] text-white transition-colors'
+          : 'vncat-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 text-[#475569] hover:bg-slate-200 transition-colors';
+      });
+      document.querySelectorAll('[data-vncat-tile]').forEach(tile => {
+        const isActive = tile.getAttribute('data-vncat-tile') === activeVnCacheFilter;
+        tile.className = isActive
+          ? 'text-left p-3 rounded-lg border-2 border-[#0F172A] bg-slate-50 transition-colors'
+          : 'text-left p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-slate-100 transition-colors';
+      });
+      const clearActiveBtn = document.getElementById('vnCacheClearActiveBtn');
+      if (clearActiveBtn) {
+        if (activeVnCacheFilter === 'all') {
+          clearActiveBtn.classList.add('hidden');
+        } else {
+          const labels = {
+            angry: 'VN Marah',
+            greeting: 'Sapaan',
+            tts: 'TTS Umum',
+            sing_svc: 'Cover Seed-VC',
+            sing_karaoke: 'Karaoke'
+          };
+          clearActiveBtn.textContent = `Hapus Semua ${labels[activeVnCacheFilter] || activeVnCacheFilter}`;
+          clearActiveBtn.classList.remove('hidden');
+        }
+      }
+      renderVnCacheList();
+    }
+
+    function stopVnPreview() {
+      if (vnPreviewAudio) {
+        try {
+          vnPreviewAudio.pause();
+          vnPreviewAudio.src = '';
+        } catch {}
+        vnPreviewAudio = null;
+      }
+      playingVnId = null;
+      renderVnCacheList();
+    }
+
+    function togglePlayVnCache(itemId, audioUrl) {
+      if (playingVnId === itemId) {
+        stopVnPreview();
+        return;
+      }
+      if (vnPreviewAudio) {
+        try {
+          vnPreviewAudio.pause();
+          vnPreviewAudio.src = '';
+        } catch {}
+      }
+      const audio = new Audio(audioUrl);
+      vnPreviewAudio = audio;
+      playingVnId = itemId;
+      audio.onended = () => {
+        if (playingVnId === itemId) {
+          playingVnId = null;
+          vnPreviewAudio = null;
+          renderVnCacheList();
+        }
+      };
+      audio.onerror = () => {
+        showToast('Gagal memutar file audio cache VN.', 'error');
+        if (playingVnId === itemId) {
+          playingVnId = null;
+          vnPreviewAudio = null;
+          renderVnCacheList();
+        }
+      };
+      renderVnCacheList();
+      audio.play().catch(() => {
+        showToast('Browser gagal memutar audio.', 'error');
+        playingVnId = null;
+        vnPreviewAudio = null;
+        renderVnCacheList();
+      });
+    }
+
+    function renderVnCacheList() {
+      const container = document.getElementById('vnCacheListContainer');
+      if (!container) return;
+      const q = String(document.getElementById('vnCacheSearchInput')?.value || '').trim().toLowerCase();
+
+      const filtered = cachedVnItems.filter(item => {
+        if (activeVnCacheFilter !== 'all' && item.category !== activeVnCacheFilter) return false;
+        if (!q) return true;
+        return (
+          String(item.title || '').toLowerCase().includes(q)
+          || String(item.filename || '').toLowerCase().includes(q)
+          || String(item.categoryLabel || '').toLowerCase().includes(q)
+        );
+      });
+
+      if (!filtered.length) {
+        container.innerHTML = `<div class="py-8 text-center text-xs text-[#64748B]">Tidak ada file cache VN${q ? ' yang cocok dengan pencarian' : ' di kategori ini'}.</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(item => {
+        const isPlaying = playingVnId === item.id;
+        const safeIdAttr = escapeHtml(item.id).replace(/'/g, '&#39;');
+        const safeUrlAttr = escapeHtml(item.url).replace(/'/g, '&#39;');
+        const metaLine = `${escapeHtml(item.categoryLabel)} · ${fmtVnBytes(item.size)} · ${escapeHtml(fmtVnDate(item.mtimeMs))}`;
+        return `
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-3 hover:bg-[#F8FAFC] transition-colors">
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-semibold text-[#0F172A] truncate" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div>
+              <div class="mt-0.5 text-[11px] text-[#64748B] truncate">${metaLine} · <span class="font-mono text-[10px]">${escapeHtml(item.filename)}</span></div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onclick="togglePlayVnCache('${safeIdAttr}', '${safeUrlAttr}')"
+                class="px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${isPlaying ? 'bg-[#0F172A] text-white border-[#0F172A]' : 'bg-white text-[#0F172A] border-[#E2E8F0] hover:bg-slate-50'}"
+              >
+                ${isPlaying ? 'Berhenti' : 'Putar'}
+              </button>
+              <button
+                type="button"
+                onclick="deleteSingleVnCache('${safeIdAttr}')"
+                class="px-2.5 py-1.5 text-xs font-medium text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg transition-colors whitespace-nowrap"
+              >
+                Hapus
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function loadVnCacheList(silent = false) {
+      try {
+        const res = await fetchJson('/api/stevia-vn-cache?category=all&limit=400');
+        cachedVnItems = Array.isArray(res.items) ? res.items : [];
+        if (res.stats) {
+          cachedStevia.vnCache = res.stats;
+          renderVnCacheStats();
+        }
+        renderVnCacheList();
+        if (!silent) {
+          showToast(`Daftar cache VN dimuat: ${cachedVnItems.length} file.`);
+        }
+      } catch (err) {
+        const container = document.getElementById('vnCacheListContainer');
+        if (container) {
+          container.innerHTML = `<div class="py-8 text-center text-xs text-[#DC2626]">Gagal memuat daftar cache VN: ${escapeHtml(err?.message || 'Error')}</div>`;
+        }
+        if (!silent) showToast(err?.message || 'Gagal memuat daftar cache VN.', 'error');
+      }
+    }
+
+    async function deleteSingleVnCache(itemId) {
+      try {
+        if (playingVnId === itemId) stopVnPreview();
+        const res = await fetchJson('/api/stevia-vn-cache', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'delete', id: itemId })
+        });
+        cachedVnItems = cachedVnItems.filter(it => it.id !== itemId);
+        if (res.stats) {
+          cachedStevia.vnCache = res.stats;
+          renderVnCacheStats();
+        }
+        renderVnCacheList();
+        showToast(`Cache VN dihapus: ${res.filename || itemId}`);
+      } catch (err) {
+        showToast(err?.message || 'Gagal menghapus file cache VN.', 'error');
+      }
+    }
+
+    function confirmClearVnCache(scope = 'all') {
+      const labels = {
+        all: 'SEMUA file cache VN (marah, sapaan, TTS, cover, dan karaoke)',
+        angry: 'semua cache VN Marah',
+        greeting: 'semua cache VN Sapaan & Intro',
+        tts: 'semua cache TTS Umum',
+        sing_svc: 'semua cache Cover Seed-VC',
+        sing_karaoke: 'semua cache Karaoke Akustik'
+      };
+      pendingClearVnScope = scope || 'all';
+      const bar = document.getElementById('vnCacheConfirmBar');
+      const txt = document.getElementById('vnCacheConfirmText');
+      if (txt) txt.textContent = `Yakin ingin menghapus ${labels[pendingClearVnScope] || pendingClearVnScope}?`;
+      if (bar) bar.classList.remove('hidden');
+    }
+
+    function cancelClearVnCache() {
+      pendingClearVnScope = null;
+      const bar = document.getElementById('vnCacheConfirmBar');
+      if (bar) bar.classList.add('hidden');
+    }
+
+    async function executeConfirmedClearVnCache() {
+      const scope = pendingClearVnScope || 'all';
+      cancelClearVnCache();
+      stopVnPreview();
+      await manageVnCache('clear', scope);
     }
 
     async function unblockSteviaCaller(jid) {
@@ -1096,10 +1392,11 @@
         });
         cachedStevia.vnCache = res.stats || null;
         renderVnCacheStats();
+        await loadVnCacheList(true);
         if (action === 'clear') {
           showToast(`${res.removedCount || 0} file cache VN berhasil dihapus.`);
         } else {
-          const total = (res.stats?.angry?.count || 0) + (res.stats?.greeting?.count || 0);
+          const total = res.stats?.totalCount || 0;
           showToast(`Cache VN diperiksa: ${total} file tersimpan.`);
         }
       } catch (err) {

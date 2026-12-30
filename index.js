@@ -15,7 +15,7 @@ import antiStatusMention, { rememberStatusPermission } from './lib/AntiStatus.js
 import { generateGroupEventCard } from './lib/profileCard.js'
 import { rememberContactsBatch, rememberMessagePushName, resolveMemberDisplayName } from './lib/contactCache.js'
 import { isLocalAIOnline, getOllamaConfig, detectAvailableOllamaModel, resetLocalAIChat, prewarmLocalAI } from './lib/localAI.js'
-import { prewarmTtsEngines, getTtsStatusLabel, SUPERTONIC_SPEAKER_PRESETS, getPreferredTtsEngine, isF5TtsReady, getVnCacheStats, clearVnCache } from './lib/tts.js'
+import { prewarmTtsEngines, getTtsStatusLabel, SUPERTONIC_SPEAKER_PRESETS, getPreferredTtsEngine, isF5TtsReady, getVnCacheStats, clearVnCache, listVnCacheItems, resolveVnCacheFilePath, deleteVnCacheItem } from './lib/tts.js'
 import { getSttStatus } from './lib/stt.js'
 import { startSteviaReminderScheduler } from './lib/steviaReminder.js'
 import { listBlockedCallers, removeBlockedCaller, isUserInAngryMode } from './lib/steviaTemper.js'
@@ -1356,10 +1356,59 @@ app.post("/api/stevia-unblock", async (req, res) => {
     }
 });
 
+app.get("/api/stevia-vn-cache", (req, res) => {
+    try {
+        const category = String(req.query?.category || "all").toLowerCase();
+        const limit = Number(req.query?.limit || 300);
+        const result = listVnCacheItems({ category, limit });
+        return res.json({ ok: true, ...result });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal memuat daftar cache VN" });
+    }
+});
+
+app.get("/api/stevia-vn-cache/audio", (req, res) => {
+    try {
+        const itemId = String(req.query?.id || "");
+        const resolved = resolveVnCacheFilePath(itemId);
+        if (!resolved) {
+            return res.status(404).json({ ok: false, error: "File audio cache VN tidak ditemukan" });
+        }
+        res.setHeader("Content-Type", "audio/ogg");
+        res.setHeader("Cache-Control", "no-store");
+        return res.sendFile(resolved.filePath);
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal memutar cache VN" });
+    }
+});
+
+app.delete("/api/stevia-vn-cache/item", (req, res) => {
+    try {
+        const itemId = String(req.query?.id || req.body?.id || "");
+        const result = deleteVnCacheItem(itemId);
+        console.log(`🗑️ Cache VN dihapus via dashboard: ${result.id}`);
+        return res.json(result);
+    } catch (err) {
+        const code = Number(err?.statusCode) || 500;
+        return res.status(code).json({ ok: false, error: err?.message || "Gagal menghapus file cache VN" });
+    }
+});
+
 app.post("/api/stevia-vn-cache", (req, res) => {
     try {
         const action = String(req.body?.action || "check").toLowerCase();
         const scope = String(req.body?.scope || "all").toLowerCase();
+        if (action === "list") {
+            const limit = Number(req.body?.limit || 300);
+            const result = listVnCacheItems({ category: scope, limit });
+            return res.json({ ok: true, action: "list", scope, ...result });
+        }
+        if (action === "delete") {
+            const itemId = String(req.body?.id || "");
+            const result = deleteVnCacheItem(itemId);
+            console.log(`🗑️ Cache VN dihapus via dashboard: ${result.id}`);
+            return res.json({ ...result, action: "delete" });
+        }
         if (action === "clear") {
             const { removedCount, stats } = clearVnCache(scope);
             console.log(`🧹 Cache VN (${scope}) dibersihkan via dashboard (${removedCount} file dihapus).`);
@@ -1368,7 +1417,8 @@ app.post("/api/stevia-vn-cache", (req, res) => {
         const stats = getVnCacheStats();
         return res.json({ ok: true, action: "check", scope, stats });
     } catch (err) {
-        res.status(500).json({ ok: false, error: err?.message || "Gagal mengelola cache VN" });
+        const code = Number(err?.statusCode) || 500;
+        res.status(code).json({ ok: false, error: err?.message || "Gagal mengelola cache VN" });
     }
 });
 
