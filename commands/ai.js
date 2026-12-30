@@ -42,7 +42,8 @@ import {
 } from '../lib/steviaReminder.js';
 import {
     parseSingIntent,
-    resolveSingSongReff
+    resolveSingSongReff,
+    mixVoiceWithAcousticGuitar
 } from '../lib/steviaSing.js';
 import {
     parseTodoAddRequest,
@@ -3056,17 +3057,31 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
             const song = await resolveSingSongReff({ chatId: from, query: singIntent.query });
             const vn = await synthesizeVoiceNoteOpus(song.reff, {
                 sid: prefs.speakerId,
-                speed: 0.90,
+                speed: 0.88,
                 emotion: 'singing',
-                pauseMs: 220,
+                pauseMs: 280,
                 maxChars: 480,
                 priority: 'high'
             });
-            stopRecording?.();
 
             if (!vn?.buffer || vn.buffer.length < 2000 || (typeof vn.durationSec === 'number' && vn.durationSec > 0 && vn.durationSec < 1.5)) {
                 throw new Error(`File audio hasil nyanyi terlalu pendek (${vn?.buffer?.length || 0} bytes, ${vn?.durationSec || 0}s).`);
             }
+
+            let finalAudio = vn;
+            let backingLabel = '';
+            try {
+                const mixed = await mixVoiceWithAcousticGuitar({ voiceBuffer: vn.buffer, song });
+                if (mixed?.buffer?.length >= 2000) {
+                    finalAudio = mixed;
+                    backingLabel = mixed.backingType === 'karaoke'
+                        ? 'Karaoke Gitar Akustik'
+                        : 'Gitar Akustik';
+                }
+            } catch (mixErr) {
+                console.warn('⚠️ Mix gitar akustik gagal, kirim suara Stevia polos:', mixErr.message);
+            }
+            stopRecording?.();
 
             const state = groupNimbrungState.get(from) || { lastAiAt: 0, msgCount: 0 };
             state.lastAiAt = Date.now();
@@ -3074,19 +3089,20 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
             groupNimbrungState.set(from, state);
 
             const audioPayload = {
-                audio: vn.buffer,
+                audio: finalAudio.buffer,
                 mimetype: 'audio/ogg; codecs=opus',
                 ptt: true
             };
-            if (vn.durationSec > 0) audioPayload.seconds = Math.max(1, Math.round(vn.durationSec));
-            if (vn.waveform) audioPayload.waveform = vn.waveform;
+            if (finalAudio.durationSec > 0) audioPayload.seconds = Math.max(1, Math.round(finalAudio.durationSec));
+            if (finalAudio.waveform) audioPayload.waveform = finalAudio.waveform;
 
             await sock.sendMessage(from, audioPayload, { quoted: msg });
-            console.log(`🎤 Stevia nyanyi terkirim [${vn.engine} · ${vn.durationSec ? `${vn.durationSec.toFixed(1)}s` : 'cache'} · ${vn.buffer.length} bytes] "${song.title}"`);
+            console.log(`🎤 Stevia nyanyi terkirim [${vn.engine} · ${backingLabel || 'vocal-only'} · ${finalAudio.durationSec ? `${finalAudio.durationSec.toFixed(1)}s` : 'cache'} · ${finalAudio.buffer.length} bytes] "${song.title}"`);
 
+            const backingLine = backingLabel ? ` + ${backingLabel}` : '';
             const infoText = song.fallbackUsed && song.requestedQuery
-                ? `🎤 Lirik *${song.requestedQuery}* belum ketemu nih, jadi aku nyanyiin reff *${song.title} — ${song.artist}* versi suara Stevia ✨`
-                : `🎤 *${song.title}* — _${song.artist}_\n> Bagian reff versi suara Stevia ✨`;
+                ? `🎤 Lirik *${song.requestedQuery}* belum ketemu nih, jadi aku bawain reff *${song.title} — ${song.artist}*${backingLine} ✨`
+                : `🎤 *${song.title}* — _${song.artist}_\n> Bagian reff versi suara Stevia${backingLine} ✨`;
             await sock.sendMessage(from, { text: infoText }, { quoted: msg }).catch(() => {});
         } catch (err) {
             stopRecording?.();
