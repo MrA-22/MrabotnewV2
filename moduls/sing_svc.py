@@ -189,17 +189,47 @@ runpy.run_path(str(seed_dir / "inference.py"), run_name="__main__")
     env.setdefault("OMP_NUM_THREADS", str(max(1, threads)))
     env.setdefault("MKL_NUM_THREADS", str(max(1, threads)))
     env.setdefault("CUDA_VISIBLE_DEVICES", "")
+    env["PYTHONUNBUFFERED"] = "1"
 
     log_err(f"Menjalankan Seed-VC (steps={steps}, auto_f0={auto_f0_adjust}, semi={semitone_shift}, threads={threads})...")
     proc = subprocess.run(
         [sys.executable, "-c", bootstrap, str(seedvc_dir)] + inf_args,
-        stdout=sys.stderr,
-        stderr=sys.stderr,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
         env=env,
         check=False,
     )
+    out_text = proc.stdout or ""
+    if out_text:
+        for raw_line in out_text.replace("\r", "\n").splitlines():
+            line = raw_line.strip()
+            if not line or (len(line) > 20 and line.startswith("0%|") or ("it/s]" in line and "%|" in line)):
+                continue
+            sys.stderr.write(f"[SeedVC] {line}\n")
+        sys.stderr.flush()
+
     if proc.returncode != 0:
-        raise RuntimeError(f"Seed-VC gagal (kode {proc.returncode}).")
+        clean_lines = [
+            ln.strip()
+            for ln in out_text.replace("\r", "\n").splitlines()
+            if ln.strip()
+            and not ("%|" in ln and "it/s]" in ln)
+            and "cfm loaded" not in ln.lower()
+            and "length_regulator loaded" not in ln.lower()
+            and "removing weight norm" not in ln.lower()
+            and "estimator.res_projection" not in ln
+        ]
+        # Prefer lines containing actual Python errors/exceptions
+        err_idx = -1
+        for i, ln in enumerate(clean_lines):
+            if any(k in ln for k in ("Traceback", "Error:", "Exception:", "ERROR:", "ModuleNotFoundError", "ImportError", "RuntimeError", "ValueError", "TypeError", "KeyError", "FileNotFoundError", "AssertionError")):
+                err_idx = i
+        if err_idx >= 0:
+            snippet = " | ".join(clean_lines[max(0, err_idx - 1):err_idx + 2])
+        else:
+            snippet = " | ".join(clean_lines[-5:]) if clean_lines else f"exit code {proc.returncode}"
+        raise RuntimeError(f"Seed-VC gagal (kode {proc.returncode}): {snippet[:400]}")
 
     wavs = sorted(
         (Path(p) for p in glob.glob(str(vc_out_dir / "**" / "*.wav"), recursive=True)),
