@@ -3065,7 +3065,7 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
             // 1. Prefer real Singing Voice Conversion (Seed-VC + Demucs) if installed on VPS
             if (isSvcReady()) {
                 try {
-                    const svcAudio = await synthesizeSteviaSingingCoverSvc({ song, targetDurationSec: 26 });
+                    const svcAudio = await synthesizeSteviaSingingCoverSvc({ song, targetDurationSec: 30 });
                     if (svcAudio?.buffer?.length >= 4000) {
                         finalAudio = svcAudio;
                         engineLabel = svcAudio.fromCache ? 'seed-vc (cache)' : 'seed-vc';

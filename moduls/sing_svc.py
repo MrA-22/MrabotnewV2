@@ -19,6 +19,7 @@ import runpy
 import shutil
 import subprocess
 import sys
+import time
 import traceback
 from pathlib import Path
 
@@ -115,29 +116,76 @@ except Exception as _exc:
 """
 
 
+def prepare_fast_ref_audio(ref_wav: Path, out_dir: Path, max_sec: float = 7.5) -> Path:
+    """Trim overly long reference audio to max_sec so Seed-VC DiT self-attention runs much faster on CPU."""
+    try:
+        import soundfile as sf
+        info = sf.info(str(ref_wav))
+        if info.duration <= max_sec + 0.5:
+            return ref_wav
+        data, sr = sf.read(str(ref_wav), dtype="float32", always_2d=True)
+        mono = data.mean(axis=1)
+        # Skip leading silence gently so the 7.5s window captures clean speech timbre
+        peak = float(abs(mono).max()) if mono.size else 0.0
+        start_idx = 0
+        if peak > 0.01:
+            thr = peak * 0.06
+            nz = (abs(mono) > thr).nonzero()[0]
+            if nz.size:
+                start_idx = max(0, int(nz[0]) - int(0.05 * sr))
+        end_idx = min(len(data), start_idx + int(max_sec * sr))
+        if end_idx - start_idx < int(2.0 * sr):
+            return ref_wav
+        trimmed_path = out_dir / "ref_fast.wav"
+        sf.write(str(trimmed_path), data[start_idx:end_idx], sr, subtype="PCM_16")
+        log_err(f"Ref audio dipotong {info.duration:.1f}s -> {(end_idx - start_idx)/sr:.1f}s agar Seed-VC jauh lebih cepat.")
+        return trimmed_path
+    except Exception as exc:
+        log_err(f"Lewati pemangkasan ref audio: {exc}")
+        return ref_wav
+
+
 def run_demucs(input_wav: Path, demucs_out_dir: Path, threads: int, model: str = "htdemucs"):
     demucs_out_dir.mkdir(parents=True, exist_ok=True)
+    n_threads = max(1, min(8, threads))
+    # Use -j 1 so Demucs workers do NOT oversubscribe OpenMP threads (was -j 7 * 7 OMP = 49 threads!)
     bootstrap = TORCHAUDIO_SF_PATCH + """
+try:
+    import torch
+    _n_threads = int(os.environ.get("OMP_NUM_THREADS", "0") or 0)
+    if _n_threads > 0:
+        torch.set_num_threads(_n_threads)
+    torch.set_num_interop_threads(1)
+except Exception:
+    pass
 sys.argv = ["demucs"] + sys.argv[1:]
 runpy.run_module("demucs", run_name="__main__")
 """
+    shifts = str(max(0, int(os.environ.get("SVC_DEMUCS_SHIFTS", "0") or 0)))
+    overlap = str(os.environ.get("SVC_DEMUCS_OVERLAP", "0.1"))
     cmd = [
         sys.executable, "-c", bootstrap,
         "-n", model,
         "--two-stems=vocals",
         "--device", "cpu",
-        "-j", str(max(1, min(8, threads))),
+        "--shifts", shifts,
+        "--overlap", overlap,
+        "-j", "1",
         "-o", str(demucs_out_dir),
         str(input_wav),
     ]
-    log_err(f"Menjalankan Demucs ({model}) dengan {threads} thread...")
+    log_err(f"Menjalankan Demucs ({model}, shifts={shifts}, overlap={overlap}, threads={n_threads})...")
+    t0 = time.time()
     env = os.environ.copy()
-    env.setdefault("OMP_NUM_THREADS", str(max(1, threads)))
-    env.setdefault("MKL_NUM_THREADS", str(max(1, threads)))
+    env["OMP_NUM_THREADS"] = str(n_threads)
+    env["MKL_NUM_THREADS"] = str(n_threads)
+    env["OPENBLAS_NUM_THREADS"] = str(n_threads)
+    env["OMP_WAIT_POLICY"] = "PASSIVE"
     env.setdefault("CUDA_VISIBLE_DEVICES", "")
     proc = subprocess.run(cmd, stdout=sys.stderr, stderr=sys.stderr, env=env, check=False)
     if proc.returncode != 0:
         raise RuntimeError(f"Demucs gagal (kode {proc.returncode}).")
+    log_err(f"Demucs selesai dalam {time.time() - t0:.1f} detik.")
     return find_demucs_stems(demucs_out_dir, input_wav.stem)
 
 
@@ -157,12 +205,14 @@ def run_seedvc_subprocess(
     if not inference_py.is_file():
         raise FileNotFoundError(f"Seed-VC inference.py tidak ditemukan di {seedvc_dir}")
 
+    n_threads = max(1, min(8, threads))
     bootstrap = TORCHAUDIO_SF_PATCH + """
 try:
     import torch
     _n_threads = int(os.environ.get("OMP_NUM_THREADS", "0") or 0)
     if _n_threads > 0:
         torch.set_num_threads(_n_threads)
+    torch.set_num_interop_threads(1)
 except Exception:
     pass
 seed_dir = Path(sys.argv[1]).resolve()
@@ -176,7 +226,7 @@ runpy.run_path(str(seed_dir / "inference.py"), run_name="__main__")
         "--source", str(Path(source_vocals).resolve()),
         "--target", str(Path(ref_audio).resolve()),
         "--output", str(vc_out_dir.resolve()),
-        "--diffusion-steps", str(max(8, min(50, int(steps)))),
+        "--diffusion-steps", str(max(6, min(50, int(steps)))),
         "--length-adjust", "1.0",
         "--inference-cfg-rate", str(cfg_rate),
         "--f0-condition", "True",
@@ -186,12 +236,15 @@ runpy.run_path(str(seed_dir / "inference.py"), run_name="__main__")
     ]
 
     env = os.environ.copy()
-    env.setdefault("OMP_NUM_THREADS", str(max(1, threads)))
-    env.setdefault("MKL_NUM_THREADS", str(max(1, threads)))
+    env["OMP_NUM_THREADS"] = str(n_threads)
+    env["MKL_NUM_THREADS"] = str(n_threads)
+    env["OPENBLAS_NUM_THREADS"] = str(n_threads)
+    env["OMP_WAIT_POLICY"] = "PASSIVE"
     env.setdefault("CUDA_VISIBLE_DEVICES", "")
     env["PYTHONUNBUFFERED"] = "1"
 
-    log_err(f"Menjalankan Seed-VC (steps={steps}, auto_f0={auto_f0_adjust}, semi={semitone_shift}, threads={threads})...")
+    log_err(f"Menjalankan Seed-VC (steps={steps}, cfg={cfg_rate}, auto_f0={auto_f0_adjust}, semi={semitone_shift}, threads={n_threads})...")
+    t0 = time.time()
     proc = subprocess.run(
         [sys.executable, "-c", bootstrap, str(seedvc_dir)] + inf_args,
         stdout=subprocess.PIPE,
@@ -238,6 +291,7 @@ runpy.run_path(str(seed_dir / "inference.py"), run_name="__main__")
     )
     if not wavs:
         raise FileNotFoundError(f"Seed-VC tidak menghasilkan file WAV di {vc_out_dir}")
+    log_err(f"Seed-VC selesai dalam {time.time() - t0:.1f} detik.")
     return str(wavs[0])
 
 
@@ -248,14 +302,15 @@ def main():
     parser.add_argument("--out-dir", required=True, help="Direktori output sementara")
     parser.add_argument("--seedvc-dir", default="./models/seed-vc")
     parser.add_argument("--demucs-model", default="htdemucs")
-    parser.add_argument("--steps", type=int, default=18)
-    parser.add_argument("--threads", type=int, default=6)
-    parser.add_argument("--cfg", type=float, default=0.7)
+    parser.add_argument("--steps", type=int, default=10)
+    parser.add_argument("--threads", type=int, default=8)
+    parser.add_argument("--cfg", type=float, default=0.0)
     parser.add_argument("--auto-f0-adjust", default="false")
     parser.add_argument("--semitone", type=int, default=0)
     args = parser.parse_args()
 
     try:
+        t_total = time.time()
         input_wav = Path(args.input).expanduser().resolve()
         ref_wav = Path(args.ref).expanduser().resolve()
         out_dir = Path(args.out_dir).expanduser().resolve()
@@ -270,12 +325,15 @@ def main():
         demucs_dir = out_dir / "demucs"
         vc_dir = out_dir / "vc"
 
+        max_ref_sec = float(os.environ.get("SVC_MAX_REF_SEC", "7.5") or 7.5)
+        fast_ref_wav = prepare_fast_ref_audio(ref_wav, out_dir, max_sec=max_ref_sec)
+
         vocals_path, instrumental_path = run_demucs(input_wav, demucs_dir, args.threads, args.demucs_model)
         auto_f0 = str(args.auto_f0_adjust).strip().lower() in ("1", "true", "yes", "ya")
         converted_path = run_seedvc_subprocess(
             seedvc_dir=seedvc_dir,
             source_vocals=vocals_path,
-            ref_audio=str(ref_wav),
+            ref_audio=str(fast_ref_wav),
             vc_out_dir=vc_dir,
             steps=args.steps,
             auto_f0_adjust=auto_f0,
@@ -283,6 +341,7 @@ def main():
             cfg_rate=args.cfg,
             threads=args.threads,
         )
+        log_err(f"Total waktu SVC: {time.time() - t_total:.1f} detik.")
 
         # Copy final artifacts to predictable filenames inside out_dir
         final_voc = out_dir / "stevia_vocals.wav"
