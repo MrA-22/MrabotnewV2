@@ -3065,7 +3065,7 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
             // 1. Prefer real Singing Voice Conversion (Seed-VC + Demucs) if installed on VPS
             if (isSvcReady()) {
                 try {
-                    const svcAudio = await synthesizeSteviaSingingCoverSvc({ song, targetDurationSec: 30 });
+                    const svcAudio = await synthesizeSteviaSingingCoverSvc({ song, targetDurationSec: 26 });
                     if (svcAudio?.buffer?.length >= 4000) {
                         finalAudio = svcAudio;
                         engineLabel = svcAudio.fromCache ? 'seed-vc (cache)' : 'seed-vc';
@@ -3082,7 +3082,7 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
                         stopRecording?.();
                         const shortErr = String(svcErr?.message || 'error tidak diketahui').replace(/\s+/g, ' ').slice(0, 220);
                         await sock.sendMessage(from, {
-                            text: `⚠️ Maaf yaa, gagal bikin VN nyanyi pakai *Seed-VC* untuk *${song.title}*.\n> Alasan: ${shortErr}\n\n_(Nggak aku kirim versi baca F5-TTS biar nggak kayak baca puisi. Cek *pm2 logs mrabot* untuk detailnya.)_`
+                            text: `⚠️ Gagal bikin VN nyanyi untuk *${song.title}*.\n> Alasan: ${shortErr}`
                         }, { quoted: msg }).catch(() => {});
                         return;
                     }

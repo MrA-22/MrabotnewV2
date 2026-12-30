@@ -158,6 +158,13 @@ def run_seedvc_subprocess(
         raise FileNotFoundError(f"Seed-VC inference.py tidak ditemukan di {seedvc_dir}")
 
     bootstrap = TORCHAUDIO_SF_PATCH + """
+try:
+    import torch
+    _n_threads = int(os.environ.get("OMP_NUM_THREADS", "0") or 0)
+    if _n_threads > 0:
+        torch.set_num_threads(_n_threads)
+except Exception:
+    pass
 seed_dir = Path(sys.argv[1]).resolve()
 os.chdir(str(seed_dir))
 sys.path.insert(0, str(seed_dir))
