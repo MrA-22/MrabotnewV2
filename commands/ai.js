@@ -3078,7 +3078,7 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
                     let wasQueued = false;
                     const svcAudio = await synthesizeSteviaSingingCoverSvc({
                         song,
-                        targetDurationSec: 60,
+                        targetDurationSec: 42,
                         onQueued: (pos) => {
                             wasQueued = true;
                             stopRecording?.();

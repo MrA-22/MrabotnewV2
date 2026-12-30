@@ -449,7 +449,7 @@ def process_one_job(
     out_dir_path: str,
     seedvc_dir_path: str = "./models/seed-vc",
     demucs_model: str = "htdemucs",
-    steps: int = 10,
+    steps: int = 8,
     threads: int = 8,
     cfg: float = 0.35,
     auto_f0_adjust=True,
@@ -522,7 +522,7 @@ def run_worker_loop():
                     out_dir_path=req["outDir"],
                     seedvc_dir_path=req.get("seedvcDir", "./models/seed-vc"),
                     demucs_model=req.get("demucsModel", "htdemucs"),
-                    steps=int(req.get("steps", 10)),
+                    steps=int(req.get("steps", 8)),
                     threads=int(req.get("threads", 8)),
                     cfg=float(req.get("cfg", 0.35)),
                     auto_f0_adjust=req.get("autoF0", True),
@@ -544,7 +544,7 @@ def main():
     parser.add_argument("--out-dir", help="Direktori output sementara")
     parser.add_argument("--seedvc-dir", default="./models/seed-vc")
     parser.add_argument("--demucs-model", default="htdemucs")
-    parser.add_argument("--steps", type=int, default=10)
+    parser.add_argument("--steps", type=int, default=8)
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--cfg", type=float, default=0.35)
     parser.add_argument("--auto-f0-adjust", default="true")
