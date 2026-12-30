@@ -1174,14 +1174,9 @@ app.post("/api/bot/reset-session", async (req, res) => {
 app.get("/api/groups", (req, res) => {
     const groups = readJsonSafe("./group_list.json", []);
     const config = getGroupConfig();
-    const seenIds = new Set();
-    const merged = [];
-
-    for (const g of Array.isArray(groups) ? groups : []) {
-        if (!g?.id || seenIds.has(g.id)) continue;
-        seenIds.add(g.id);
+    const merged = (Array.isArray(groups) ? groups : []).map(g => {
         const cfg = config[g.id] || {};
-        merged.push({
+        return {
             id: g.id,
             name: g.name || g.id,
             size: g.size || 0,
@@ -1194,29 +1189,8 @@ app.get("/api/groups", (req, res) => {
                 antibot: Boolean(cfg.antibot),
                 allowImage: cfg.allowImage !== false
             }
-        });
-    }
-
-    for (const gid of Object.keys(config)) {
-        if (!gid || !gid.endsWith("@g.us") || seenIds.has(gid)) continue;
-        seenIds.add(gid);
-        const cfg = config[gid] || {};
-        merged.push({
-            id: gid,
-            name: gid,
-            size: 0,
-            settings: {
-                adzan: cfg.adzan === true,
-                notif: Boolean(cfg.notif),
-                antilink: Boolean(cfg.antilink),
-                antistatus: Boolean(cfg.antistatus),
-                badword: Boolean(cfg.badword),
-                antibot: Boolean(cfg.antibot),
-                allowImage: cfg.allowImage !== false
-            }
-        });
-    }
-
+        };
+    });
     const enabledAdzanCount = merged.filter(g => g.settings.adzan).length;
     res.json({
         groups: merged,
@@ -1255,7 +1229,6 @@ app.get("/api/stevia", async (req, res) => {
     try {
         const groups = readJsonSafe("./group_list.json", []);
         const aiCfg = loadAiChatConfig();
-        const groupCfg = getGroupConfig();
         const chatMap = new Map();
 
         chatMap.set(ALL_PRIVATE_CHATS_KEY, {
@@ -1278,7 +1251,7 @@ app.get("/api/stevia", async (req, res) => {
             });
         }
 
-        for (const cid of [...Object.keys(aiCfg), ...Object.keys(groupCfg)]) {
+        for (const cid of Object.keys(aiCfg)) {
             if (!cid || !cid.endsWith("@g.us") || chatMap.has(cid)) continue;
             chatMap.set(cid, {
                 id: cid,
