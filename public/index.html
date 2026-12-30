@@ -706,7 +706,7 @@
     }
 
     async function fetchJson(url, options = {}) {
-      const res = await fetch(url, options);
+      const res = await fetch(url, { cache: 'no-store', ...options });
       const rawText = await res.text();
       if (!rawText || !rawText.trim()) {
         throw new Error(`Respon kosong dari server (${res.status})`);
@@ -716,8 +716,8 @@
         throw new Error(`Server mengembalikan respon non-JSON (${res.status})`);
       }
       const parsed = JSON.parse(trimmed);
-      if (!res.ok && parsed && parsed.error) {
-        throw new Error(parsed.error);
+      if (!res.ok) {
+        throw new Error((parsed && parsed.error) || `Permintaan gagal (${res.status})`);
       }
       return parsed;
     }

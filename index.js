@@ -9,7 +9,7 @@ import path from "path";
 import os from "os";
 import { startDashboardBridge } from "./dashboard_bridge.js"
 import messageHandler from "./handlers/messageHandler.js";
-import { getGroupConfig, saveGroupConfig } from './moduls/config.js';
+import { getGroupConfig, saveGroupConfig, updateGroupConfig } from './moduls/config.js';
 const logStream = fs.createWriteStream("bot.log", { flags: "a" })
 import antiStatusMention, { rememberStatusPermission } from './lib/AntiStatus.js'
 import { generateGroupEventCard } from './lib/profileCard.js'
@@ -1217,10 +1217,9 @@ app.post("/api/group-config", (req, res) => {
     if (!groupId || !allowedKeys.includes(key)) {
         return res.status(400).json({ ok: false, error: "Invalid groupId or key" });
     }
-    const config = getGroupConfig();
-    config[groupId] = config[groupId] || {};
-    config[groupId][key] = Boolean(value);
-    saveGroupConfig(config);
+    updateGroupConfig(groupId, (entry) => {
+        entry[key] = Boolean(value);
+    });
     console.log(`⚙️ Pengaturan grup ${groupId}: ${key} = ${Boolean(value)}`);
     res.json({ ok: true, groupId, key, value: Boolean(value) });
 });

@@ -1,8 +1,8 @@
 import moment from 'moment';
 import { areJidsSameUser, extractMessageContent } from '@whiskeysockets/baileys';
 import {
-    groupConfig,
-    saveGroupConfig,
+    getGroupConfig,
+    updateGroupConfig,
 } from '../moduls/config.js';
 import {
     processGroupModeration,
@@ -157,17 +157,17 @@ export async function handlePendingCardReply({ sock, msg, from, isGroup, metadat
     }
 
     const formattedText = multilineToEscapedNewline(replyText);
-    groupConfig[from] = groupConfig[from] || {};
-    if (session.type === 'intro') {
-        groupConfig[from].introcard = formattedText;
-    } else {
-        groupConfig[from].outcard = formattedText;
-    }
-    saveGroupConfig();
+    const updatedCfg = updateGroupConfig(from, (entry) => {
+        if (session.type === 'intro') {
+            entry.introcard = formattedText;
+        } else {
+            entry.outcard = formattedText;
+        }
+    });
     pendingCardSessions.delete(sessionKey);
 
     const label = session.type === 'intro' ? 'Introcard' : 'Outrocard';
-    const notifNote = groupConfig[from]?.notif
+    const notifNote = updatedCfg?.notif
         ? ''
         : '\n\n> 💡 Notif grup masih mati, ketik `stevia nyalakan notif` biar kartu ini otomatis muncul.';
 
@@ -316,17 +316,19 @@ export async function handleGroupFeatures({
         saveChatCount(chatCount);
     }
 
-    if (!groupConfig[from]) {
-        groupConfig[from] = {
-            antibot: false,
-            antilink: false,
-            antistatus: false,
-            badword: false,
-            introcard: '',
-            outcrad: '',
-            notif: ''
-        };
-        saveGroupConfig();
+    let currentGroupCfg = getGroupConfig();
+    if (!currentGroupCfg[from]) {
+        updateGroupConfig(from, (entry) => {
+            if (entry.antibot === undefined) entry.antibot = false;
+            if (entry.antilink === undefined) entry.antilink = false;
+            if (entry.antistatus === undefined) entry.antistatus = false;
+            if (entry.badword === undefined) entry.badword = false;
+            if (entry.notif === undefined) entry.notif = false;
+            if (entry.adzan === undefined) entry.adzan = false;
+            if (entry.introcard === undefined) entry.introcard = '';
+            if (entry.outcard === undefined) entry.outcard = '';
+        });
+        currentGroupCfg = getGroupConfig();
     }
 
     // ╭──💤 MODE AFK ──⬣
@@ -369,15 +371,16 @@ export async function handleGroupFeatures({
 
         const option = (args[0] || '').toLowerCase();
         if (option === 'off') {
-            groupConfig[from].antibot = false;
-            saveGroupConfig();
+            updateGroupConfig(from, (entry) => {
+                entry.antibot = false;
+            });
             return sock.sendMessage(from, {
                 text: formatBox('🤖 ANTIBOT', ['Status: NONAKTIF ❌'])
             }, { quoted: msg });
         }
 
         if (option === 'status' || option === 'cek') {
-            const cur = groupConfig[from].antibot ? 'AKTIF ✅' : 'NONAKTIF ❌';
+            const cur = getGroupConfig()[from]?.antibot ? 'AKTIF ✅' : 'NONAKTIF ❌';
             return sock.sendMessage(from, {
                 text: formatBox('🤖 Status Antibot', [`Status: *${cur}*`])
             }, { quoted: msg });
@@ -391,13 +394,10 @@ export async function handleGroupFeatures({
             }, { quoted: msg });
         }
 
-        if (option === 'on') {
-            groupConfig[from].antibot = true;
-        } else {
-            groupConfig[from].antibot = !groupConfig[from].antibot;
-        }
-        saveGroupConfig();
-        const status = groupConfig[from].antibot ? 'AKTIF ✅' : 'NONAKTIF ❌';
+        const updatedEntry = updateGroupConfig(from, (entry) => {
+            entry.antibot = option === 'on' ? true : !entry.antibot;
+        });
+        const status = updatedEntry.antibot ? 'AKTIF ✅' : 'NONAKTIF ❌';
         return sock.sendMessage(from, {
             text: formatBox('🤖 ANTIBOT', [
                 `Status: ${status}`,
@@ -408,7 +408,7 @@ export async function handleGroupFeatures({
     }
 
     // ╭──🛡️ DETEKSI & KICK BOT LAIN OTOMATIS
-    if (isGroup && groupConfig[from]?.antibot && isBotAdmin && !msg.key.fromMe) {
+    if (isGroup && getGroupConfig()[from]?.antibot && isBotAdmin && !msg.key.fromMe) {
         const senderAlt = msg.key.participantAlt || '';
         const isSelfBot = (sock.user?.id && areJidsSameUser(sender, sock.user.id))
             || (sock.user?.lid && areJidsSameUser(sender, sock.user.lid));
@@ -509,23 +509,19 @@ export async function handleGroupFeatures({
         if (!isGroup) return onlyGroup({ sock, from, msg });
         if (!isAdmin) return onlyAdmin({ sock, from, msg });
 
-        // Inisialisasi grup jika belum ada
-        groupConfig[from] = groupConfig[from] || {};
-
         const option = (args[0] || '').toLowerCase();
 
         if (option === 'on') {
-            groupConfig[from].antilink = true;
-
+            let inviteCode = '';
             try {
-                const inviteCode = await sock.groupInviteCode(from);
-                groupConfig[from].inviteCode = inviteCode;
+                inviteCode = await sock.groupInviteCode(from);
             } catch (err) {
                 console.error("❌ Gagal ambil invite code:", err.message);
-                groupConfig[from].inviteCode = '';
             }
-
-            saveGroupConfig();
+            updateGroupConfig(from, (entry) => {
+                entry.antilink = true;
+                entry.inviteCode = inviteCode;
+            });
             return sock.sendMessage(from, {
                 react: {
                     text: '✅',
@@ -533,10 +529,10 @@ export async function handleGroupFeatures({
                 }
             });
         } else if (option === 'off') {
-            groupConfig[from].antilink = false;
-            delete groupConfig[from].inviteCode;
-
-            saveGroupConfig();
+            updateGroupConfig(from, (entry) => {
+                entry.antilink = false;
+                delete entry.inviteCode;
+            });
             return sock.sendMessage(from, {
                 react: {
                     text: '❌',
@@ -544,7 +540,7 @@ export async function handleGroupFeatures({
                 }
             });
         } else if (!option || option === 'status' || option === 'cek') {
-            const status = groupConfig[from].antilink ? 'AKTIF ✅' : 'NONAKTIF ❌';
+            const status = getGroupConfig()[from]?.antilink ? 'AKTIF ✅' : 'NONAKTIF ❌';
             return sock.sendMessage(from, {
                 text: formatBox('🔗 Status Antilink', [
                     `Status: *${status}*`,
@@ -563,7 +559,7 @@ export async function handleGroupFeatures({
         }
     }
 
-    if (groupConfig[from]?.antilink) {
+    if (getGroupConfig()[from]?.antilink) {
         const body = getBody(msg).trim().toLowerCase();
 
         // Lewatkan jika pesan dari bot sendiri
@@ -604,7 +600,7 @@ export async function handleGroupFeatures({
             const isIzin = body.includes('izin min');
             if (isIzin) return;
 
-            const ownCode = groupConfig[from]?.inviteCode || '';
+            const ownCode = getGroupConfig()[from]?.inviteCode || '';
             const isGroupLink = found.some(link => ownCode && link.includes(ownCode));
 
             const senderId = msg.key.participant || msg.key.remoteJid;
@@ -765,35 +761,41 @@ export async function handleGroupFeatures({
 
     // ╭──📌 ANTISTATUS ──⬣
     if (['antistatus'].includes(cmd)) {
-
+        if (!isGroup) return onlyGroup({ sock, from, msg });
         if (!isAdmin) return onlyAdmin({ sock, from, msg });
 
-        if (!isBotAdmin) return sock.sendMessage(from, {
-            text: formatBox('❌ GAGAL', ['Bot bukan admin grup.'])
-        }, { quoted: msg });
-
-        groupConfig[from] = groupConfig[from] || {};
         const opt = String(args?.[0] || '').toLowerCase();
-
-        if (opt === 'on') {
-            groupConfig[from].antistatus = true;
-            saveGroupConfig?.();
-        } else if (opt === 'off') {
-            groupConfig[from].antistatus = false;
-            saveGroupConfig?.();
-        } else if (opt === 'status' || opt === 'cek') {
-            // hanya cek status tanpa mengubah
-        } else {
-            groupConfig[from].antistatus = !groupConfig[from].antistatus;
-            saveGroupConfig?.();
+        if (opt === 'status' || opt === 'cek') {
+            const cur = getGroupConfig()[from]?.antistatus ? 'AKTIF ✅' : 'NONAKTIF ❌';
+            return sock.sendMessage(from, {
+                text: formatBox('📌 Status Antistatus', [`Status: *${cur}*`])
+            }, { quoted: msg });
         }
 
-        const status = groupConfig[from].antistatus ? 'AKTIF ✅' : 'NONAKTIF ❌';
+        if (opt === 'off') {
+            updateGroupConfig(from, (entry) => {
+                entry.antistatus = false;
+            });
+            return sock.sendMessage(from, {
+                text: formatBox('📌 Status Antistatus', ['Status: *NONAKTIF ❌*'])
+            }, { quoted: msg });
+        }
 
+        const currentVal = Boolean(getGroupConfig()[from]?.antistatus);
+        const nextVal = opt === 'on' ? true : !currentVal;
+        if (nextVal && !isBotAdmin) {
+            return sock.sendMessage(from, {
+                text: formatBox('❌ GAGAL', ['Bot bukan admin grup. Jadikan bot admin terlebih dahulu untuk mengaktifkan Antistatus.'])
+            }, { quoted: msg });
+        }
+
+        const updatedEntry = updateGroupConfig(from, (entry) => {
+            entry.antistatus = nextVal;
+        });
+        const status = updatedEntry.antistatus ? 'AKTIF ✅' : 'NONAKTIF ❌';
         return sock.sendMessage(from, {
             text: formatBox('📌 Status Antistatus', [`Status: *${status}*`])
         }, { quoted: msg });
-
     }
 
     // ╭──🔍 AUTO CEK LINK GRUP (on/off/status; manual .ceklink <url> diteruskan ke cekLinkCommand)
@@ -803,16 +805,13 @@ export async function handleGroupFeatures({
             if (!isGroup) return onlyGroup({ sock, from, msg });
             if (!isAdmin) return onlyAdmin({ sock, from, msg });
 
-            groupConfig[from] = groupConfig[from] || {};
-            if (opt === 'on') {
-                groupConfig[from].ceklink = true;
-                saveGroupConfig?.();
-            } else if (opt === 'off') {
-                groupConfig[from].ceklink = false;
-                saveGroupConfig?.();
+            if (opt === 'on' || opt === 'off') {
+                updateGroupConfig(from, (entry) => {
+                    entry.ceklink = opt === 'on';
+                });
             }
 
-            const isActive = groupConfig[from].ceklink !== false;
+            const isActive = getGroupConfig()[from]?.ceklink !== false;
             await sock.sendMessage(from, {
                 text: formatBox('🔍 Auto Cek Link Grup', [
                     `Status: *${isActive ? 'AKTIF ✅' : 'NONAKTIF ❌'}*`,
@@ -893,14 +892,12 @@ export async function handleGroupFeatures({
         if (!isGroup) return onlyGroup({ sock, from, msg });
         if (!isAdmin) return onlyAdmin({ sock, from, msg });
 
-        // Inisialisasi grup jika belum ada
-        groupConfig[from] = groupConfig[from] || {};
-
         const option = (args[0] || '').toLowerCase();
 
         if (option === 'on') {
-            groupConfig[from].notif = true;
-            saveGroupConfig();
+            updateGroupConfig(from, (entry) => {
+                entry.notif = true;
+            });
             return sock.sendMessage(from, {
                 react: {
                     text: '📢',
@@ -908,8 +905,9 @@ export async function handleGroupFeatures({
                 }
             });
         } else if (option === 'off') {
-            groupConfig[from].notif = false;
-            saveGroupConfig();
+            updateGroupConfig(from, (entry) => {
+                entry.notif = false;
+            });
             return sock.sendMessage(from, {
                 react: {
                     text: '🔕',
@@ -917,7 +915,7 @@ export async function handleGroupFeatures({
                 }
             });
         } else if (!option || option === 'status' || option === 'cek') {
-            const status = groupConfig[from].notif ? 'AKTIF ✅' : 'NONAKTIF ❌';
+            const status = getGroupConfig()[from]?.notif ? 'AKTIF ✅' : 'NONAKTIF ❌';
             return sock.sendMessage(from, {
                 text: formatBox('🔔 Status Notifikasi', [
                     `Status: *${status}*`,
@@ -1064,57 +1062,62 @@ export async function handleGroupFeatures({
     if (cmd === 'badword') {
         if (!isGroup) return onlyGroup({ sock, from, msg });
         if (!isAdmin) return onlyAdmin({ sock, from, msg });
-        if (!isBotAdmin) {
-            return sock.sendMessage(from, {
-                text: formatBox('❌ GAGAL', ['Bot bukan admin grup.'])
-            }, { quoted: msg });
-        }
-
-        // Inisialisasi grup jika belum ada
-        groupConfig[from] = groupConfig[from] || {};
 
         const sub = args[0]?.toLowerCase();
 
-        if (sub === 'on') {
-            groupConfig[from].badword = true;
-            await sock.sendMessage(from, {
-                react: {
-                    text: '🛡️',
-                    key: msg.key
-                }
-            });
-        } else if (sub === 'off') {
-            groupConfig[from].badword = false;
-            await sock.sendMessage(from, {
-                react: {
-                    text: '🚫',
-                    key: msg.key
-                }
-            });
-        } else if (!sub || sub === 'status' || sub === 'cek') {
-            const status = groupConfig[from].badword ? 'AKTIF ✅' : 'NONAKTIF ❌';
+        if (!sub || sub === 'status' || sub === 'cek') {
+            const status = getGroupConfig()[from]?.badword ? 'AKTIF ✅' : 'NONAKTIF ❌';
             return sock.sendMessage(from, {
                 text: formatBox('🚫 Status Badword', [
                     `Status: *${status}*`,
                     'Pesan berisi kata kasar akan dihapus otomatis.'
                 ])
             }, { quoted: msg });
-        } else {
-            return sock.sendMessage(from, {
-                text: formatBox('📛 BADWORD', [
-                    'Gunakan:',
-                    '!badword on   → Aktifkan',
-                    '!badword off  → Nonaktifkan',
-                    '!badword      → Cek status'
-                ])
-            }, { quoted: msg });
         }
 
-        saveGroupConfig?.();
+        if (sub === 'off') {
+            updateGroupConfig(from, (entry) => {
+                entry.badword = false;
+            });
+            await sock.sendMessage(from, {
+                react: {
+                    text: '🚫',
+                    key: msg.key
+                }
+            });
+            return;
+        }
+
+        if (sub === 'on') {
+            if (!isBotAdmin) {
+                return sock.sendMessage(from, {
+                    text: formatBox('❌ GAGAL', ['Bot bukan admin grup.'])
+                }, { quoted: msg });
+            }
+            updateGroupConfig(from, (entry) => {
+                entry.badword = true;
+            });
+            await sock.sendMessage(from, {
+                react: {
+                    text: '🛡️',
+                    key: msg.key
+                }
+            });
+            return;
+        }
+
+        return sock.sendMessage(from, {
+            text: formatBox('📛 BADWORD', [
+                'Gunakan:',
+                '!badword on   → Aktifkan',
+                '!badword off  → Nonaktifkan',
+                '!badword      → Cek status'
+            ])
+        }, { quoted: msg });
     }
 
     // ╭──🚫 CEK BADWORD OTOMATIS
-    if (groupConfig[from]?.badword) {
+    if (getGroupConfig()[from]?.badword) {
 
         const botNumber = sock.user.id;
 
@@ -1132,12 +1135,12 @@ export async function handleGroupFeatures({
         });
 
         if (detectedWords.length > 0) {
+            const updatedBadwordEntry = updateGroupConfig(from, (entry) => {
+                entry.warnings = entry.warnings || {};
+                entry.warnings[senderId] = (entry.warnings[senderId] || 0) + 1;
+            });
 
-            // pastikan storage warning ada
-            groupConfig[from].warnings = groupConfig[from].warnings || {};
-            groupConfig[from].warnings[senderId] = (groupConfig[from].warnings[senderId] || 0) + 1;
-
-            const warnCount = groupConfig[from].warnings[senderId];
+            const warnCount = updatedBadwordEntry.warnings[senderId];
 
             // Hapus pesan
             await sock.sendMessage(from, {
@@ -1160,7 +1163,9 @@ export async function handleGroupFeatures({
                     "remove"
                 );
 
-                delete groupConfig[from].warnings[senderId];
+                updateGroupConfig(from, (entry) => {
+                    if (entry.warnings) delete entry.warnings[senderId];
+                });
 
                 return sock.sendMessage(from, {
                     text: formatBox('🚫 USER DIKICK', [
@@ -1203,21 +1208,21 @@ export async function handleGroupFeatures({
             }, { quoted: msg });
         }
 
-        groupConfig[from] = groupConfig[from] || {};
-
         const sub = args[0]?.toLowerCase();
 
         if (sub === "on") {
-
-            groupConfig[from].allowImage = true;
+            updateGroupConfig(from, (entry) => {
+                entry.allowImage = true;
+            });
 
             await sock.sendMessage(from, {
                 text: "🖼️ Semua gambar dari bot di grup ini akan ditampilkan."
             }, { quoted: msg });
 
         } else if (sub === "off") {
-
-            groupConfig[from].allowImage = false;
+            updateGroupConfig(from, (entry) => {
+                entry.allowImage = false;
+            });
 
             await sock.sendMessage(from, {
                 text: "🚫 Semua gambar dari bot dimatikan. Bot hanya akan mengirim teks."
@@ -1225,7 +1230,7 @@ export async function handleGroupFeatures({
 
         } else {
 
-            const status = groupConfig[from].allowImage !== false ? "AKTIF ✅" : "NONAKTIF ❌";
+            const status = getGroupConfig()[from]?.allowImage !== false ? "AKTIF ✅" : "NONAKTIF ❌";
 
             await sock.sendMessage(from, {
                 text:
@@ -1239,10 +1244,70 @@ Perintah:
             }, { quoted: msg });
 
         }
-
-        saveGroupConfig?.();
     }
 
+    // ╭──🕌 ADZAN JAKARTA
+    if (cmd === 'adzan') {
+        if (!isGroup) return onlyGroup({ sock, from, msg });
+        if (!isAdmin) return onlyAdmin({ sock, from, msg });
+
+        const opt = String(args?.[0] || '').toLowerCase();
+        if (opt === 'on') {
+            updateGroupConfig(from, (entry) => {
+                entry.adzan = true;
+            });
+            return sock.sendMessage(from, {
+                text: formatBox('🕌 Adzan Jakarta (WIB)', [
+                    'Status: *AKTIF ✅*',
+                    'Pengingat Subuh, Dzuhur, Ashar, Maghrib, dan Isya otomatis dikirim ke grup ini.'
+                ])
+            }, { quoted: msg });
+        }
+        if (opt === 'off') {
+            updateGroupConfig(from, (entry) => {
+                entry.adzan = false;
+            });
+            return sock.sendMessage(from, {
+                text: formatBox('🕌 Adzan Jakarta (WIB)', ['Status: *NONAKTIF ❌*'])
+            }, { quoted: msg });
+        }
+        const isAdzanOn = getGroupConfig()[from]?.adzan === true;
+        return sock.sendMessage(from, {
+            text: formatBox('🕌 Adzan Jakarta (WIB)', [
+                `Status: *${isAdzanOn ? 'AKTIF ✅' : 'NONAKTIF ❌'}*`,
+                'Atur: `!adzan on` · `!adzan off` (atau toggle dari Website)'
+            ])
+        }, { quoted: msg });
+    }
+
+    // ╭──🛡️ STATUS GRUP & PROTEKSI LENGKAP
+    if (['statusgrup', 'proteksi', 'grupstatus', 'cekproteksi'].includes(cmd)) {
+        if (!isGroup) return onlyGroup({ sock, from, msg });
+
+        const cfg = getGroupConfig()[from] || {};
+        const modCfg = getGroupModConfig(from);
+        const onOff = (v) => (v ? 'AKTIF ✅' : 'NONAKTIF ❌');
+        const schedText = modCfg.autoSchedule?.enabled
+            ? `AKTIF ✅ (${modCfg.autoSchedule.closeTime || '--:--'} tutup / ${modCfg.autoSchedule.openTime || '--:--'} buka)`
+            : 'NONAKTIF ❌';
+
+        return sock.sendMessage(from, {
+            text: formatBox('🛡️ Status Grup & Proteksi', [
+                `🤖 Antibot · *${onOff(cfg.antibot === true)}*`,
+                `📌 Antistatus · *${onOff(cfg.antistatus === true)}*`,
+                `🔗 Antilink · *${onOff(cfg.antilink === true)}*`,
+                `🔍 Auto Cek Link · *${onOff(cfg.ceklink !== false)}*`,
+                `🚫 Filter Badword · *${onOff(cfg.badword === true)}*`,
+                `🔔 Notif Welcome/Out · *${onOff(cfg.notif === true)}*`,
+                `🖼️ Gambar Bot · *${onOff(cfg.allowImage !== false)}*`,
+                `🕌 Adzan Jakarta · *${onOff(cfg.adzan === true)}*`,
+                `🌊 Anti-Spam · *${onOff(modCfg.antispam?.enabled)}*`,
+                `📢 Anti-Forward/Promo · *${onOff(modCfg.antiforward?.enabled)}*`,
+                `🔐 Verifikasi Member · *${onOff(modCfg.verification?.enabled)}*${modCfg.verification?.strict ? ' (Strict)' : ''}`,
+                `⏰ Jadwal Tutup/Buka · *${schedText}*`
+            ])
+        }, { quoted: msg });
+    }
 
     if (cmd === 'cekintrocard') {
         if (!isGroup) {
@@ -1252,7 +1317,7 @@ Perintah:
                 ])
             }, { quoted: msg });
         }
-        const cfg = groupConfig[from] || {};
+        const cfg = getGroupConfig()[from] || {};
         const isCustom = Boolean(cfg.introcard && String(cfg.introcard).trim());
         const activeTemplate = isCustom
             ? escapedNewlineToMultiline(cfg.introcard)
@@ -1278,7 +1343,7 @@ Perintah:
                 ])
             }, { quoted: msg });
         }
-        const cfg = groupConfig[from] || {};
+        const cfg = getGroupConfig()[from] || {};
         const isCustom = Boolean(cfg.outcard && String(cfg.outcard).trim());
         const activeTemplate = isCustom
             ? escapedNewlineToMultiline(cfg.outcard)
@@ -1364,9 +1429,9 @@ Perintah:
         console.log("📦 Value yang disimpan:", formattedText);
 
         // Simpan ke groupConfig JSON
-        groupConfig[from] = groupConfig[from] || {};
-        groupConfig[from].introcard = formattedText;
-        saveGroupConfig();
+        updateGroupConfig(from, (entry) => {
+            entry.introcard = formattedText;
+        });
 
         await sock.sendMessage(from, {
             text: formatBox('✅ Introcard Tersimpan', [
@@ -1438,10 +1503,9 @@ Perintah:
         console.log("⏺️ Menyimpan outcard untuk:", from);
         console.log("📦 Value yang disimpan:", formattedText);
 
-        groupConfig[from] = groupConfig[from] || {};
-        groupConfig[from].outcard = formattedText;
-
-        saveGroupConfig();
+        updateGroupConfig(from, (entry) => {
+            entry.outcard = formattedText;
+        });
 
         await sock.sendMessage(from, {
             text: formatBox('✅ OUTROCARD TERSIMPAN', [

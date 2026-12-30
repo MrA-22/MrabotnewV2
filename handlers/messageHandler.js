@@ -40,7 +40,7 @@ import {
     setSteviaChannelAutoPostEnabled,
     getSteviaChannelAutoPostStatusText
 } from '../lib/steviaChannelAutoPost.js';
-import { groupConfig } from '../moduls/config.js';
+import { getGroupConfig } from '../moduls/config.js';
 const groupCache = new Map();
 
 async function getGroupMetadataCached(jid, sock) {
@@ -694,8 +694,9 @@ export default async function messageHandler(m, sock,) {
         });
 
         // AUTO CEK LINK AMAN DI GRUP (jika link tidak dihapus antilink & bukan panggilan/perintah ke Stevia)
+        const liveCfg = getGroupConfig();
         const isDirectSteviaCall = /^\s*(?:[!./#])?(?:stevia|stevi)\b/i.test(String(text || ''));
-        const detectedUrls = (isGroup && !msg.key.fromMe && groupConfig[from]?.ceklink !== false && text && !isDirectSteviaCall)
+        const detectedUrls = (isGroup && !msg.key.fromMe && liveCfg[from]?.ceklink !== false && text && !isDirectSteviaCall)
             ? extractUrlsFromText(text)
             : [];
         if (detectedUrls.length > 0 && (!handledByAi || /https?:\/\//i.test(text))) {

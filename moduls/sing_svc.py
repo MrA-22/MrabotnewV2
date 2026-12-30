@@ -2,7 +2,7 @@
 """
 Stevia Singing Voice Conversion (SVC) Runner
 Pipeline:
-  1. Demucs (htdemucs, 2 stems) separates the ~30s acoustic cover clip into vocals.wav + no_vocals.wav (guitar)
+  1. Demucs (htdemucs, 2 stems) separates the ~60s pure acoustic guitar cover clip into vocals.wav + other.wav (guitar)
   2. Seed-VC zero-shot SVC (--f0-condition True) converts vocals.wav into Stevia's voice using ref.wav
      while preserving exact melody, pitch, vibrato, and rhythm!
 Outputs a single JSON line to stdout:
@@ -539,7 +539,7 @@ def run_worker_loop():
 def main():
     parser = argparse.ArgumentParser(description="Stevia Singing Voice Conversion (Demucs + Seed-VC)")
     parser.add_argument("--worker", action="store_true", help="Jalankan mode worker persisten (JSONL stdin/stdout)")
-    parser.add_argument("--input", help="Path klip lagu cover akustik (~30s)")
+    parser.add_argument("--input", help="Path klip lagu cover gitar akustik (~60s)")
     parser.add_argument("--ref", help="Path ref.wav suara Stevia")
     parser.add_argument("--out-dir", help="Direktori output sementara")
     parser.add_argument("--seedvc-dir", default="./models/seed-vc")

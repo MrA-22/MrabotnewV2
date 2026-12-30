@@ -11,6 +11,7 @@ import { getAllUserData } from '../lib/userDB.js';
 import { getCachedContactName, resolveMemberDisplayName } from '../lib/contactCache.js';
 import { areJidsSameUser, downloadMediaMessage } from '@whiskeysockets/baileys';
 import { isOwner, OWNER_NAME } from './user.js';
+import { getGroupConfig } from '../moduls/config.js';
 import {
     askLocalAI,
     resetLocalAIChat,
@@ -114,7 +115,8 @@ import {
 import {
     buildGroupKnowledgePromptHint,
     formatGroupRulesText,
-    formatGroupNotesText
+    formatGroupNotesText,
+    getGroupModConfig
 } from '../lib/groupModeration.js';
 import {
     recordGroupMessage,
@@ -251,7 +253,7 @@ export async function handleSteviaSearchSelection(sock, msg, from, sender, text,
     return true;
 }
 
-const AI_CONFIG_FILE = path.join('./database/aichat_config.json');
+const AI_CONFIG_FILE = path.resolve('./database/aichat_config.json');
 const NIMBRUNG_COOLDOWN_MS = 180_000; // 3 menit antar nimbrung otomatis di grup
 const NIMBRUNG_MIN_MESSAGES = 8;      // minimal 8 pesan non-command sebelum nimbrung lagi
 const DIRECT_GROUP_COOLDOWN_MS = 4_000;
@@ -302,7 +304,8 @@ export function loadAiChatConfig() {
 
 function saveAiChatConfig(cfg) {
     try {
-        if (!fs.existsSync('./database')) fs.mkdirSync('./database', { recursive: true });
+        const dbDir = path.dirname(AI_CONFIG_FILE);
+        if (!fs.existsSync(dbDir)) fs.mkdirSync(dbDir, { recursive: true });
         fs.writeFileSync(AI_CONFIG_FILE, JSON.stringify(cfg, null, 2));
     } catch {}
 }
@@ -2502,7 +2505,24 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
         const moodLabel = STEVIA_MOOD_PRESETS[prefs.mood]?.label || 'Santai';
         const nimbrungLabel = !prefs.nimbrung
             ? 'OFF'
-            : (prefs.autoReply ? 'ON (tiap 6 chat · jeda 2m)' : 'TERJEDA (Auto Balas OFF)');
+            : (prefs.autoReply ? 'ON (tiap 8 chat · jeda 3m)' : 'TERJEDA (Auto Balas OFF)');
+
+        let groupProtectionBlock = '';
+        if (from.endsWith('@g.us')) {
+            const gCfg = getGroupConfig()[from] || {};
+            const modCfg = getGroupModConfig(from);
+            const flag = (v) => (v ? 'ON ✅' : 'OFF ❌');
+            groupProtectionBlock = `
+
+🛡️ *Proteksi Grup*
+> Antibot · *${flag(gCfg.antibot === true)}* · Antistatus · *${flag(gCfg.antistatus === true)}*
+> Antilink · *${flag(gCfg.antilink === true)}* · Cek Link · *${flag(gCfg.ceklink !== false)}*
+> Badword · *${flag(gCfg.badword === true)}* · Notif · *${flag(gCfg.notif === true)}*
+> Gambar Bot · *${flag(gCfg.allowImage !== false)}* · Adzan · *${flag(gCfg.adzan === true)}*
+> Anti-Spam · *${flag(modCfg.antispam?.enabled)}* · Anti-Forward · *${flag(modCfg.antiforward?.enabled)}*
+> Verifikasi · *${flag(modCfg.verification?.enabled)}*`;
+        }
+
         await sock.sendMessage(from, {
             text: `🌸 *Status Stevia*
 > AI Lokal · ${online ? '🟢 Online' : '🔴 Offline'}
@@ -2517,7 +2537,7 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
 > Pengingat · *${remCount} aktif*
 > To-Do · *${todoPending} aktif*
 > Belajar · *${learnedStats.aliasesCount} kontak · ${learnedStats.termsCount} istilah*
-> Dengar VN · ${stt.available ? `🟢 ${stt.engine}` : '⚪ Belum aktif'}
+> Dengar VN · ${stt.available ? `🟢 ${stt.engine}` : '⚪ Belum aktif'}${groupProtectionBlock}
 
 > 📋 Perintah bot: \`.menu\``
         }, { quoted: msg });
@@ -3068,7 +3088,7 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
                     let wasQueued = false;
                     const svcAudio = await synthesizeSteviaSingingCoverSvc({
                         song,
-                        targetDurationSec: 30,
+                        targetDurationSec: 60,
                         onQueued: (pos) => {
                             wasQueued = true;
                             stopRecording?.();
@@ -3121,7 +3141,7 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
                     speed: 0.88,
                     emotion: 'singing',
                     pauseMs: 280,
-                    maxChars: 480,
+                    maxChars: 900,
                     priority: 'high'
                 });
 
@@ -3132,7 +3152,7 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
                 finalAudio = vn;
                 engineLabel = vn.engine || 'f5-tts';
                 try {
-                    const mixed = await mixVoiceWithAcousticGuitar({ voiceBuffer: vn.buffer, song });
+                    const mixed = await mixVoiceWithAcousticGuitar({ voiceBuffer: vn.buffer, song, targetDurationSec: 60 });
                     if (mixed?.buffer?.length >= 2000) {
                         finalAudio = mixed;
                         backingLabel = mixed.backingType === 'karaoke'
