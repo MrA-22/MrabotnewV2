@@ -45,7 +45,6 @@ import {
     resolveSingSongReff,
     mixVoiceWithAcousticGuitar,
     isSvcReady,
-    isSvcCoverCached,
     synthesizeSteviaSingingCoverSvc
 } from '../lib/steviaSing.js';
 import {
@@ -3065,12 +3064,6 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
 
             // 1. Prefer real Singing Voice Conversion (Seed-VC + Demucs) if installed on VPS
             if (isSvcReady()) {
-                const cachedSvc = isSvcCoverCached(song);
-                if (!cachedSvc) {
-                    await sock.sendMessage(from, {
-                        text: `🎤 Bentar yaa, lagi rekaman cover *${song.title}* pakai nada asli & suara Stevia (Seed-VC, ±1–2 menit buat lagu baru)...`
-                    }, { quoted: msg }).catch(() => {});
-                }
                 try {
                     const svcAudio = await synthesizeSteviaSingingCoverSvc({ song, targetDurationSec: 30 });
                     if (svcAudio?.buffer?.length >= 4000) {
@@ -3143,17 +3136,6 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
 
             await sock.sendMessage(from, audioPayload, { quoted: msg });
             console.log(`🎤 Stevia nyanyi terkirim [${engineLabel} · ${backingLabel || 'vocal-only'} · ${finalAudio.durationSec ? `${finalAudio.durationSec.toFixed(1)}s` : 'cache'} · ${finalAudio.buffer.length} bytes] "${song.title}"`);
-
-            const isSvcUsed = finalAudio.engine === 'seed-vc';
-            const backingLine = backingLabel ? ` + ${backingLabel}` : '';
-            const infoText = isSvcUsed
-                ? (song.fallbackUsed && song.requestedQuery
-                    ? `🎤 Lagu *${song.requestedQuery}* belum ketemu liriknya, jadi aku bawain cover akustik *${song.title} — ${song.artist}* · Suara Stevia (Seed-VC) ✨`
-                    : `🎤 *${song.title}* — _${song.artist}_\n> Reff cover akustik · Suara Stevia (Seed-VC) ✨`)
-                : (song.fallbackUsed && song.requestedQuery
-                    ? `🎤 Lirik *${song.requestedQuery}* belum ketemu nih, jadi aku bawain reff *${song.title} — ${song.artist}*${backingLine} ✨`
-                    : `🎤 *${song.title}* — _${song.artist}_\n> Bagian reff versi suara Stevia${backingLine} ✨`);
-            await sock.sendMessage(from, { text: infoText }, { quoted: msg }).catch(() => {});
         } catch (err) {
             stopRecording?.();
             console.warn('⚠️ Stevia nyanyi error:', err.message);
