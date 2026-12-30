@@ -125,8 +125,8 @@ def is_snipped_preview(actual_duration, target_duration=0):
     return actual <= 32.0
 
 
-def run_ytdlp_download(target_url, outtmpl, cookie_file=None, extractor_args=None):
-    opts = {
+def run_ytdlp_download(target_url, outtmpl, cookie_file=None, extractor_args=None, use_js_runtime=True):
+    base_opts = {
         "quiet": True,
         "no_warnings": True,
         "format": "bestaudio[ext=m4a]/bestaudio/best",
@@ -139,14 +139,24 @@ def run_ytdlp_download(target_url, outtmpl, cookie_file=None, extractor_args=Non
         "geo_bypass": True,
     }
     if cookie_file:
-        opts["cookiefile"] = cookie_file
+        base_opts["cookiefile"] = cookie_file
     if extractor_args:
-        opts["extractor_args"] = extractor_args
+        base_opts["extractor_args"] = extractor_args
 
-    with YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(target_url, download=True)
-        filepath = ydl.prepare_filename(info)
-        return info, filepath
+    opts = dict(base_opts)
+    if use_js_runtime:
+        opts["js_runtimes"] = {"node": {}}
+
+    try:
+        with YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(target_url, download=True)
+            filepath = ydl.prepare_filename(info)
+            return info, filepath
+    except TypeError:
+        with YoutubeDL(base_opts) as ydl:
+            info = ydl.extract_info(target_url, download=True)
+            filepath = ydl.prepare_filename(info)
+            return info, filepath
 
 
 def is_full_soundcloud_entry(entry, target_duration=0):
@@ -304,9 +314,9 @@ try:
         strategies = []
         if cookie_file:
             strategies.append(("yt-cookies", cookie_file, None))
-            strategies.append(("yt-cookies-tv", cookie_file, {"youtube": {"player_client": ["tv", "mweb", "web_safari"]}}))
-        strategies.append(("yt-nocookie-alt", None, {"youtube": {"player_client": ["android_vr", "ios", "tv"]}}))
-        strategies.append(("yt-nocookie-sdkless", None, {"youtube": {"player_client": ["android_sdkless", "tv_embedded", "web_safari"]}}))
+            strategies.append(("yt-cookies-tv", cookie_file, {"youtube": {"player_client": ["tv_simply", "tv", "mweb", "web_safari"]}}))
+        strategies.append(("yt-nocookie-alt", None, {"youtube": {"player_client": ["android_vr", "ios", "tv_simply", "tv"]}}))
+        strategies.append(("yt-nocookie-embed", None, {"youtube": {"player_client": ["web_embedded", "android_sdkless", "tv_embedded", "web_safari"]}}))
 
         for label, cfile, eargs in strategies:
             try:
