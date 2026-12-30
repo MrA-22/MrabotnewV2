@@ -251,7 +251,8 @@ export async function handleSteviaSearchSelection(sock, msg, from, sender, text,
     return true;
 }
 
-const AI_CONFIG_FILE = path.join('./database/aichat_config.json');
+const AI_CONFIG_FILE = path.resolve('./database/aichat_config.json');
+const AI_CONFIG_DIR = path.dirname(AI_CONFIG_FILE);
 const NIMBRUNG_COOLDOWN_MS = 180_000; // 3 menit antar nimbrung otomatis di grup
 const NIMBRUNG_MIN_MESSAGES = 8;      // minimal 8 pesan non-command sebelum nimbrung lagi
 const DIRECT_GROUP_COOLDOWN_MS = 4_000;
@@ -302,7 +303,7 @@ export function loadAiChatConfig() {
 
 function saveAiChatConfig(cfg) {
     try {
-        if (!fs.existsSync('./database')) fs.mkdirSync('./database', { recursive: true });
+        if (!fs.existsSync(AI_CONFIG_DIR)) fs.mkdirSync(AI_CONFIG_DIR, { recursive: true });
         fs.writeFileSync(AI_CONFIG_FILE, JSON.stringify(cfg, null, 2));
     } catch {}
 }
@@ -1835,7 +1836,7 @@ export function parseSteviaControl(rawBody = '', { strictBare = false } = {}) {
         if (delLearned && delLearned[1].trim()) {
             return { type: 'learned_delete', key: delLearned[1].trim() };
         }
-        if (/^(?:status|cek\s*status|info)(?:\s+(?:stevia|stevi|ai))?$/i.test(lower)) {
+        if (/^(?:status|cek\s*(?:status|kontrol|pengaturan|setting|config|auto\s*balas|autobalas|balas\s*otomatis|nimbrung|nimbung|ekspresi(?:f)?|sapaan|proaktif|mode(?:\s+balas)?|gaya|mood|speaker|speed|kecepatan)|(?:status|info)\s+(?:kontrol|pengaturan|setting|stevia|stevi|ai)|kontrol\s+(?:stevia|stevi|ai)|info)(?:\s+(?:stevia|stevi|ai|kamu|grup|gc|ini|sekarang))?$/i.test(lower)) {
             return { type: 'status' };
         }
         if (/^(?:help|bantuan|menu|perintah|cmd|command)$/i.test(lower)) {
@@ -2500,19 +2501,28 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
                     ? 'Auto (1 VN : 2 Chat)'
                     : 'Auto (1 VN : 4 Chat)'));
         const moodLabel = STEVIA_MOOD_PRESETS[prefs.mood]?.label || 'Santai';
+        const nimbrungMin = Math.max(1, Math.round(NIMBRUNG_COOLDOWN_MS / 60_000));
         const nimbrungLabel = !prefs.nimbrung
-            ? 'OFF'
-            : (prefs.autoReply ? 'ON (tiap 6 chat · jeda 2m)' : 'TERJEDA (Auto Balas OFF)');
+            ? 'NONAKTIF ❌'
+            : (prefs.autoReply ? `AKTIF ✅ (tiap ${NIMBRUNG_MIN_MESSAGES} chat · jeda ${nimbrungMin}m)` : 'TERJEDA (Auto Balas NONAKTIF)');
+        const speakerLabel = prefs.speakerId !== null && prefs.speakerId !== undefined
+            ? `#${prefs.speakerId} — ${getSpeakerPresetLabel(prefs.speakerId)}`
+            : 'Default';
+        const speedLabel = prefs.speechSpeed !== null && prefs.speechSpeed !== undefined
+            ? `${prefs.speechSpeed.toFixed(1)}x`
+            : 'Default (1.05x)';
         await sock.sendMessage(from, {
             text: `🌸 *Status Stevia*
 > AI Lokal · ${online ? '🟢 Online' : '🔴 Offline'}
 > Model · \`${activeModel}\`
-> Auto Balas · *${prefs.autoReply ? 'Aktif' : 'Nonaktif'}*
+> Auto Balas · *${prefs.autoReply ? 'AKTIF ✅' : 'NONAKTIF ❌'}*
 > Nimbrung · *${nimbrungLabel}*
-> Ekspresi · *${prefs.expressiveMode ? 'Aktif' : 'Nonaktif'}*
-> Sapaan Pribadi · *${pcPrefs.proactiveGreeting ? 'Aktif' : 'Nonaktif'}*
+> Ekspresi · *${prefs.expressiveMode ? 'AKTIF ✅' : 'NONAKTIF ❌'}*
+> Sapaan Pribadi · *${pcPrefs.proactiveGreeting ? 'AKTIF ✅' : 'NONAKTIF ❌'}*
 > Mode Balas · *${modeLabel}*
 > Gaya · *${moodLabel}*
+> Speaker · *${speakerLabel}*
+> Kecepatan · *${speedLabel}*
 > Suara VN · ${getTtsStatusLabel(prefs.speakerId)}
 > Pengingat · *${remCount} aktif*
 > To-Do · *${todoPending} aktif*
@@ -3068,7 +3078,7 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
                     let wasQueued = false;
                     const svcAudio = await synthesizeSteviaSingingCoverSvc({
                         song,
-                        targetDurationSec: 30,
+                        targetDurationSec: 60,
                         onQueued: (pos) => {
                             wasQueued = true;
                             stopRecording?.();

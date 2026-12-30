@@ -30,26 +30,31 @@ def log_err(msg: str):
     sys.stderr.flush()
 
 
-def find_demucs_stems(demucs_out_dir: Path, input_stem_name: str):
+def find_demucs_stems(demucs_out_dir: Path, input_stem_name: str, prefer_other_only: bool = True):
     candidates = [
         demucs_out_dir / "htdemucs" / input_stem_name,
         demucs_out_dir / "htdemucs_ft" / input_stem_name,
         demucs_out_dir / "mdx_extra" / input_stem_name,
     ]
+    inst_names = ("other.wav", "no_vocals.wav") if prefer_other_only else ("no_vocals.wav", "other.wav")
     for d in candidates:
         voc = d / "vocals.wav"
-        novoc = d / "no_vocals.wav"
-        if voc.is_file() and novoc.is_file():
-            return str(voc), str(novoc)
+        if not voc.is_file():
+            continue
+        for inst_name in inst_names:
+            inst = d / inst_name
+            if inst.is_file():
+                return str(voc), str(inst)
 
     # Fallback recursive search
     vocs = list(demucs_out_dir.rglob("vocals.wav"))
     if vocs:
         parent = vocs[0].parent
-        novoc = parent / "no_vocals.wav"
-        if novoc.is_file():
-            return str(vocs[0]), str(novoc)
-    raise FileNotFoundError(f"Output stem Demucs (vocals.wav / no_vocals.wav) tidak ditemukan di {demucs_out_dir}")
+        for inst_name in inst_names:
+            inst = parent / inst_name
+            if inst.is_file():
+                return str(vocs[0]), str(inst)
+    raise FileNotFoundError(f"Output stem Demucs (vocals.wav / no_vocals.wav / other.wav) tidak ditemukan di {demucs_out_dir}")
 
 
 TORCHAUDIO_SF_PATCH = r"""
@@ -237,7 +242,21 @@ def run_demucs_inprocess(input_wav: Path, demucs_out_dir: Path, threads: int, mo
     stem_names = list(model.sources)
     voc_idx = stem_names.index("vocals")
     vocals = sources[voc_idx].clamp(-1.0, 1.0).cpu().numpy().T
-    no_vocals = (sources.sum(dim=0) - sources[voc_idx]).clamp(-1.0, 1.0).cpu().numpy().T
+
+    acoustic_only = str(os.environ.get("SVC_ACOUSTIC_ONLY_STEM", "true")).strip().lower() not in ("0", "false", "no", "off")
+    if acoustic_only and "other" in stem_names:
+        other_idx = stem_names.index("other")
+        other_tensor = sources[other_idx]
+        # Strip drums/cajon/percussion and bass guitar completely so backing stays pure acoustic guitar chords
+        if float(other_tensor.abs().max()) >= 1e-4:
+            no_vocals_tensor = other_tensor
+            log_err("Stem Demucs: mode gitar akustik bersih (stem 'other' murni, drums & bass dibuang).")
+        else:
+            no_vocals_tensor = sources.sum(dim=0) - sources[voc_idx]
+    else:
+        no_vocals_tensor = sources.sum(dim=0) - sources[voc_idx]
+
+    no_vocals = no_vocals_tensor.clamp(-1.0, 1.0).cpu().numpy().T
 
     stem_dir = demucs_out_dir / model_name / input_wav.stem
     stem_dir.mkdir(parents=True, exist_ok=True)
@@ -257,6 +276,7 @@ def run_demucs(input_wav: Path, demucs_out_dir: Path, threads: int, model: str =
         log_err(f"Demucs in-process fallback ke subprocess: {exc}")
 
     n_threads = max(1, min(8, threads))
+    acoustic_only = str(os.environ.get("SVC_ACOUSTIC_ONLY_STEM", "true")).strip().lower() not in ("0", "false", "no", "off")
     bootstrap = TORCHAUDIO_SF_PATCH + """
 try:
     import torch
@@ -275,15 +295,18 @@ runpy.run_module("demucs", run_name="__main__")
     cmd = [
         sys.executable, "-c", bootstrap,
         "-n", model,
-        "--two-stems=vocals",
+    ]
+    if not acoustic_only:
+        cmd.append("--two-stems=vocals")
+    cmd.extend([
         "--device", "cpu",
         "--shifts", shifts,
         "--overlap", overlap,
         "-j", "1",
         "-o", str(demucs_out_dir),
         str(input_wav),
-    ]
-    log_err(f"Menjalankan Demucs ({model}, shifts={shifts}, overlap={overlap}, threads={n_threads})...")
+    ])
+    log_err(f"Menjalankan Demucs ({model}, shifts={shifts}, overlap={overlap}, threads={n_threads}, acoustic_only={acoustic_only})...")
     t0 = time.time()
     env = os.environ.copy()
     env["OMP_NUM_THREADS"] = str(n_threads)
@@ -296,7 +319,7 @@ runpy.run_module("demucs", run_name="__main__")
     if proc.returncode != 0:
         raise RuntimeError(f"Demucs gagal (kode {proc.returncode}).")
     log_err(f"Demucs selesai dalam {time.time() - t0:.1f} detik.")
-    return find_demucs_stems(demucs_out_dir, input_wav.stem)
+    return find_demucs_stems(demucs_out_dir, input_wav.stem, prefer_other_only=acoustic_only)
 
 
 def run_seedvc_subprocess(
@@ -426,10 +449,10 @@ def process_one_job(
     out_dir_path: str,
     seedvc_dir_path: str = "./models/seed-vc",
     demucs_model: str = "htdemucs",
-    steps: int = 8,
+    steps: int = 10,
     threads: int = 8,
-    cfg: float = 0.0,
-    auto_f0_adjust=False,
+    cfg: float = 0.35,
+    auto_f0_adjust=True,
     semitone: int = 0,
 ):
     t_total = time.time()
@@ -499,10 +522,10 @@ def run_worker_loop():
                     out_dir_path=req["outDir"],
                     seedvc_dir_path=req.get("seedvcDir", "./models/seed-vc"),
                     demucs_model=req.get("demucsModel", "htdemucs"),
-                    steps=int(req.get("steps", 8)),
+                    steps=int(req.get("steps", 10)),
                     threads=int(req.get("threads", 8)),
-                    cfg=float(req.get("cfg", 0.0)),
-                    auto_f0_adjust=req.get("autoF0", False),
+                    cfg=float(req.get("cfg", 0.35)),
+                    auto_f0_adjust=req.get("autoF0", True),
                     semitone=int(req.get("semitone", 0)),
                 )
                 resp = {"id": req_id, **res}
@@ -521,10 +544,10 @@ def main():
     parser.add_argument("--out-dir", help="Direktori output sementara")
     parser.add_argument("--seedvc-dir", default="./models/seed-vc")
     parser.add_argument("--demucs-model", default="htdemucs")
-    parser.add_argument("--steps", type=int, default=8)
+    parser.add_argument("--steps", type=int, default=10)
     parser.add_argument("--threads", type=int, default=8)
-    parser.add_argument("--cfg", type=float, default=0.0)
-    parser.add_argument("--auto-f0-adjust", default="false")
+    parser.add_argument("--cfg", type=float, default=0.35)
+    parser.add_argument("--auto-f0-adjust", default="true")
     parser.add_argument("--semitone", type=int, default=0)
     args = parser.parse_args()
 
