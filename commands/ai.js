@@ -41,6 +41,10 @@ import {
     formatReminderListText
 } from '../lib/steviaReminder.js';
 import {
+    parseSingIntent,
+    resolveSingSongReff
+} from '../lib/steviaSing.js';
+import {
     parseTodoAddRequest,
     getUserTodos,
     addTodos,
@@ -2019,8 +2023,8 @@ function parseBotToolIntent(rawBody = '', senderJid = '', quotedText = '', chatI
         return { tool: 'lirik', query: cleanSearchTail(lyricMatch[1]) };
     }
 
-    // 5. Books: "cariin buku <judul>", "cari buku <judul>", "buku <judul>", "rekomendasi buku <topik>"
-    const bookMatch = clean.match(/^(?:tolong\s+|coba\s+)?(?:cari(?:in|kan)?|kasih|rekomendasi(?:in|kan)?|info)?\s*(?:buku|novel|e-?book|komik|kitab)\s+(?:tentang\s+|judul(?:nya)?\s+)?(.+)$/i);
+    // 5. Books: "cariin buku <judul>", "cari buku pelajaran <mapel> <jenjang>", "modul ajar <topik>", "buku paket <mapel> kelas <n>"
+    const bookMatch = clean.match(/^(?:tolong\s+|coba\s+)?(?:cari(?:in|kan)?|kasih|rekomendasi(?:in|kan)?|info|download(?:in|kan)?|unduh(?:in|kan)?)?\s*(?:buku(?:\s+(?:paket|pelajaran|sekolah|siswa|guru))?|modul(?:\s+(?:ajar|belajar|sekolah))?|bahan\s+ajar|lks|novel|e-?book|komik|kitab)\s+(?:tentang\s+|judul(?:nya)?\s+)?(.+)$/i);
     if (bookMatch && bookMatch[1].trim().length >= 2) {
         const q = cleanSearchTail(bookMatch[1]);
         if (q && !/^(apa|yang|bagus|seru|dong|ya)$/i.test(q)) {
@@ -2146,7 +2150,7 @@ ${listBody}
     }
     if (intent.tool === 'buku') {
         await sock.sendMessage(from, { react: { text: '📚', key: msg.key } }).catch(() => {});
-        const books = await searchBooksKeyless(intent.query, 5);
+        const books = await searchBooksKeyless(intent.query, 6);
         const sentMsg = await sock.sendMessage(from, { text: formatBooksReply(intent.query, books) }, { quoted: msg });
         saveSearchSession({ from, sender, type: 'buku', query: intent.query, results: books, sentMsg });
         await sock.sendMessage(from, { react: { text: books.length ? '✅' : '🔎', key: msg.key } }).catch(() => {});
@@ -3023,6 +3027,77 @@ async function handleSteviaReminderRequest({ sock, msg, from, isGroup, senderJid
     return true;
 }
 
+export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '', activeName = '', body = '', waitForCompletion = false } = {}) {
+    const singIntent = parseSingIntent(body);
+    if (!singIntent) return false;
+
+    const temperKey = resolveTemperUserKey(msg, senderJid);
+    const burst = recordCommandBurst(from, temperKey, activeName);
+    if (burst.silent) return true;
+    if (burst.annoyed && burst.reply) {
+        await sendTemperReply({ sock, msg, from, temper: burst });
+        if (burst.block) return true;
+    }
+
+    const activeTask = getUserActiveTask(from, senderJid);
+    if (activeTask) {
+        const scold = await resolveDynamicBusyScold({ from, senderJid, label: activeTask.label, activeName });
+        await sock.sendMessage(from, { text: scold }, { quoted: msg });
+        return true;
+    }
+
+    const prefs = getChatAiPrefs(from);
+
+    const runSing = async () => {
+        markUserTaskStart(from, senderJid, 'nyanyi');
+        const stopRecording = startBriefRecordingPresence(sock, from);
+        try {
+            await sock.sendMessage(from, { react: { text: '🎤', key: msg.key } }).catch(() => {});
+            const song = await resolveSingSongReff({ chatId: from, query: singIntent.query });
+            const vn = await synthesizeVoiceNoteOpus(song.reff, {
+                sid: prefs.speakerId,
+                speed: 0.90,
+                emotion: 'singing',
+                pauseMs: 220,
+                maxChars: 480,
+                priority: 'high'
+            });
+            stopRecording?.();
+
+            const state = groupNimbrungState.get(from) || { lastAiAt: 0, msgCount: 0 };
+            state.lastAiAt = Date.now();
+            state.msgCount = 0;
+            groupNimbrungState.set(from, state);
+
+            await sock.sendMessage(from, {
+                audio: vn.buffer,
+                mimetype: vn.mimetype,
+                ptt: true
+            }, { quoted: msg });
+
+            const infoText = song.fallbackUsed && song.requestedQuery
+                ? `🎤 Lirik *${song.requestedQuery}* belum ketemu nih, jadi aku nyanyiin reff *${song.title} — ${song.artist}* versi suara Stevia ✨`
+                : `🎤 *${song.title}* — _${song.artist}_\n> Bagian reff versi suara Stevia ✨`;
+            await sock.sendMessage(from, { text: infoText }, { quoted: msg }).catch(() => {});
+        } catch (err) {
+            stopRecording?.();
+            console.warn('⚠️ Stevia nyanyi error:', err.message);
+            await sock.sendMessage(from, {
+                text: `Maaf ya, suaraku lagi serak nih pas mau nyanyi (${err.message || 'TTS belum siap'}). Coba suruh nyanyi lagi bentar lagi yaa!`
+            }, { quoted: msg }).catch(() => {});
+        } finally {
+            markUserTaskEnd(from, senderJid);
+        }
+    };
+
+    if (waitForCompletion) {
+        await runSing();
+    } else {
+        runSing().catch(() => {});
+    }
+    return true;
+}
+
 export async function steviaCommand({
     sock,
     msg,
@@ -3116,6 +3191,9 @@ export async function steviaCommand({
         return true;
     }
     if (await handleTagPersonRequest({ sock, msg, from, isGroup, senderJid, activeName, body, mentionedJids })) {
+        return true;
+    }
+    if (await handleSteviaSingRequest({ sock, msg, from, senderJid, activeName, body })) {
         return true;
     }
 
@@ -3779,6 +3857,9 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         if (await handleTagPersonRequest({ sock, msg, from, isGroup: false, senderJid, activeName, body: cleanPrompt, mentionedJids })) {
             return true;
         }
+        if (await handleSteviaSingRequest({ sock, msg, from, senderJid, activeName, body: cleanPrompt })) {
+            return true;
+        }
         const pcTodoItems = parseTodoAddRequest(cleanPrompt);
         if (pcTodoItems) {
             try {
@@ -3971,6 +4052,9 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
             return true;
         }
         if (await handleTagPersonRequest({ sock, msg, from, isGroup: true, senderJid, activeName, body: cleanPrompt, mentionedJids })) {
+            return true;
+        }
+        if (await handleSteviaSingRequest({ sock, msg, from, senderJid, activeName, body: cleanPrompt })) {
             return true;
         }
         learnFromUserMessage(senderJid, cleanPrompt);
