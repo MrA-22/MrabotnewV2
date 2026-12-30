@@ -155,16 +155,17 @@ def _has_local_hf_cache(seedvc_dir: Path) -> bool:
     return False
 
 
-def prepare_fast_ref_audio(ref_wav: Path, out_dir: Path, max_sec: float = 5.5) -> Path:
-    """Trim overly long reference audio to max_sec and cache it so Seed-VC DiT self-attention runs much faster on CPU."""
+def prepare_fast_ref_audio(ref_wav: Path, out_dir: Path, max_sec: float = 10.0) -> Path:
+    """Select the cleanest voiced window up to max_sec with smooth fades and cache it for stable Seed-VC timbre & articulation."""
     try:
+        import numpy as np
         import soundfile as sf
         info = sf.info(str(ref_wav))
         if info.duration <= max_sec + 0.4:
             return ref_wav
 
         st = ref_wav.stat()
-        sig = hashlib.sha1(f"{ref_wav}:{st.st_size}:{int(st.st_mtime)}:{max_sec:.2f}".encode("utf-8")).hexdigest()[:12]
+        sig = hashlib.sha1(f"v2:{ref_wav}:{st.st_size}:{int(st.st_mtime)}:{max_sec:.2f}".encode("utf-8")).hexdigest()[:12]
         cache_dir = Path("./database/sing_svc_ref_cache").resolve()
         cache_dir.mkdir(parents=True, exist_ok=True)
         cached_path = cache_dir / f"ref_fast_{sig}.wav"
@@ -173,25 +174,41 @@ def prepare_fast_ref_audio(ref_wav: Path, out_dir: Path, max_sec: float = 5.5) -
 
         data, sr = sf.read(str(ref_wav), dtype="float32", always_2d=True)
         mono = data.mean(axis=1)
-        peak = float(abs(mono).max()) if mono.size else 0.0
-        start_idx = 0
-        if peak > 0.01:
-            thr = peak * 0.06
-            nz = (abs(mono) > thr).nonzero()[0]
-            if nz.size:
-                start_idx = max(0, int(nz[0]) - int(0.05 * sr))
-        end_idx = min(len(data), start_idx + int(max_sec * sr))
-        if end_idx - start_idx < int(2.0 * sr):
+        win_len = min(len(data), int(max_sec * sr))
+        if win_len < int(2.5 * sr):
             return ref_wav
-        sf.write(str(cached_path), data[start_idx:end_idx], sr, subtype="PCM_16")
-        log_err(f"Ref audio dipotong & di-cache {info.duration:.1f}s -> {(end_idx - start_idx)/sr:.1f}s agar Seed-VC lebih cepat.")
+
+        # Pick the cleanest voiced window (highest sustained RMS without clipping)
+        hop = max(1, int(0.5 * sr))
+        best_start = 0
+        best_score = -1.0
+        for s in range(0, max(1, len(data) - win_len + 1), hop):
+            seg = mono[s:s + win_len]
+            rms = float(np.sqrt(np.mean(seg * seg))) if seg.size else 0.0
+            active_ratio = float(np.mean(np.abs(seg) > 0.015)) if seg.size else 0.0
+            clip_penalty = 0.5 if float(np.max(np.abs(seg))) > 0.995 else 1.0
+            score = rms * (0.4 + active_ratio) * clip_penalty
+            if score > best_score:
+                best_score = score
+                best_start = s
+
+        clip = data[best_start:best_start + win_len].copy()
+        fade_len = min(int(0.03 * sr), len(clip) // 8)
+        if fade_len > 1:
+            fade_in = np.linspace(0.0, 1.0, fade_len, dtype=np.float32)[:, None]
+            fade_out = np.linspace(1.0, 0.0, fade_len, dtype=np.float32)[:, None]
+            clip[:fade_len] *= fade_in
+            clip[-fade_len:] *= fade_out
+
+        sf.write(str(cached_path), clip, sr, subtype="PCM_16")
+        log_err(f"Ref audio dipilih & di-cache {info.duration:.1f}s -> {len(clip)/sr:.1f}s (start={best_start/sr:.1f}s) agar vokal Seed-VC lebih jernih.")
         return cached_path
     except Exception as exc:
         log_err(f"Lewati pemangkasan ref audio: {exc}")
         return ref_wav
 
 
-def run_demucs_inprocess(input_wav: Path, demucs_out_dir: Path, threads: int, model_name: str = "htdemucs"):
+def run_demucs_inprocess(input_wav: Path, demucs_out_dir: Path, threads: int, model_name: str = "htdemucs", overlap_override=None):
     """Fast in-process Demucs that keeps the model warm in RAM across songs in --worker mode."""
     import numpy as np
     import soundfile as sf
@@ -203,7 +220,8 @@ def run_demucs_inprocess(input_wav: Path, demucs_out_dir: Path, threads: int, mo
     n_threads = max(1, min(8, threads))
     _apply_torch_cpu_tuning(n_threads)
     shifts = max(0, int(os.environ.get("SVC_DEMUCS_SHIFTS", "0") or 0))
-    overlap = float(os.environ.get("SVC_DEMUCS_OVERLAP", "0.05") or 0.05)
+    raw_overlap = overlap_override if overlap_override is not None else os.environ.get("SVC_DEMUCS_OVERLAP", "0.25")
+    overlap = max(0.1, min(0.5, float(raw_overlap or 0.25)))
 
     t0 = time.time()
     model = _CACHED_DEMUCS_MODELS.get(model_name)
@@ -268,10 +286,10 @@ def run_demucs_inprocess(input_wav: Path, demucs_out_dir: Path, threads: int, mo
     return str(voc_path), str(novoc_path)
 
 
-def run_demucs(input_wav: Path, demucs_out_dir: Path, threads: int, model: str = "htdemucs"):
+def run_demucs(input_wav: Path, demucs_out_dir: Path, threads: int, model: str = "htdemucs", overlap_override=None):
     demucs_out_dir.mkdir(parents=True, exist_ok=True)
     try:
-        return run_demucs_inprocess(input_wav, demucs_out_dir, threads, model)
+        return run_demucs_inprocess(input_wav, demucs_out_dir, threads, model, overlap_override=overlap_override)
     except Exception as exc:
         log_err(f"Demucs in-process fallback ke subprocess: {exc}")
 
@@ -291,7 +309,8 @@ sys.argv = ["demucs"] + sys.argv[1:]
 runpy.run_module("demucs", run_name="__main__")
 """
     shifts = str(max(0, int(os.environ.get("SVC_DEMUCS_SHIFTS", "0") or 0)))
-    overlap = str(os.environ.get("SVC_DEMUCS_OVERLAP", "0.05"))
+    raw_overlap = overlap_override if overlap_override is not None else os.environ.get("SVC_DEMUCS_OVERLAP", "0.25")
+    overlap = str(max(0.1, min(0.5, float(raw_overlap or 0.25))))
     cmd = [
         sys.executable, "-c", bootstrap,
         "-n", model,
@@ -360,7 +379,7 @@ runpy.run_path(str(seed_dir / "inference.py"), run_name="__main__")
         "--source", str(Path(source_vocals).resolve()),
         "--target", str(Path(ref_audio).resolve()),
         "--output", str(vc_out_dir.resolve()),
-        "--diffusion-steps", str(max(6, min(50, int(steps)))),
+        "--diffusion-steps", str(max(6, min(60, int(steps)))),
         "--length-adjust", "1.0",
         "--inference-cfg-rate", str(cfg_rate),
         "--f0-condition", "True",
@@ -449,10 +468,11 @@ def process_one_job(
     out_dir_path: str,
     seedvc_dir_path: str = "./models/seed-vc",
     demucs_model: str = "htdemucs",
-    steps: int = 10,
+    demucs_overlap=None,
+    steps: int = 25,
     threads: int = 8,
-    cfg: float = 0.35,
-    auto_f0_adjust=True,
+    cfg: float = 0.65,
+    auto_f0_adjust=False,
     semitone: int = 0,
 ):
     t_total = time.time()
@@ -470,10 +490,10 @@ def process_one_job(
     demucs_dir = out_dir / "demucs"
     vc_dir = out_dir / "vc"
 
-    max_ref_sec = float(os.environ.get("SVC_MAX_REF_SEC", "5.5") or 5.5)
+    max_ref_sec = float(os.environ.get("SVC_MAX_REF_SEC", "10.0") or 10.0)
     fast_ref_wav = prepare_fast_ref_audio(ref_wav, out_dir, max_sec=max_ref_sec)
 
-    vocals_path, instrumental_path = run_demucs(input_wav, demucs_dir, int(threads), demucs_model)
+    vocals_path, instrumental_path = run_demucs(input_wav, demucs_dir, int(threads), demucs_model, overlap_override=demucs_overlap)
     auto_f0 = str(auto_f0_adjust).strip().lower() in ("1", "true", "yes", "ya")
     converted_path = run_seedvc_subprocess(
         seedvc_dir=seedvc_dir,
@@ -522,10 +542,11 @@ def run_worker_loop():
                     out_dir_path=req["outDir"],
                     seedvc_dir_path=req.get("seedvcDir", "./models/seed-vc"),
                     demucs_model=req.get("demucsModel", "htdemucs"),
-                    steps=int(req.get("steps", 10)),
+                    demucs_overlap=req.get("demucsOverlap", None),
+                    steps=int(req.get("steps", 25)),
                     threads=int(req.get("threads", 8)),
-                    cfg=float(req.get("cfg", 0.35)),
-                    auto_f0_adjust=req.get("autoF0", True),
+                    cfg=float(req.get("cfg", 0.65)),
+                    auto_f0_adjust=req.get("autoF0", False),
                     semitone=int(req.get("semitone", 0)),
                 )
                 resp = {"id": req_id, **res}
@@ -544,10 +565,11 @@ def main():
     parser.add_argument("--out-dir", help="Direktori output sementara")
     parser.add_argument("--seedvc-dir", default="./models/seed-vc")
     parser.add_argument("--demucs-model", default="htdemucs")
-    parser.add_argument("--steps", type=int, default=10)
+    parser.add_argument("--demucs-overlap", type=float, default=None)
+    parser.add_argument("--steps", type=int, default=25)
     parser.add_argument("--threads", type=int, default=8)
-    parser.add_argument("--cfg", type=float, default=0.35)
-    parser.add_argument("--auto-f0-adjust", default="true")
+    parser.add_argument("--cfg", type=float, default=0.65)
+    parser.add_argument("--auto-f0-adjust", default="false")
     parser.add_argument("--semitone", type=int, default=0)
     args = parser.parse_args()
 
@@ -567,6 +589,7 @@ def main():
             out_dir_path=args.out_dir,
             seedvc_dir_path=args.seedvc_dir,
             demucs_model=args.demucs_model,
+            demucs_overlap=args.demucs_overlap,
             steps=args.steps,
             threads=args.threads,
             cfg=args.cfg,

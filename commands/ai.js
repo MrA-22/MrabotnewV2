@@ -2562,6 +2562,7 @@ Panggil langsung tanpa titik di awal pesan ✨
 > \`stevia tiap jam 8 pagi ingetin kerja\`
 > \`stevia catat todo <tugas>\` · \`todo\` · \`selesai todo 1\`
 > \`stevia puterin lagu <judul>\` · \`lirik <judul>\`
+> \`stevia nyanyiin <judul> pake gitar / piano\`
 > \`stevia cariin buku <judul>\` · \`artikel <topik>\`
 > \`stevia cariin film <judul>\` · \`cuaca <kota>\`
 > \`stevia cari gambar <kata>\` · \`downloadin <link>\`
@@ -3078,6 +3079,9 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
             await sock.sendMessage(from, { react: { text: '🎤', key: msg.key } }).catch(() => {});
             const song = await resolveSingSongReff({ chatId: from, query: singIntent.query });
 
+            const singInstrument = singIntent.instrument === 'piano' ? 'piano' : 'guitar';
+            const singInstrumentLabel = singInstrument === 'piano' ? 'Piano' : 'Gitar Akustik';
+
             let finalAudio = null;
             let engineLabel = '';
             let backingLabel = '';
@@ -3089,11 +3093,12 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
                     const svcAudio = await synthesizeSteviaSingingCoverSvc({
                         song,
                         targetDurationSec: 60,
+                        instrument: singInstrument,
                         onQueued: (pos) => {
                             wasQueued = true;
                             stopRecording?.();
                             stopRecording = null;
-                            console.log(`⏳ Antrean nyanyi SVC #${pos} untuk "${song.title}"`);
+                            console.log(`⏳ Antrean nyanyi SVC #${pos} untuk "${song.title}" (${singInstrumentLabel})`);
                             sock.sendMessage(from, { react: { text: '⏳', key: msg.key } }).catch(() => {});
                         },
                         onStart: () => {
@@ -3106,9 +3111,9 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
                     if (svcAudio?.buffer?.length >= 4000) {
                         finalAudio = svcAudio;
                         engineLabel = svcAudio.fromCache ? 'seed-vc (cache)' : 'seed-vc';
-                        backingLabel = svcAudio.sourceTitle && /cover|akustik|acoustic|gitar/i.test(svcAudio.sourceTitle)
-                            ? 'Cover Akustik (Seed-VC)'
-                            : 'Cover Vokal (Seed-VC)';
+                        backingLabel = singInstrument === 'piano'
+                            ? 'Cover Piano (Seed-VC)'
+                            : 'Cover Gitar Akustik (Seed-VC)';
                     } else {
                         throw new Error('Hasil audio Seed-VC kosong atau terlalu pendek.');
                     }
@@ -3119,11 +3124,11 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
                         stopRecording?.();
                         const shortErr = String(svcErr?.message || 'error tidak diketahui').replace(/\s+/g, ' ').slice(0, 220);
                         await sock.sendMessage(from, {
-                            text: `⚠️ Gagal bikin VN nyanyi untuk *${song.title}*.\n> Alasan: ${shortErr}`
+                            text: `⚠️ Gagal bikin VN nyanyi *${song.title}* (${singInstrumentLabel}).\n> Alasan: ${shortErr}`
                         }, { quoted: msg }).catch(() => {});
                         return;
                     }
-                    console.warn('⚠️ SVC_FALLBACK_TTS=true aktif, fallback ke F5-TTS + gitar akustik.');
+                    console.warn(`⚠️ SVC_FALLBACK_TTS=true aktif, fallback ke F5-TTS + ${singInstrumentLabel}.`);
                 }
             }
 
@@ -3152,15 +3157,20 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
                 finalAudio = vn;
                 engineLabel = vn.engine || 'f5-tts';
                 try {
-                    const mixed = await mixVoiceWithAcousticGuitar({ voiceBuffer: vn.buffer, song, targetDurationSec: 60 });
+                    const mixed = await mixVoiceWithAcousticGuitar({
+                        voiceBuffer: vn.buffer,
+                        song,
+                        targetDurationSec: 60,
+                        instrument: singInstrument
+                    });
                     if (mixed?.buffer?.length >= 2000) {
                         finalAudio = mixed;
                         backingLabel = mixed.backingType === 'karaoke'
-                            ? 'Karaoke Gitar Akustik'
-                            : 'Gitar Akustik';
+                            ? `Karaoke ${singInstrumentLabel}`
+                            : singInstrumentLabel;
                     }
                 } catch (mixErr) {
-                    console.warn('⚠️ Mix gitar akustik gagal, kirim suara Stevia polos:', mixErr.message);
+                    console.warn(`⚠️ Mix ${singInstrumentLabel.toLowerCase()} gagal, kirim suara Stevia polos:`, mixErr.message);
                 }
             }
             stopRecording?.();
@@ -3179,6 +3189,11 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
             if (finalAudio.waveform) audioPayload.waveform = finalAudio.waveform;
 
             await sock.sendMessage(from, audioPayload, { quoted: msg });
+            if (!engineLabel.startsWith('seed-vc')) {
+                await sock.sendMessage(from, {
+                    text: `> ℹ️ Ini masih mode *baca lirik* karena Seed-VC belum aktif di server. Jalankan \`bash setup_svc.sh\` supaya Stevia beneran bernyanyi sesuai nada.`
+                }, { quoted: msg }).catch(() => {});
+            }
             console.log(`🎤 Stevia nyanyi terkirim [${engineLabel} · ${backingLabel || 'vocal-only'} · ${finalAudio.durationSec ? `${finalAudio.durationSec.toFixed(1)}s` : 'cache'} · ${finalAudio.buffer.length} bytes] "${song.title}"`);
         } catch (err) {
             stopRecording?.();
