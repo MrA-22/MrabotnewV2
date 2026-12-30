@@ -13,6 +13,7 @@ or:
 
 import argparse
 import glob
+import hashlib
 import json
 import os
 import runpy
@@ -116,16 +117,57 @@ except Exception as _exc:
 """
 
 
-def prepare_fast_ref_audio(ref_wav: Path, out_dir: Path, max_sec: float = 7.5) -> Path:
-    """Trim overly long reference audio to max_sec so Seed-VC DiT self-attention runs much faster on CPU."""
+_CACHED_DEMUCS_MODELS = {}
+
+
+def _apply_torch_cpu_tuning(n_threads: int):
+    try:
+        import torch
+        torch.set_num_threads(max(1, n_threads))
+        try:
+            torch.set_num_interop_threads(1)
+        except Exception:
+            pass
+        try:
+            torch.set_flush_denormal(True)
+        except Exception:
+            pass
+    except Exception:
+        pass
+
+
+def _has_local_hf_cache(seedvc_dir: Path) -> bool:
+    candidates = [
+        seedvc_dir / "checkpoints" / "hf_cache",
+        Path.home() / ".cache" / "huggingface" / "hub",
+    ]
+    for d in candidates:
+        try:
+            if d.is_dir() and any(d.rglob("*.safetensors")) or (d.is_dir() and any(d.rglob("*.pth"))) or (d.is_dir() and any(d.rglob("*.bin"))):
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def prepare_fast_ref_audio(ref_wav: Path, out_dir: Path, max_sec: float = 5.5) -> Path:
+    """Trim overly long reference audio to max_sec and cache it so Seed-VC DiT self-attention runs much faster on CPU."""
     try:
         import soundfile as sf
         info = sf.info(str(ref_wav))
-        if info.duration <= max_sec + 0.5:
+        if info.duration <= max_sec + 0.4:
             return ref_wav
+
+        st = ref_wav.stat()
+        sig = hashlib.sha1(f"{ref_wav}:{st.st_size}:{int(st.st_mtime)}:{max_sec:.2f}".encode("utf-8")).hexdigest()[:12]
+        cache_dir = Path("./database/sing_svc_ref_cache").resolve()
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        cached_path = cache_dir / f"ref_fast_{sig}.wav"
+        if cached_path.is_file() and cached_path.stat().st_size > 8000:
+            return cached_path
+
         data, sr = sf.read(str(ref_wav), dtype="float32", always_2d=True)
         mono = data.mean(axis=1)
-        # Skip leading silence gently so the 7.5s window captures clean speech timbre
         peak = float(abs(mono).max()) if mono.size else 0.0
         start_idx = 0
         if peak > 0.01:
@@ -136,19 +178,85 @@ def prepare_fast_ref_audio(ref_wav: Path, out_dir: Path, max_sec: float = 7.5) -
         end_idx = min(len(data), start_idx + int(max_sec * sr))
         if end_idx - start_idx < int(2.0 * sr):
             return ref_wav
-        trimmed_path = out_dir / "ref_fast.wav"
-        sf.write(str(trimmed_path), data[start_idx:end_idx], sr, subtype="PCM_16")
-        log_err(f"Ref audio dipotong {info.duration:.1f}s -> {(end_idx - start_idx)/sr:.1f}s agar Seed-VC jauh lebih cepat.")
-        return trimmed_path
+        sf.write(str(cached_path), data[start_idx:end_idx], sr, subtype="PCM_16")
+        log_err(f"Ref audio dipotong & di-cache {info.duration:.1f}s -> {(end_idx - start_idx)/sr:.1f}s agar Seed-VC lebih cepat.")
+        return cached_path
     except Exception as exc:
         log_err(f"Lewati pemangkasan ref audio: {exc}")
         return ref_wav
 
 
+def run_demucs_inprocess(input_wav: Path, demucs_out_dir: Path, threads: int, model_name: str = "htdemucs"):
+    """Fast in-process Demucs that keeps the model warm in RAM across songs in --worker mode."""
+    import numpy as np
+    import soundfile as sf
+    import torch
+    import torchaudio
+    from demucs.apply import apply_model
+    from demucs.pretrained import get_model
+
+    n_threads = max(1, min(8, threads))
+    _apply_torch_cpu_tuning(n_threads)
+    shifts = max(0, int(os.environ.get("SVC_DEMUCS_SHIFTS", "0") or 0))
+    overlap = float(os.environ.get("SVC_DEMUCS_OVERLAP", "0.05") or 0.05)
+
+    t0 = time.time()
+    model = _CACHED_DEMUCS_MODELS.get(model_name)
+    reused = model is not None
+    if model is None:
+        model = get_model(model_name)
+        model.cpu()
+        model.eval()
+        _CACHED_DEMUCS_MODELS[model_name] = model
+
+    data, sr = sf.read(str(input_wav), dtype="float32", always_2d=True)
+    wav = torch.from_numpy(np.ascontiguousarray(data.T))
+    if wav.shape[0] == 1:
+        wav = wav.repeat(2, 1)
+    elif wav.shape[0] > 2:
+        wav = wav[:2, :]
+    if sr != model.samplerate:
+        wav = torchaudio.functional.resample(wav, sr, model.samplerate)
+
+    ref = wav.mean(0)
+    wav_norm = (wav - ref.mean()) / (ref.std() + 1e-8)
+
+    log_err(f"Menjalankan Demucs in-process ({model_name}, warm={reused}, shifts={shifts}, overlap={overlap}, threads={n_threads})...")
+    with torch.inference_mode():
+        sources = apply_model(
+            model,
+            wav_norm[None],
+            device="cpu",
+            shifts=shifts,
+            split=True,
+            overlap=overlap,
+            progress=False,
+        )[0]
+    sources = sources * (ref.std() + 1e-8) + ref.mean()
+
+    stem_names = list(model.sources)
+    voc_idx = stem_names.index("vocals")
+    vocals = sources[voc_idx].clamp(-1.0, 1.0).cpu().numpy().T
+    no_vocals = (sources.sum(dim=0) - sources[voc_idx]).clamp(-1.0, 1.0).cpu().numpy().T
+
+    stem_dir = demucs_out_dir / model_name / input_wav.stem
+    stem_dir.mkdir(parents=True, exist_ok=True)
+    voc_path = stem_dir / "vocals.wav"
+    novoc_path = stem_dir / "no_vocals.wav"
+    sf.write(str(voc_path), vocals, int(model.samplerate), subtype="PCM_16")
+    sf.write(str(novoc_path), no_vocals, int(model.samplerate), subtype="PCM_16")
+    log_err(f"Demucs selesai dalam {time.time() - t0:.1f} detik (warm={reused}).")
+    return str(voc_path), str(novoc_path)
+
+
 def run_demucs(input_wav: Path, demucs_out_dir: Path, threads: int, model: str = "htdemucs"):
     demucs_out_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        return run_demucs_inprocess(input_wav, demucs_out_dir, threads, model)
+    except Exception as exc:
+        log_err(f"Demucs in-process fallback ke subprocess: {exc}")
+
     n_threads = max(1, min(8, threads))
-    # Use -j 1 so Demucs workers do NOT oversubscribe OpenMP threads (was -j 7 * 7 OMP = 49 threads!)
     bootstrap = TORCHAUDIO_SF_PATCH + """
 try:
     import torch
@@ -156,13 +264,14 @@ try:
     if _n_threads > 0:
         torch.set_num_threads(_n_threads)
     torch.set_num_interop_threads(1)
+    torch.set_flush_denormal(True)
 except Exception:
     pass
 sys.argv = ["demucs"] + sys.argv[1:]
 runpy.run_module("demucs", run_name="__main__")
 """
     shifts = str(max(0, int(os.environ.get("SVC_DEMUCS_SHIFTS", "0") or 0)))
-    overlap = str(os.environ.get("SVC_DEMUCS_OVERLAP", "0.1"))
+    overlap = str(os.environ.get("SVC_DEMUCS_OVERLAP", "0.05"))
     cmd = [
         sys.executable, "-c", bootstrap,
         "-n", model,
@@ -180,6 +289,7 @@ runpy.run_module("demucs", run_name="__main__")
     env["OMP_NUM_THREADS"] = str(n_threads)
     env["MKL_NUM_THREADS"] = str(n_threads)
     env["OPENBLAS_NUM_THREADS"] = str(n_threads)
+    env["MKL_DYNAMIC"] = "FALSE"
     env["OMP_WAIT_POLICY"] = "PASSIVE"
     env.setdefault("CUDA_VISIBLE_DEVICES", "")
     proc = subprocess.run(cmd, stdout=sys.stderr, stderr=sys.stderr, env=env, check=False)
@@ -213,6 +323,7 @@ try:
     if _n_threads > 0:
         torch.set_num_threads(_n_threads)
     torch.set_num_interop_threads(1)
+    torch.set_flush_denormal(True)
 except Exception:
     pass
 seed_dir = Path(sys.argv[1]).resolve()
@@ -235,25 +346,39 @@ runpy.run_path(str(seed_dir / "inference.py"), run_name="__main__")
         "--fp16", "False",
     ]
 
-    env = os.environ.copy()
-    env["OMP_NUM_THREADS"] = str(n_threads)
-    env["MKL_NUM_THREADS"] = str(n_threads)
-    env["OPENBLAS_NUM_THREADS"] = str(n_threads)
-    env["OMP_WAIT_POLICY"] = "PASSIVE"
-    env.setdefault("CUDA_VISIBLE_DEVICES", "")
-    env["PYTHONUNBUFFERED"] = "1"
+    def _run_once(offline: bool):
+        env = os.environ.copy()
+        env["OMP_NUM_THREADS"] = str(n_threads)
+        env["MKL_NUM_THREADS"] = str(n_threads)
+        env["OPENBLAS_NUM_THREADS"] = str(n_threads)
+        env["MKL_DYNAMIC"] = "FALSE"
+        env["OMP_WAIT_POLICY"] = "PASSIVE"
+        env.setdefault("CUDA_VISIBLE_DEVICES", "")
+        env["PYTHONUNBUFFERED"] = "1"
+        if offline:
+            env["HF_HUB_OFFLINE"] = "1"
+            env["TRANSFORMERS_OFFLINE"] = "1"
+        else:
+            env.pop("HF_HUB_OFFLINE", None)
+            env.pop("TRANSFORMERS_OFFLINE", None)
+        return subprocess.run(
+            [sys.executable, "-c", bootstrap, str(seedvc_dir)] + inf_args,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            env=env,
+            check=False,
+        )
 
-    log_err(f"Menjalankan Seed-VC (steps={steps}, cfg={cfg_rate}, auto_f0={auto_f0_adjust}, semi={semitone_shift}, threads={n_threads})...")
+    use_offline = _has_local_hf_cache(seedvc_dir)
+    log_err(f"Menjalankan Seed-VC (steps={steps}, cfg={cfg_rate}, offline={use_offline}, auto_f0={auto_f0_adjust}, semi={semitone_shift}, threads={n_threads})...")
     t0 = time.time()
-    proc = subprocess.run(
-        [sys.executable, "-c", bootstrap, str(seedvc_dir)] + inf_args,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        env=env,
-        check=False,
-    )
+    proc = _run_once(use_offline)
     out_text = proc.stdout or ""
+    if proc.returncode != 0 and use_offline and any(k in out_text for k in ("LocalEntryNotFoundError", "OfflineModeIsEnabled", "cannot find the requested files", "ConnectionError")):
+        log_err("Cache HF belum lengkap, ulangi Seed-VC mode online...")
+        proc = _run_once(False)
+        out_text = proc.stdout or ""
     if out_text:
         for raw_line in out_text.replace("\r", "\n").splitlines():
             line = raw_line.strip()
@@ -295,66 +420,137 @@ runpy.run_path(str(seed_dir / "inference.py"), run_name="__main__")
     return str(wavs[0])
 
 
+def process_one_job(
+    input_path: str,
+    ref_path: str,
+    out_dir_path: str,
+    seedvc_dir_path: str = "./models/seed-vc",
+    demucs_model: str = "htdemucs",
+    steps: int = 8,
+    threads: int = 8,
+    cfg: float = 0.0,
+    auto_f0_adjust=False,
+    semitone: int = 0,
+):
+    t_total = time.time()
+    input_wav = Path(input_path).expanduser().resolve()
+    ref_wav = Path(ref_path).expanduser().resolve()
+    out_dir = Path(out_dir_path).expanduser().resolve()
+    seedvc_dir = Path(seedvc_dir_path).expanduser().resolve()
+
+    if not input_wav.is_file():
+        raise FileNotFoundError(f"Input audio tidak ditemukan: {input_wav}")
+    if not ref_wav.is_file():
+        raise FileNotFoundError(f"Ref audio tidak ditemukan: {ref_wav}")
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    demucs_dir = out_dir / "demucs"
+    vc_dir = out_dir / "vc"
+
+    max_ref_sec = float(os.environ.get("SVC_MAX_REF_SEC", "5.5") or 5.5)
+    fast_ref_wav = prepare_fast_ref_audio(ref_wav, out_dir, max_sec=max_ref_sec)
+
+    vocals_path, instrumental_path = run_demucs(input_wav, demucs_dir, int(threads), demucs_model)
+    auto_f0 = str(auto_f0_adjust).strip().lower() in ("1", "true", "yes", "ya")
+    converted_path = run_seedvc_subprocess(
+        seedvc_dir=seedvc_dir,
+        source_vocals=vocals_path,
+        ref_audio=str(fast_ref_wav),
+        vc_out_dir=vc_dir,
+        steps=int(steps),
+        auto_f0_adjust=auto_f0,
+        semitone_shift=int(semitone),
+        cfg_rate=float(cfg),
+        threads=int(threads),
+    )
+    elapsed = round(time.time() - t_total, 1)
+    log_err(f"Total waktu SVC: {elapsed:.1f} detik.")
+
+    final_voc = out_dir / "stevia_vocals.wav"
+    final_inst = out_dir / "acoustic_instrumental.wav"
+    shutil.copy2(converted_path, final_voc)
+    shutil.copy2(instrumental_path, final_inst)
+
+    return {
+        "ok": True,
+        "vocals": str(final_voc),
+        "instrumental": str(final_inst),
+        "source_vocals": vocals_path,
+        "elapsedSec": elapsed,
+    }
+
+
+def run_worker_loop():
+    log_err("Worker persisten SVC aktif (Demucs tetap hangat di RAM).")
+    for raw in sys.stdin:
+        line = raw.strip()
+        if not line:
+            continue
+        req_id = None
+        try:
+            req = json.loads(line)
+            req_id = req.get("id")
+            if req.get("cmd") == "ping":
+                resp = {"id": req_id, "ok": True, "pong": True}
+            else:
+                res = process_one_job(
+                    input_path=req["input"],
+                    ref_path=req["ref"],
+                    out_dir_path=req["outDir"],
+                    seedvc_dir_path=req.get("seedvcDir", "./models/seed-vc"),
+                    demucs_model=req.get("demucsModel", "htdemucs"),
+                    steps=int(req.get("steps", 8)),
+                    threads=int(req.get("threads", 8)),
+                    cfg=float(req.get("cfg", 0.0)),
+                    auto_f0_adjust=req.get("autoF0", False),
+                    semitone=int(req.get("semitone", 0)),
+                )
+                resp = {"id": req_id, **res}
+        except Exception as exc:
+            log_err(traceback.format_exc().strip())
+            resp = {"id": req_id, "ok": False, "error": str(exc)}
+        sys.stdout.write(json.dumps(resp) + "\n")
+        sys.stdout.flush()
+
+
 def main():
     parser = argparse.ArgumentParser(description="Stevia Singing Voice Conversion (Demucs + Seed-VC)")
-    parser.add_argument("--input", required=True, help="Path klip lagu cover akustik (~30s)")
-    parser.add_argument("--ref", required=True, help="Path ref.wav suara Stevia")
-    parser.add_argument("--out-dir", required=True, help="Direktori output sementara")
+    parser.add_argument("--worker", action="store_true", help="Jalankan mode worker persisten (JSONL stdin/stdout)")
+    parser.add_argument("--input", help="Path klip lagu cover akustik (~30s)")
+    parser.add_argument("--ref", help="Path ref.wav suara Stevia")
+    parser.add_argument("--out-dir", help="Direktori output sementara")
     parser.add_argument("--seedvc-dir", default="./models/seed-vc")
     parser.add_argument("--demucs-model", default="htdemucs")
-    parser.add_argument("--steps", type=int, default=10)
+    parser.add_argument("--steps", type=int, default=8)
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--cfg", type=float, default=0.0)
     parser.add_argument("--auto-f0-adjust", default="false")
     parser.add_argument("--semitone", type=int, default=0)
     args = parser.parse_args()
 
+    if args.worker:
+        run_worker_loop()
+        return
+
+    if not args.input or not args.ref or not args.out_dir:
+        sys.stdout.write(json.dumps({"ok": False, "error": "Argumen --input, --ref, dan --out-dir wajib diisi."}) + "\n")
+        sys.stdout.flush()
+        sys.exit(1)
+
     try:
-        t_total = time.time()
-        input_wav = Path(args.input).expanduser().resolve()
-        ref_wav = Path(args.ref).expanduser().resolve()
-        out_dir = Path(args.out_dir).expanduser().resolve()
-        seedvc_dir = Path(args.seedvc_dir).expanduser().resolve()
-
-        if not input_wav.is_file():
-            raise FileNotFoundError(f"Input audio tidak ditemukan: {input_wav}")
-        if not ref_wav.is_file():
-            raise FileNotFoundError(f"Ref audio tidak ditemukan: {ref_wav}")
-
-        out_dir.mkdir(parents=True, exist_ok=True)
-        demucs_dir = out_dir / "demucs"
-        vc_dir = out_dir / "vc"
-
-        max_ref_sec = float(os.environ.get("SVC_MAX_REF_SEC", "7.5") or 7.5)
-        fast_ref_wav = prepare_fast_ref_audio(ref_wav, out_dir, max_sec=max_ref_sec)
-
-        vocals_path, instrumental_path = run_demucs(input_wav, demucs_dir, args.threads, args.demucs_model)
-        auto_f0 = str(args.auto_f0_adjust).strip().lower() in ("1", "true", "yes", "ya")
-        converted_path = run_seedvc_subprocess(
-            seedvc_dir=seedvc_dir,
-            source_vocals=vocals_path,
-            ref_audio=str(fast_ref_wav),
-            vc_out_dir=vc_dir,
+        res = process_one_job(
+            input_path=args.input,
+            ref_path=args.ref,
+            out_dir_path=args.out_dir,
+            seedvc_dir_path=args.seedvc_dir,
+            demucs_model=args.demucs_model,
             steps=args.steps,
-            auto_f0_adjust=auto_f0,
-            semitone_shift=args.semitone,
-            cfg_rate=args.cfg,
             threads=args.threads,
+            cfg=args.cfg,
+            auto_f0_adjust=args.auto_f0_adjust,
+            semitone=args.semitone,
         )
-        log_err(f"Total waktu SVC: {time.time() - t_total:.1f} detik.")
-
-        # Copy final artifacts to predictable filenames inside out_dir
-        final_voc = out_dir / "stevia_vocals.wav"
-        final_inst = out_dir / "acoustic_instrumental.wav"
-        shutil.copy2(converted_path, final_voc)
-        shutil.copy2(instrumental_path, final_inst)
-
-        sys.stdout.write(json.dumps({
-            "ok": True,
-            "vocals": str(final_voc),
-            "instrumental": str(final_inst),
-            "source_vocals": vocals_path,
-        }) + "\n")
+        sys.stdout.write(json.dumps(res) + "\n")
         sys.stdout.flush()
     except Exception as exc:
         log_err(traceback.format_exc().strip())

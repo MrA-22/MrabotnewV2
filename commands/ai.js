@@ -3109,6 +3109,13 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
 
             // 2. Fallback only when SVC is NOT installed yet (or SVC_FALLBACK_TTS=true)
             if (!finalAudio) {
+                if (!song.reff || !song.reff.trim()) {
+                    stopRecording?.();
+                    await sock.sendMessage(from, {
+                        text: `⚠️ Maaf, lirik lagu *${song.title}* belum ketemu buat mode TTS biasa.`
+                    }, { quoted: msg }).catch(() => {});
+                    return;
+                }
                 const vn = await synthesizeVoiceNoteOpus(song.reff, {
                     sid: prefs.speakerId,
                     speed: 0.88,
