@@ -24,6 +24,36 @@ import { startSteviaChannelPromoScheduler } from './lib/steviaChannelPromo.js'
 import { startSteviaChannelAutoPostScheduler } from './lib/steviaChannelAutoPost.js'
 import { startGroupAutoScheduleScheduler, recordRecentGroupJoin } from './lib/groupModeration.js'
 import { sendGroupJoinIntroVn, STEVIA_MOOD_PRESETS, ALL_PRIVATE_CHATS_KEY, getChatAiPrefs, updateChatAiPrefs, loadAiChatConfig, handleIncomingCallReject } from './commands/ai.js'
+import {
+    getOwnerAuthStatus,
+    createSessionToken,
+    revokeSessionToken,
+    extractBearerToken,
+    verifySessionFromRequest,
+    setupInitialOwnerPassword,
+    loginOwnerWithPassword,
+    changeOwnerPassword
+} from './lib/authManager.js'
+import {
+    MULTIBOT_FEATURE_CATALOG,
+    normalizePhoneNumber,
+    getBotRecord,
+    getEffectiveFeatures,
+    listSubBots,
+    getSubBotDetail,
+    verifyUserCredentials,
+    ensureSubBotRecord,
+    resetSubBotPin,
+    updateSubBotFeaturesByOwner,
+    updateSubBotFeaturesByUser,
+    startSubBot,
+    stopSubBot,
+    resetSubBotSession,
+    deleteSubBot,
+    bootActiveSubBots,
+    shutdownAllSubBots,
+    getMultiBotSummary
+} from './lib/multiBotManager.js'
 const origLog = console.log
 import express from "express";
 import qrcode from "qrcode"; 
@@ -225,6 +255,9 @@ let prayerTimes = {}
 let prayerTimesDate = ""
 let lastPrayerFetchAttemptAt = 0
 let qrGlobal = ""; // simpan QR terbaru
+let mainPairingCode = "";
+let mainPairingPhone = "";
+let mainPairingAt = 0;
 let lastDisconnectReason = "";
 let cachedBaileysVersion = null;
 let broadcastQueue = []
@@ -930,7 +963,12 @@ const BOT_COMMANDS_CATALOG = [
     { cmd: "!warn / !unwarn / !cekwarn", cat: "Admin Grup", desc: "Sistem peringatan pelanggar grup (3x warn otomatis kick)" },
     { cmd: "!verifikasi / !shield on|off", cat: "Admin Grup", desc: "Verifikasi soal pertambahan/perkalian simpel (5 menit) khusus suspek bot/tukang rusuh + Anti-Bot Shield" },
     { cmd: "!setrules / !rules / !setcatatan / !catatan", cat: "Admin Grup", desc: "Aturan & catatan resmi grup yang otomatis dipahami Stevia" },
-    { cmd: "!lapor / !tagadmin", cat: "Admin Grup", desc: "Laporkan pesan atau panggil semua admin grup otomatis" }
+    { cmd: "!lapor / !tagadmin", cat: "Admin Grup", desc: "Laporkan pesan atau panggil semua admin grup otomatis" },
+    { cmd: ".jadibot <nomor>", cat: "Multi-Bot", desc: "Daftar & terima kode pairing WhatsApp + PIN dashboard user (khusus chat pribadi)" },
+    { cmd: ".jadibotqr <nomor>", cat: "Multi-Bot", desc: "Daftar sub-bot baru lalu tautkan lewat QR di dashboard /user" },
+    { cmd: ".statusbot", cat: "Multi-Bot", desc: "Cek status koneksi & fitur aktif sub-bot milikmu" },
+    { cmd: ".resetpinbot", cat: "Multi-Bot", desc: "Buat PIN baru untuk masuk ke dashboard user (/user)" },
+    { cmd: ".stopbot / .delbot", cat: "Multi-Bot", desc: "Hentikan sementara atau hapus sub-bot milikmu dari server" }
 ];
 
 function readJsonSafe(filePath, fallback) {
@@ -965,7 +1003,7 @@ app.get("/health", (req, res) => {
     });
 });
 
-// DASHBOARD ROOT
+// DASHBOARD ROOT (OWNER)
 app.get("/", (req, res) => {
     const htmlPath = path.resolve("public", "index.html");
     if (fs.existsSync(htmlPath)) {
@@ -973,6 +1011,154 @@ app.get("/", (req, res) => {
     }
     res.send("✅ Stevia API RUNNING 🚀");
 });
+
+// DEDICATED USER DASHBOARD
+app.get("/user", (req, res) => {
+    const htmlPath = path.resolve("public", "user.html");
+    if (fs.existsSync(htmlPath)) {
+        return res.sendFile(htmlPath);
+    }
+    res.status(404).send("Halaman dashboard user belum tersedia.");
+});
+
+// ======================
+// AUTH MIDDLEWARE
+// ======================
+function requireOwnerAuth(req, res, next) {
+    const sess = verifySessionFromRequest(req);
+    if (!sess || sess.role !== "owner") {
+        return res.status(401).json({ ok: false, error: "Sesi owner tidak valid atau sudah berakhir. Silakan login ulang." });
+    }
+    req.ownerSession = sess;
+    return next();
+}
+
+function requireUserAuth(req, res, next) {
+    const sess = verifySessionFromRequest(req);
+    if (!sess || sess.role !== "user" || !sess.botId) {
+        return res.status(401).json({ ok: false, error: "Sesi user tidak valid atau sudah berakhir. Silakan login ulang." });
+    }
+    const record = getBotRecord(sess.botId);
+    if (!record) {
+        revokeSessionToken(sess.token);
+        return res.status(401).json({ ok: false, error: "Sub-bot tidak lagi terdaftar." });
+    }
+    const eff = getEffectiveFeatures(record);
+    if (eff.allowUserDashboard === false) {
+        return res.status(403).json({ ok: false, error: "Akses dashboard user untuk nomor ini sedang dinonaktifkan oleh Owner." });
+    }
+    req.userSession = sess;
+    return next();
+}
+
+// ======================
+// AUTH ROUTES (PUBLIC)
+// ======================
+app.get("/api/auth/status", (req, res) => {
+    const sess = verifySessionFromRequest(req);
+    res.json({
+        ok: true,
+        owner: getOwnerAuthStatus(),
+        authenticated: Boolean(sess),
+        role: sess?.role || null,
+        botId: sess?.role === "user" ? sess.botId : null
+    });
+});
+
+app.post("/api/auth/owner/setup", (req, res) => {
+    const result = setupInitialOwnerPassword(req.body?.password);
+    if (!result.ok) {
+        return res.status(result.status || 400).json({ ok: false, error: result.error });
+    }
+    console.log("🔐 Password Owner dashboard berhasil dibuat untuk pertama kali.");
+    return res.json({ ok: true, token: result.token, role: "owner" });
+});
+
+app.post("/api/auth/owner/login", (req, res) => {
+    const result = loginOwnerWithPassword(req.body?.password);
+    if (!result.ok) {
+        return res.status(result.status || 401).json({ ok: false, error: result.error });
+    }
+    return res.json({ ok: true, token: result.token, role: "owner" });
+});
+
+app.post("/api/auth/user/login", (req, res) => {
+    const { phone, pin } = req.body || {};
+    const verified = verifyUserCredentials(phone, pin);
+    if (!verified) {
+        return res.status(401).json({ ok: false, error: "Nomor WhatsApp atau PIN salah, atau akses dashboard user dinonaktifkan Owner." });
+    }
+    const token = createSessionToken({ role: "user", botId: verified.botId, phone: verified.phone });
+    return res.json({
+        ok: true,
+        token,
+        role: "user",
+        botId: verified.botId,
+        phone: verified.phone,
+        displayName: verified.displayName
+    });
+});
+
+app.post("/api/auth/logout", (req, res) => {
+    revokeSessionToken(extractBearerToken(req));
+    res.json({ ok: true });
+});
+
+// ======================
+// USER DASHBOARD ROUTES (ISOLATED PER BOT)
+// ======================
+app.get("/api/user/me", requireUserAuth, async (req, res) => {
+    try {
+        const bot = await getSubBotDetail(req.userSession.botId, { includeQr: true, includeGroups: true });
+        if (!bot) return res.status(404).json({ ok: false, error: "Sub-bot tidak ditemukan." });
+        return res.json({
+            ok: true,
+            bot,
+            featureCatalog: MULTIBOT_FEATURE_CATALOG
+        });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal memuat data bot." });
+    }
+});
+
+app.post("/api/user/bot/start", requireUserAuth, async (req, res) => {
+    try {
+        const mode = req.body?.mode === "pairing" ? "pairing" : "qr";
+        const result = await startSubBot(req.userSession.botId, { mode });
+        if (!result.ok) {
+            return res.status(400).json({ ok: false, error: result.error || "Gagal menjalankan bot." });
+        }
+        return res.json(result);
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal menjalankan bot." });
+    }
+});
+
+app.post("/api/user/bot/stop", requireUserAuth, (req, res) => {
+    const result = stopSubBot(req.userSession.botId);
+    return res.json(result);
+});
+
+app.post("/api/user/bot/reset-session", requireUserAuth, async (req, res) => {
+    try {
+        const mode = req.body?.mode === "pairing" ? "pairing" : "qr";
+        const result = await resetSubBotSession(req.userSession.botId, { restart: true, mode });
+        return res.json(result);
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal mereset sesi." });
+    }
+});
+
+app.post("/api/user/bot/features", requireUserAuth, (req, res) => {
+    const result = updateSubBotFeaturesByUser(req.userSession.botId, req.body?.features || {});
+    if (!result.ok) {
+        return res.status(403).json({ ok: false, error: result.error });
+    }
+    return res.json(result);
+});
+
+// Protect all remaining /api/* endpoints for Owner only
+app.use("/api", requireOwnerAuth);
 
 let lastCpuTimes = null;
 
@@ -1080,6 +1266,10 @@ app.get("/api/dashboard", async (req, res) => {
             accountName: sock?.user?.name || (sock?.user?.id ? sock.user.id.split(":")[0] : null),
             uptimeSeconds: Math.floor(process.uptime()),
             qrDataUrl,
+            pairingCode: mainPairingCode,
+            pairingPhone: mainPairingPhone,
+            pairingAt: mainPairingAt,
+            multiBotSummary: getMultiBotSummary(),
             totalGroups,
             totalUsers,
             commandCount: BOT_COMMANDS_CATALOG.length,
@@ -1159,6 +1349,9 @@ app.post("/api/bot/reset-session", async (req, res) => {
     try {
         stopBot();
         qrGlobal = "";
+        mainPairingCode = "";
+        mainPairingPhone = "";
+        mainPairingAt = 0;
         if (fs.existsSync("./session")) {
             fs.rmSync("./session", { recursive: true, force: true });
         }
@@ -1168,6 +1361,46 @@ app.post("/api/bot/reset-session", async (req, res) => {
         res.json({ ok: true });
     } catch (err) {
         res.status(500).json({ ok: false, error: err.message });
+    }
+});
+
+app.post("/api/bot/pairing-code", async (req, res) => {
+    try {
+        const cleanPhone = normalizePhoneNumber(req.body?.phone || "");
+        if (!cleanPhone) {
+            return res.status(400).json({ ok: false, error: "Nomor WhatsApp tidak valid (gunakan format 628xxx atau 08xxx)." });
+        }
+        if (sock?.user) {
+            return res.status(400).json({ ok: false, error: "Bot utama sudah terhubung. Reset sesi terlebih dahulu jika ingin menautkan nomor lain." });
+        }
+        if (mainPairingCode && mainPairingPhone === cleanPhone && (Date.now() - mainPairingAt) < 20000) {
+            return res.json({ ok: true, pairingCode: mainPairingCode, phone: mainPairingPhone });
+        }
+        if (!sock || !global.BOT_ACTIVE) {
+            await startBot();
+        }
+        // Tunggu socket siap maksimal 8 detik
+        const deadline = Date.now() + 8000;
+        while ((!sock || isStartingBot) && Date.now() < deadline) {
+            await new Promise(r => setTimeout(r, 250));
+        }
+        if (!sock) {
+            return res.status(503).json({ ok: false, error: "Socket WhatsApp utama belum siap. Coba lagi beberapa detik." });
+        }
+        if (sock.user) {
+            return res.status(400).json({ ok: false, error: "Bot utama sudah terhubung." });
+        }
+        await new Promise(r => setTimeout(r, 1200));
+        const rawCode = await sock.requestPairingCode(cleanPhone);
+        const cleaned = String(rawCode || "").replace(/[^A-Z0-9]/gi, "").toUpperCase();
+        const formatted = cleaned.length === 8 ? `${cleaned.slice(0, 4)}-${cleaned.slice(4)}` : cleaned;
+        mainPairingCode = formatted;
+        mainPairingPhone = cleanPhone;
+        mainPairingAt = Date.now();
+        console.log(`🔑 Kode pairing bot utama dibuat untuk ${cleanPhone}.`);
+        return res.json({ ok: true, pairingCode: formatted, phone: cleanPhone });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal membuat kode pairing bot utama." });
     }
 });
 
@@ -1450,6 +1683,120 @@ app.get("/api/commands", (req, res) => {
     res.json({ commands: BOT_COMMANDS_CATALOG });
 });
 
+// ======================
+// OWNER MULTI-BOT MANAGEMENT ROUTES
+// ======================
+app.get("/api/owner/multibots", (req, res) => {
+    res.json({
+        ok: true,
+        bots: listSubBots(),
+        summary: getMultiBotSummary(),
+        featureCatalog: MULTIBOT_FEATURE_CATALOG
+    });
+});
+
+app.get("/api/owner/multibots/:botId", async (req, res) => {
+    try {
+        const detail = await getSubBotDetail(String(req.params.botId || ""), { includeQr: true, includeGroups: true });
+        if (!detail) return res.status(404).json({ ok: false, error: "Sub-bot tidak ditemukan." });
+        return res.json({ ok: true, bot: detail, featureCatalog: MULTIBOT_FEATURE_CATALOG });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal memuat detail sub-bot." });
+    }
+});
+
+app.post("/api/owner/multibots", async (req, res) => {
+    try {
+        const { phone, displayName, mode, features } = req.body || {};
+        const regResult = ensureSubBotRecord({
+            phone,
+            displayName,
+            initialFeatures: features && typeof features === "object" ? features : null,
+            regeneratePin: false
+        });
+        if (!regResult.ok) {
+            return res.status(400).json({ ok: false, error: regResult.error });
+        }
+        const botId = regResult.bot.id;
+        const startMode = mode === "pairing" ? "pairing" : "qr";
+        const startResult = await startSubBot(botId, { mode: startMode });
+        const detail = await getSubBotDetail(botId, { includeQr: true, includeGroups: false });
+        return res.json({
+            ok: true,
+            bot: detail,
+            isNew: regResult.isNew,
+            issuedPin: regResult.issuedPin || null,
+            pairingCode: startResult?.pairingCode || detail?.pairingCode || null,
+            startError: startResult?.ok ? null : (startResult?.error || null)
+        });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal mendaftarkan sub-bot." });
+    }
+});
+
+app.post("/api/owner/multibots/:botId/action", async (req, res) => {
+    try {
+        const botId = String(req.params.botId || "");
+        const action = String(req.body?.action || "").toLowerCase();
+        if (!getBotRecord(botId)) {
+            return res.status(404).json({ ok: false, error: "Sub-bot tidak ditemukan." });
+        }
+        if (action === "start") {
+            const result = await startSubBot(botId, { mode: "qr" });
+            return res.json(result);
+        }
+        if (action === "pairing") {
+            const result = await startSubBot(botId, { mode: "pairing" });
+            return res.json(result);
+        }
+        if (action === "qr") {
+            const result = await startSubBot(botId, { mode: "qr" });
+            return res.json(result);
+        }
+        if (action === "stop") {
+            return res.json(stopSubBot(botId));
+        }
+        if (action === "reset-session") {
+            const mode = req.body?.mode === "pairing" ? "pairing" : "qr";
+            const result = await resetSubBotSession(botId, { restart: true, mode });
+            return res.json(result);
+        }
+        if (action === "reset-pin") {
+            return res.json(resetSubBotPin(botId));
+        }
+        return res.status(400).json({ ok: false, error: "Aksi sub-bot tidak dikenali." });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal menjalankan aksi sub-bot." });
+    }
+});
+
+app.post("/api/owner/multibots/:botId/features", (req, res) => {
+    const botId = String(req.params.botId || "");
+    const result = updateSubBotFeaturesByOwner(botId, req.body?.features || {});
+    if (!result.ok) {
+        return res.status(404).json({ ok: false, error: result.error });
+    }
+    return res.json(result);
+});
+
+app.delete("/api/owner/multibots/:botId", (req, res) => {
+    const botId = String(req.params.botId || "");
+    const result = deleteSubBot(botId);
+    if (!result.ok) {
+        return res.status(404).json({ ok: false, error: result.error });
+    }
+    return res.json(result);
+});
+
+app.post("/api/owner/password", (req, res) => {
+    const { currentPassword, newPassword } = req.body || {};
+    const result = changeOwnerPassword(currentPassword, newPassword);
+    if (!result.ok) {
+        return res.status(result.status || 400).json({ ok: false, error: result.error });
+    }
+    return res.json({ ok: true });
+});
+
 app.use("/api", (req, res) => {
     res.status(404).json({ ok: false, error: "API endpoint tidak ditemukan" });
 });
@@ -1470,54 +1817,30 @@ app.get("/get-qr", async (req, res) => {
     tampilkanQR(req, res);
 });
 
-// Fungsi untuk menampilkan QR
+// Raw public QR pages protected — direct Owner to login on main dashboard
 async function tampilkanQR(req, res) {
-    if (!qrGlobal) {
-        return res.status(404).send(`
-            <h2>QR belum tersedia</h2>
-            <p>Bot mungkin sudah login atau QR belum dibuat.</p>
-        `);
-    }
-
-    try {
-        const qrDataUrl = await qrcode.toDataURL(qrGlobal);
-
-        res.send(`
-            <!DOCTYPE html>
-            <html>
-            <head>
-                <title>Stevia - Scan QR</title>
-                <meta name="viewport" content="width=device-width, initial-scale=1">
-                <meta http-equiv="refresh" content="20">
-                <style>
-                    body {
-                        background: #111;
-                        color: white;
-                        font-family: Arial;
-                        text-align: center;
-                        padding: 30px;
-                    }
-                    img {
-                        width: 280px;
-                        max-width: 90%;
-                        background: white;
-                        padding: 12px;
-                        border-radius: 12px;
-                    }
-                </style>
-            </head>
-            <body>
-                <h2>Stevia - Scan QR WhatsApp</h2>
-                <p>Scan QR menggunakan WhatsApp.</p>
-                <img src="${qrDataUrl}" alt="QR WhatsApp">
-                <p>Halaman diperbarui setiap 20 detik.</p>
-            </body>
-            </html>
-        `);
-    } catch (err) {
-        console.error("❌ Error generate QR:", err);
-        res.status(500).send("Gagal membuat QR: " + err.message);
-    }
+    res.status(403).send(`
+        <!DOCTYPE html>
+        <html lang="id">
+        <head>
+            <meta charset="utf-8" />
+            <title>Stevia - Akses Dilindungi</title>
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <style>
+                body { background: #F8FAFC; color: #0F172A; font-family: system-ui, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 24px; }
+                .card { background: #fff; border: 1px solid #E2E8F0; border-radius: 12px; max-width: 420px; width: 100%; padding: 28px; text-align: center; }
+                a { display: inline-block; margin-top: 16px; background: #0F172A; color: #fff; text-decoration: none; padding: 10px 18px; border-radius: 8px; font-size: 14px; font-weight: 600; }
+            </style>
+        </head>
+        <body>
+            <div class="card">
+                <h2 style="margin:0 0 8px">QR Bot Utama Dilindungi</h2>
+                <p style="margin:0;color:#64748B;font-size:14px;line-height:1.5">Silakan masuk ke Dashboard Owner untuk memindai QR atau membuat Kode Pairing bot utama.</p>
+                <a href="/">Buka Dashboard Owner</a>
+            </div>
+        </body>
+        </html>
+    `);
 }
 
 // JALANKAN SERVER SATU KALI SAJA
@@ -1551,6 +1874,9 @@ function stopBot() {
     manualStopRequested = true;
     global.BOT_ACTIVE = false;
     qrGlobal = "";
+    mainPairingCode = "";
+    mainPairingPhone = "";
+    mainPairingAt = 0;
     clearReconnectTimer();
     if (qcSchedulerInterval) {
         clearInterval(qcSchedulerInterval);
@@ -1758,6 +2084,9 @@ async function startBot() {
             console.log("✅ WhatsApp berhasil terhubung!");
 
             qrGlobal = "";
+            mainPairingCode = "";
+            mainPairingPhone = "";
+            mainPairingAt = 0;
             lastDisconnectReason = "";
             global.BOT_ACTIVE = true;
             fs.writeFileSync("bot_status.txt", "RUNNING");
@@ -2170,6 +2499,7 @@ async function gracefulShutdown(signal) {
     console.log(`🛑 Menerima sinyal ${signal}, menutup koneksi WhatsApp dengan rapi...`);
     try {
         clearReconnectTimer();
+        shutdownAllSubBots();
         if (sock) {
             try { sock.ws?.close(); } catch {}
         }
@@ -2182,3 +2512,7 @@ process.on("SIGTERM", () => { gracefulShutdown("SIGTERM"); });
 
 startBot();
 scheduleSteviaPrewarm();
+const subBootTimer = setTimeout(() => {
+    bootActiveSubBots().catch(err => console.warn("⚠️ Gagal menyalakan sub-bot aktif:", err?.message || err));
+}, 4000);
+if (typeof subBootTimer.unref === "function") subBootTimer.unref();

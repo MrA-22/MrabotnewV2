@@ -2773,7 +2773,8 @@ async function sendSteviaReply({
         ? getCachedContextVn(ctxInfo.contextKey, from, { minPoolSize: ctxInfo.maxVariants, maxVariants: ctxInfo.maxVariants })
         : null;
 
-    const sendVn = shouldSendAsVoiceNote({
+    const vnAllowedByBot = !sock?._botFeatures || sock._botFeatures.voiceNote !== false;
+    const sendVn = vnAllowedByBot && shouldSendAsVoiceNote({
         from,
         channel,
         fromIncomingVn,
@@ -2813,7 +2814,7 @@ async function sendSteviaReply({
         }
     } else {
         if (stopRecordingPresence) stopRecordingPresence();
-        if (!skipTtsCache && !disableContextVnPool && isAutoMode && suitableForBgVn && !cachedAvailable && !pooledContextVn) {
+        if (vnAllowedByBot && !skipTtsCache && !disableContextVnPool && isAutoMode && suitableForBgVn && !cachedAvailable && !pooledContextVn) {
             queueBackgroundVoiceNote(replyText, ttsOpts);
         }
     }
@@ -3054,6 +3055,13 @@ async function handleSteviaReminderRequest({ sock, msg, from, isGroup, senderJid
 export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '', activeName = '', body = '', waitForCompletion = false } = {}) {
     const singIntent = parseSingIntent(body);
     if (!singIntent) return false;
+
+    if (sock?._botFeatures && sock._botFeatures.sing === false) {
+        await sock.sendMessage(from, {
+            text: '🔇 Fitur nyanyi Stevia sedang dinonaktifkan oleh Owner untuk nomor bot ini.'
+        }, { quoted: msg });
+        return true;
+    }
 
     const temperKey = resolveTemperUserKey(msg, senderJid);
     const burst = recordCommandBurst(from, temperKey, activeName);

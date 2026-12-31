@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Bot Saya · Stevia Multi-Bot</title>
+  <meta name="description" content="Portal pengguna untuk menautkan WhatsApp, memantau status koneksi, dan melihat fitur sub-bot Stevia Multi-Bot." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+      background-color: #F8FAFC;
+      color: #0F172A;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="min-h-screen bg-[#F8FAFC] text-[#0F172A] antialiased">
+
+  <!-- Toast Notice -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- LOGIN VIEW -->
+  <div id="userLoginView" class="min-h-screen flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white border border-[#E2E8F0] rounded-xl p-6 sm:p-8 space-y-6">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-[#0F172A] text-white flex items-center justify-center text-sm font-bold shrink-0">S</div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight text-[#0F172A]">Dashboard Bot Saya</h1>
+          <p class="text-xs text-[#64748B]">Masuk dengan nomor WhatsApp &amp; PIN sub-bot Anda.</p>
+        </div>
+      </div>
+
+      <form onsubmit="submitUserLogin(event)" class="space-y-4">
+        <div>
+          <label for="loginPhone" class="block text-xs font-semibold text-[#475569] mb-1.5">Nomor WhatsApp</label>
+          <input id="loginPhone" type="tel" required placeholder="6281234567890" class="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10" />
+        </div>
+        <div>
+          <label for="loginPin" class="block text-xs font-semibold text-[#475569] mb-1.5">PIN Akses Bot</label>
+          <input id="loginPin" type="password" inputmode="numeric" required placeholder="6 digit PIN" class="w-full px-3.5 py-2.5 text-sm font-mono bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10" />
+        </div>
+        <div id="loginError" class="hidden text-xs font-medium text-[#DC2626] bg-red-50 border border-red-200 rounded-lg px-3 py-2"></div>
+        <button id="loginSubmitBtn" type="submit" class="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#0F172A] hover:bg-slate-800 rounded-lg transition-colors">
+          Masuk ke Bot Saya
+        </button>
+      </form>
+
+      <div class="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-4 space-y-1.5 text-xs text-[#475569]">
+        <div class="font-semibold text-[#0F172A]">Belum punya PIN atau Kode Pairing?</div>
+        <p class="leading-relaxed">
+          Kirim pesan pribadi ke bot utama dengan format <code class="font-mono font-semibold text-[#0F172A]">.jadibot [nomor]</code> untuk menerima Kode Pairing WhatsApp dan PIN login. Lupa PIN? Kirim <code class="font-mono font-semibold text-[#0F172A]">.resetpinbot</code>.
+        </p>
+      </div>
+
+      <div class="pt-4 border-t border-[#E2E8F0] flex items-center justify-between text-xs text-[#64748B]">
+        <span>Anda pemilik server?</span>
+        <a href="/" class="font-semibold text-[#0F172A] hover:underline">Masuk Dashboard Owner</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- AUTHENTICATED WORKSPACE -->
+  <div id="userAppView" class="hidden min-h-screen flex">
+    <div id="mobileBackdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 bg-slate-900/40 z-30 hidden lg:hidden"></div>
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-64 shrink-0 bg-white border-r border-[#E2E8F0] flex flex-col justify-between transition-transform duration-200 -translate-x-full lg:translate-x-0">
+      <div>
+        <div class="h-16 px-5 flex items-center justify-between border-b border-[#E2E8F0]">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-7 h-7 rounded-lg bg-[#0F172A] text-white flex items-center justify-center text-xs font-bold shrink-0">S</div>
+            <span class="text-base font-bold tracking-tight text-[#0F172A] whitespace-nowrap">Bot Saya</span>
+          </div>
+          <button onclick="toggleMobileSidebar(false)" class="lg:hidden p-1.5 text-slate-500 hover:text-slate-900" aria-label="Tutup menu">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <nav id="userNavMenu" class="p-3 space-y-1">
+          <button data-tab="ringkasan" onclick="switchUserTab('ringkasan')" class="user-nav w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap bg-[#0F172A] text-white">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            <span>Ringkasan Bot</span>
+          </button>
+          <button data-tab="tautkan" onclick="switchUserTab('tautkan')" class="user-nav w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-[#475569] hover:bg-slate-100 hover:text-[#0F172A]">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+            <span>Tautkan WhatsApp</span>
+          </button>
+          <button data-tab="fitur" onclick="switchUserTab('fitur')" class="user-nav w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-[#475569] hover:bg-slate-100 hover:text-[#0F172A]">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+            <span>Fitur &amp; Status</span>
+          </button>
+          <button data-tab="grup" onclick="switchUserTab('grup')" class="user-nav w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-[#475569] hover:bg-slate-100 hover:text-[#0F172A]">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            <span>Grup Saya</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="p-4 border-t border-[#E2E8F0] space-y-2.5 text-xs text-[#64748B]">
+        <div>
+          <div id="sidebarDisplayName" class="font-semibold text-[#0F172A] truncate">-</div>
+          <div id="sidebarPhone" class="font-mono text-[#64748B]">-</div>
+        </div>
+        <button type="button" onclick="logoutUser()" class="w-full py-2 px-3 text-xs font-medium text-[#DC2626] bg-white border border-[#E2E8F0] rounded-lg hover:bg-red-50 transition-colors">
+          Keluar
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      <header class="h-16 bg-white border-b border-[#E2E8F0] px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
+        <div class="flex items-center gap-3 min-w-0">
+          <button onclick="toggleMobileSidebar(true)" class="lg:hidden p-2 rounded-lg border border-[#E2E8F0] text-slate-600 hover:bg-slate-50" aria-label="Buka navigasi">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <div class="text-sm text-[#64748B] truncate">
+            <span>Bot Saya</span>
+            <span class="mx-1.5 text-slate-300">/</span>
+            <span id="userBreadcrumb" class="font-medium text-[#0F172A]">Ringkasan Bot</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" onclick="loadUserBot()" class="px-3 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 whitespace-nowrap">
+            Muat Ulang
+          </button>
+          <button type="button" id="headerToggleBtn" onclick="toggleUserBotPower()" class="px-3.5 py-2 text-xs font-semibold text-white bg-[#16A34A] hover:bg-[#15803D] rounded-lg whitespace-nowrap">
+            Mulai Bot
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-1 px-4 sm:px-8 py-6 max-w-[1180px] w-full mx-auto">
+
+        <!-- TAB: RINGKASAN BOT -->
+        <section id="utab-ringkasan" class="space-y-6">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Ringkasan Bot Anda</h1>
+            <p class="mt-1 text-sm text-[#64748B]">Pantau status koneksi WhatsApp, jumlah grup, dan izin fitur yang diberikan oleh Owner.</p>
+          </div>
+
+          <div class="bg-white border border-[#E2E8F0] rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E2E8F0]">
+            <div class="p-5">
+              <div class="text-xs font-medium text-[#64748B]">Status Koneksi</div>
+              <div id="ukpiStatus" class="mt-2 text-xl font-bold text-[#64748B]">Offline</div>
+              <div id="ukpiStatusSub" class="mt-1 text-xs text-[#64748B] truncate">-</div>
+            </div>
+            <div class="p-5">
+              <div class="text-xs font-medium text-[#64748B]">Grup Terhubung</div>
+              <div id="ukpiGroups" class="mt-2 text-xl font-bold text-[#0F172A] tabular-nums">0</div>
+              <div id="ukpiUsers" class="mt-1 text-xs text-[#64748B] tabular-nums">0 anggota</div>
+            </div>
+            <div class="p-5">
+              <div class="text-xs font-medium text-[#64748B]">AI Lokal</div>
+              <div id="ukpiAi" class="mt-2 text-xl font-bold text-[#0F172A]">-</div>
+              <div id="ukpiAiSub" class="mt-1 text-xs text-[#64748B]">Diatur oleh Owner</div>
+            </div>
+            <div class="p-5">
+              <div class="text-xs font-medium text-[#64748B]">Kontrol Fitur</div>
+              <div id="ukpiTogglePerm" class="mt-2 text-xl font-bold text-[#0F172A]">Lihat Saja</div>
+              <div class="mt-1 text-xs text-[#64748B]">Izin ubah mandiri</div>
+            </div>
+          </div>
+
+          <div class="bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="space-y-1">
+              <h2 class="text-sm font-semibold text-[#0F172A]">Tautkan atau Kelola Sesi WhatsApp</h2>
+              <p class="text-xs text-[#64748B]">Gunakan Kode Pairing 8 karakter atau pindai QR code untuk menghubungkan nomor Anda ke bot.</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" onclick="switchUserTab('tautkan')" class="px-3.5 py-2 text-xs font-semibold text-white bg-[#0F172A] hover:bg-slate-800 rounded-lg whitespace-nowrap">
+                Tautkan WhatsApp
+              </button>
+              <button type="button" onclick="switchUserTab('fitur')" class="px-3.5 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] hover:bg-slate-50 rounded-lg whitespace-nowrap">
+                Lihat Fitur
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: TAUTKAN WHATSAPP -->
+        <section id="utab-tautkan" class="hidden space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Tautkan WhatsApp</h1>
+              <p class="mt-1 text-sm text-[#64748B]">Pilih metode Kode Pairing (disarankan) atau Scan QR untuk menghubungkan nomor bot Anda.</p>
+            </div>
+            <div class="inline-flex bg-[#F1F5F9] p-0.5 rounded-lg border border-[#E2E8F0] self-start sm:self-auto">
+              <button type="button" id="ulinkModePairing" onclick="setUserLinkMode('pairing')" class="px-3 py-1.5 text-xs font-medium rounded-md bg-white text-[#0F172A]">Kode Pairing</button>
+              <button type="button" id="ulinkModeQr" onclick="setUserLinkMode('qr')" class="px-3 py-1.5 text-xs font-medium rounded-md text-[#64748B] hover:text-[#0F172A]">Scan QR</button>
+            </div>
+          </div>
+
+          <div class="bg-white border border-[#E2E8F0] rounded-xl p-6 space-y-5">
+            <div id="userLinkConnectedBox" class="hidden py-8 text-center space-y-2">
+              <div class="w-12 h-12 mx-auto rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-[#16A34A]">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
+              </div>
+              <div class="text-base font-bold text-[#0F172A]">WhatsApp sudah terhubung</div>
+              <p class="text-xs text-[#64748B]">Bot aktif melayani pesan pada nomor <span id="connectedPhoneText" class="font-mono text-[#0F172A]">-</span>.</p>
+            </div>
+
+            <div id="userPairingPanel" class="space-y-4">
+              <div class="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-6 text-center space-y-3">
+                <div class="text-xs font-medium text-[#64748B]">Kode Pairing 8 Karakter</div>
+                <div class="inline-flex items-center gap-3 bg-white border border-[#E2E8F0] rounded-xl px-5 py-3">
+                  <span id="userPairingCodeText" class="font-mono text-2xl font-bold tracking-widest text-[#0F172A]">---- ----</span>
+                  <button type="button" onclick="copyTextValue(document.getElementById('userPairingCodeText').textContent, 'Kode pairing disalin.')" class="px-2.5 py-1 text-xs font-medium text-[#0F172A] bg-[#F8FAFC] border border-[#E2E8F0] rounded-md hover:bg-slate-100">Salin</button>
+                </div>
+                <p class="text-xs text-[#64748B] max-w-md mx-auto leading-relaxed">
+                  Buka WhatsApp di HP Anda → Setelan / Titik Tiga → Perangkat Tertaut → Tautkan Perangkat → Tautkan dengan Nomor Telepon, lalu masukkan kode di atas.
+                </p>
+                <div class="pt-1">
+                  <button type="button" onclick="requestUserPairing()" class="px-4 py-2 text-xs font-semibold text-white bg-[#0F172A] hover:bg-slate-800 rounded-lg">
+                    Minta Kode Pairing Baru
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div id="userQrPanel" class="hidden space-y-4">
+              <div class="rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] p-6 text-center space-y-3">
+                <div id="userQrContent" class="flex flex-col items-center justify-center min-h-[200px]">
+                  <div class="text-xs text-[#64748B]">Klik tombol di bawah untuk membuat QR code.</div>
+                </div>
+                <button type="button" onclick="requestUserQr()" class="px-4 py-2 text-xs font-semibold text-white bg-[#0F172A] hover:bg-slate-800 rounded-lg">
+                  Tampilkan / Segarkan QR
+                </button>
+              </div>
+            </div>
+
+            <div class="pt-4 border-t border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="text-xs text-[#64748B]">Jika kode pairing kedaluwarsa atau ingin ganti perangkat, reset sesi terlebih dahulu.</div>
+              <button type="button" onclick="toggleResetSessionConfirm(true)" class="px-3 py-1.5 text-xs font-medium text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg self-start sm:self-auto whitespace-nowrap">
+                Reset Sesi
+              </button>
+            </div>
+
+            <div id="userResetConfirmBar" class="hidden flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#991B1B]">
+              <span>Yakin ingin mereset sesi WhatsApp bot Anda? Anda perlu menautkan ulang setelah ini.</span>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="toggleResetSessionConfirm(false)" class="px-2.5 py-1 bg-white border border-[#E2E8F0] text-[#475569] rounded-md">Batal</button>
+                <button type="button" onclick="confirmResetUserSession()" class="px-2.5 py-1 bg-[#DC2626] text-white font-semibold rounded-md">Ya, Reset</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: FITUR & STATUS -->
+        <section id="utab-fitur" class="hidden space-y-5">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Fitur &amp; Status Bot</h1>
+            <p id="userFeatureSubtitle" class="mt-1 text-sm text-[#64748B]">Daftar fitur yang aktif atau dinonaktifkan oleh Owner untuk nomor Anda.</p>
+          </div>
+
+          <div class="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden">
+            <div id="userFeatureList" class="divide-y divide-[#F1F5F9]">
+              <div class="p-8 text-center text-xs text-[#64748B]">Memuat daftar fitur...</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: GRUP SAYA -->
+        <section id="utab-grup" class="hidden space-y-5">
+          <div>
+            <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Grup Saya</h1>
+            <p class="mt-1 text-sm text-[#64748B]">Daftar grup WhatsApp yang saat ini diikuti oleh sub-bot Anda.</p>
+          </div>
+
+          <div class="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#64748B]">
+                    <th class="py-3 px-4">Nama Grup</th>
+                    <th class="py-3 px-4 text-right">Anggota</th>
+                  </tr>
+                </thead>
+                <tbody id="userGroupsBody" class="divide-y divide-[#F1F5F9] text-sm">
+                  <tr><td colspan="2" class="py-8 text-center text-xs text-[#64748B]">Belum ada grup terhubung.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <script>
+    // Bearer session token strictly in memory (never localStorage / sessionStorage)
+    let userToken = '';
+    let userPollTimer = null;
+    let currentUserTab = 'ringkasan';
+    let userLinkMode = 'pairing';
+    let cachedUserBot = null;
+    let cachedCatalog = [];
+
+    const USER_TAB_TITLES = {
+      ringkasan: 'Ringkasan Bot',
+      tautkan: 'Tautkan WhatsApp',
+      fitur: 'Fitur & Status',
+      grup: 'Grup Saya'
+    };
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+      const el = document.createElement('div');
+      const tone = type === 'error'
+        ? 'bg-[#DC2626] text-white'
+        : (type === 'warning' ? 'bg-[#D97706] text-white' : 'bg-[#0F172A] text-white');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-lg text-xs font-medium shadow-md border border-black/10 transition-opacity duration-200 ${tone}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 220);
+      }, 2600);
+    }
+
+    function copyTextValue(text, msg = 'Disalin.') {
+      const clean = String(text || '').trim();
+      if (!clean || clean === '---- ----') return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(clean).then(() => showToast(msg)).catch(() => showToast('Gagal menyalin.', 'error'));
+      }
+    }
+
+    function toggleMobileSidebar(open) {
+      const sb = document.getElementById('sidebar');
+      const bd = document.getElementById('mobileBackdrop');
+      if (open) {
+        sb.classList.remove('-translate-x-full');
+        bd.classList.remove('hidden');
+      } else {
+        sb.classList.add('-translate-x-full');
+        bd.classList.add('hidden');
+      }
+    }
+
+    function switchUserTab(tab) {
+      currentUserTab = tab;
+      document.getElementById('userBreadcrumb').textContent = USER_TAB_TITLES[tab] || 'Ringkasan Bot';
+      document.querySelectorAll('main > section').forEach(sec => sec.classList.add('hidden'));
+      document.getElementById(`utab-${tab}`)?.classList.remove('hidden');
+      document.querySelectorAll('#userNavMenu .user-nav').forEach(btn => {
+        const active = btn.dataset.tab === tab;
+        btn.className = `user-nav w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+          active ? 'bg-[#0F172A] text-white' : 'text-[#475569] hover:bg-slate-100 hover:text-[#0F172A]'
+        }`;
+      });
+      toggleMobileSidebar(false);
+    }
+
+    function setUserLinkMode(mode) {
+      userLinkMode = mode === 'qr' ? 'qr' : 'pairing';
+      const pBtn = document.getElementById('ulinkModePairing');
+      const qBtn = document.getElementById('ulinkModeQr');
+      if (userLinkMode === 'qr') {
+        pBtn.className = 'px-3 py-1.5 text-xs font-medium rounded-md text-[#64748B] hover:text-[#0F172A]';
+        qBtn.className = 'px-3 py-1.5 text-xs font-medium rounded-md bg-white text-[#0F172A]';
+      } else {
+        pBtn.className = 'px-3 py-1.5 text-xs font-medium rounded-md bg-white text-[#0F172A]';
+        qBtn.className = 'px-3 py-1.5 text-xs font-medium rounded-md text-[#64748B] hover:text-[#0F172A]';
+      }
+      renderUserLinkSection();
+    }
+
+    async function apiUser(url, options = {}) {
+      const headers = { ...(options.headers || {}) };
+      if (userToken && !url.startsWith('/api/auth/')) {
+        headers['Authorization'] = `Bearer ${userToken}`;
+      }
+      const res = await fetch(url, { cache: 'no-store', ...options, headers });
+      const text = await res.text();
+      let parsed = {};
+      try { parsed = text ? JSON.parse(text) : {}; } catch {}
+      if ((res.status === 401 || res.status === 403) && !url.startsWith('/api/auth/') && !url.includes('/features')) {
+        showLoginView(parsed?.error || 'Sesi berakhir. Silakan masuk kembali.');
+        throw new Error(parsed?.error || 'Akses ditolak.');
+      }
+      if (!res.ok) {
+        throw new Error(parsed?.error || `Permintaan gagal (${res.status})`);
+      }
+      return parsed;
+    }
+
+    function showLoginView(errText = '') {
+      userToken = '';
+      if (userPollTimer) {
+        clearInterval(userPollTimer);
+        userPollTimer = null;
+      }
+      document.getElementById('userAppView').classList.add('hidden');
+      document.getElementById('userLoginView').classList.remove('hidden');
+      const errEl = document.getElementById('loginError');
+      if (errText) {
+        errEl.textContent = errText;
+        errEl.classList.remove('hidden');
+      } else {
+        errEl.classList.add('hidden');
+      }
+    }
+
+    function showAppView() {
+      document.getElementById('userLoginView').classList.add('hidden');
+      document.getElementById('userAppView').classList.remove('hidden');
+      document.getElementById('loginPin').value = '';
+      if (userPollTimer) clearInterval(userPollTimer);
+      userPollTimer = setInterval(() => {
+        if (userToken) loadUserBot(true);
+      }, 5000);
+    }
+
+    async function submitUserLogin(ev) {
+      ev.preventDefault();
+      const phone = document.getElementById('loginPhone').value.trim();
+      const pin = document.getElementById('loginPin').value.trim();
+      const errEl = document.getElementById('loginError');
+      const btn = document.getElementById('loginSubmitBtn');
+      errEl.classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Memeriksa...';
+      try {
+        const res = await apiUser('/api/auth/user/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone, pin })
+        });
+        userToken = res.token || '';
+        showAppView();
+        await loadUserBot();
+      } catch (err) {
+        errEl.textContent = err?.message || 'Gagal login.';
+        errEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Masuk ke Bot Saya';
+      }
+    }
+
+    async function logoutUser() {
+      try {
+        if (userToken) {
+          await fetch('/api/auth/logout', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${userToken}` }
+          });
+        }
+      } catch {}
+      showLoginView();
+    }
+
+    async function loadUserBot(silent = false) {
+      try {
+        const res = await apiUser('/api/user/me');
+        cachedUserBot = res.bot || null;
+        if (Array.isArray(res.featureCatalog)) cachedCatalog = res.featureCatalog;
+        renderAllUserSections();
+      } catch (err) {
+        if (!silent) showToast(err?.message || 'Gagal memuat status bot.', 'error');
+      }
+    }
+
+    function renderAllUserSections() {
+      const bot = cachedUserBot;
+      if (!bot) return;
+
+      document.getElementById('sidebarDisplayName').textContent = bot.displayName || bot.phone;
+      document.getElementById('sidebarPhone').textContent = `+${bot.phone}`;
+
+      const headerBtn = document.getElementById('headerToggleBtn');
+      if (bot.connected || bot.active) {
+        headerBtn.textContent = 'Hentikan Bot';
+        headerBtn.className = 'px-3.5 py-2 text-xs font-semibold text-white bg-[#DC2626] hover:bg-[#B91C1C] rounded-lg whitespace-nowrap';
+      } else {
+        headerBtn.textContent = 'Mulai Bot';
+        headerBtn.className = 'px-3.5 py-2 text-xs font-semibold text-white bg-[#16A34A] hover:bg-[#15803D] rounded-lg whitespace-nowrap';
+      }
+
+      const stEl = document.getElementById('ukpiStatus');
+      const stSub = document.getElementById('ukpiStatusSub');
+      if (bot.connected) {
+        stEl.textContent = 'Terhubung';
+        stEl.className = 'mt-2 text-xl font-bold text-[#16A34A]';
+        stSub.textContent = `Nomor +${bot.phone}`;
+      } else if (bot.status === 'pairing' || bot.status === 'qr' || bot.status === 'starting' || bot.status === 'reconnecting') {
+        stEl.textContent = bot.status === 'pairing' ? 'Menunggu Pairing' : (bot.status === 'qr' ? 'Menunggu QR' : 'Menghubungkan');
+        stEl.className = 'mt-2 text-xl font-bold text-[#D97706]';
+        stSub.textContent = 'Buka tab Tautkan WhatsApp';
+      } else {
+        stEl.textContent = 'Offline';
+        stEl.className = 'mt-2 text-xl font-bold text-[#64748B]';
+        stSub.textContent = bot.lastError || 'Belum terhubung';
+      }
+
+      document.getElementById('ukpiGroups').textContent = Number(bot.groupsCount || 0).toLocaleString('id-ID');
+      document.getElementById('ukpiUsers').textContent = `${Number(bot.usersCount || 0).toLocaleString('id-ID')} anggota`;
+
+      const aiOn = bot.effectiveFeatures?.localAI !== false;
+      const aiEl = document.getElementById('ukpiAi');
+      aiEl.textContent = aiOn ? 'Aktif' : 'Nonaktif';
+      aiEl.className = `mt-2 text-xl font-bold ${aiOn ? 'text-[#16A34A]' : 'text-[#64748B]'}`;
+      document.getElementById('ukpiAiSub').textContent = bot.features?.localAI === false ? 'Dimatikan oleh Owner' : (aiOn ? 'Siap digunakan' : 'Dimatikan oleh Anda');
+
+      const canToggle = bot.features?.allowUserFeatureToggle === true;
+      document.getElementById('ukpiTogglePerm').textContent = canToggle ? 'Bisa Diatur' : 'Lihat Saja';
+
+      renderUserLinkSection();
+      renderUserFeatures();
+      renderUserGroups();
+    }
+
+    function renderUserLinkSection() {
+      const bot = cachedUserBot;
+      if (!bot) return;
+      const connBox = document.getElementById('userLinkConnectedBox');
+      const pairPanel = document.getElementById('userPairingPanel');
+      const qrPanel = document.getElementById('userQrPanel');
+
+      if (bot.connected) {
+        connBox.classList.remove('hidden');
+        pairPanel.classList.add('hidden');
+        qrPanel.classList.add('hidden');
+        document.getElementById('connectedPhoneText').textContent = `+${bot.phone}`;
+        return;
+      }
+
+      connBox.classList.add('hidden');
+      if (userLinkMode === 'qr') {
+        pairPanel.classList.add('hidden');
+        qrPanel.classList.remove('hidden');
+        const qrContent = document.getElementById('userQrContent');
+        if (bot.qrDataUrl) {
+          qrContent.innerHTML = `
+            <img src="${bot.qrDataUrl}" alt="QR Code WhatsApp" class="w-48 h-48 bg-white p-2 rounded-xl border border-[#E2E8F0] mb-2" />
+            <div class="text-xs text-[#64748B]">Buka WhatsApp → Perangkat Tertaut → Pindai QR ini.</div>
+          `;
+        } else {
+          qrContent.innerHTML = `<div class="text-xs text-[#64748B]">QR belum tersedia. Klik tombol di bawah untuk membuat QR baru.</div>`;
+        }
+      } else {
+        qrPanel.classList.add('hidden');
+        pairPanel.classList.remove('hidden');
+        document.getElementById('userPairingCodeText').textContent = bot.pairingCode || '---- ----';
+      }
+    }
+
+    function renderUserFeatures() {
+      const bot = cachedUserBot;
+      const listEl = document.getElementById('userFeatureList');
+      if (!bot || !listEl) return;
+
+      const canToggle = bot.features?.allowUserFeatureToggle === true;
+      document.getElementById('userFeatureSubtitle').textContent = canToggle
+        ? 'Anda dapat menyalakan atau mematikan fitur yang sudah diizinkan oleh Owner.'
+        : 'Saat ini fitur dikelola penuh oleh Owner. Hubungi Owner jika ingin mengubah izin fitur.';
+
+      const hiddenMetaKeys = new Set(['allowUserDashboard', 'allowUserFeatureToggle']);
+      const items = (cachedCatalog || []).filter(f => !hiddenMetaKeys.has(f.key));
+
+      if (!items.length) {
+        listEl.innerHTML = `<div class="p-8 text-center text-xs text-[#64748B]">Daftar fitur belum tersedia.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = items.map(f => {
+        const ownerAllowed = bot.features?.[f.key] !== false;
+        const effectiveOn = bot.effectiveFeatures?.[f.key] !== false;
+        const safeKey = escapeHtml(f.key).replace(/'/g, '&#39;');
+        let controlHtml = '';
+        if (!ownerAllowed) {
+          controlHtml = `<span class="text-xs font-medium text-[#64748B] whitespace-nowrap">Dinonaktifkan Owner</span>`;
+        } else if (canToggle) {
+          controlHtml = `
+            <button type="button" onclick="toggleUserSelfFeature('${safeKey}', ${!effectiveOn})"
+              class="w-10 h-5 shrink-0 rounded-full transition-colors relative inline-flex items-center px-0.5 ${effectiveOn ? 'bg-[#16A34A]' : 'bg-slate-200'}"
+              title="${escapeHtml(f.label)}">
+              <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${effectiveOn ? 'translate-x-5' : 'translate-x-0'}"></span>
+            </button>
+          `;
+        } else {
+          controlHtml = `<span class="text-xs font-semibold whitespace-nowrap ${effectiveOn ? 'text-[#16A34A]' : 'text-[#64748B]'}">${effectiveOn ? 'Aktif' : 'Mati'}</span>`;
+        }
+
+        return `
+          <div class="p-4 flex items-center justify-between gap-4">
+            <div class="min-w-0">
+              <div class="text-sm font-semibold text-[#0F172A]">${escapeHtml(f.label)}</div>
+              <div class="mt-0.5 text-xs text-[#64748B]">${escapeHtml(f.description)}</div>
+            </div>
+            ${controlHtml}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderUserGroups() {
+      const tbody = document.getElementById('userGroupsBody');
+      if (!tbody) return;
+      const groups = Array.isArray(cachedUserBot?.groups) ? cachedUserBot.groups : [];
+      if (!groups.length) {
+        tbody.innerHTML = `<tr><td colspan="2" class="py-8 text-center text-xs text-[#64748B]">Belum ada grup terhubung atau bot masih offline.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = groups.map(g => `
+        <tr class="hover:bg-slate-50/70">
+          <td class="py-3 px-4">
+            <div class="font-medium text-[#0F172A]">${escapeHtml(g.name || g.id)}</div>
+            <div class="text-xs font-mono text-[#64748B]">${escapeHtml(g.id)}</div>
+          </td>
+          <td class="py-3 px-4 text-right font-mono tabular-nums text-xs text-[#0F172A]">${Number(g.size || 0)}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function toggleUserBotPower() {
+      if (!cachedUserBot) return;
+      const shouldStop = Boolean(cachedUserBot.connected || cachedUserBot.active);
+      try {
+        await apiUser(shouldStop ? '/api/user/bot/stop' : '/api/user/bot/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(shouldStop ? {} : { mode: userLinkMode })
+        });
+        showToast(shouldStop ? 'Bot dihentikan.' : 'Bot dijalankan.');
+        await loadUserBot(true);
+      } catch (err) {
+        showToast(err?.message || 'Gagal mengubah status bot.', 'error');
+      }
+    }
+
+    async function requestUserPairing() {
+      try {
+        const res = await apiUser('/api/user/bot/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'pairing' })
+        });
+        if (res.pairingCode) {
+          document.getElementById('userPairingCodeText').textContent = res.pairingCode;
+          showToast('Kode pairing siap digunakan.');
+        } else {
+          showToast('Meminta kode pairing baru...');
+        }
+        await loadUserBot(true);
+      } catch (err) {
+        showToast(err?.message || 'Gagal meminta kode pairing.', 'error');
+      }
+    }
+
+    async function requestUserQr() {
+      try {
+        await apiUser('/api/user/bot/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'qr' })
+        });
+        showToast('Meminta QR baru...');
+        setTimeout(() => loadUserBot(true), 1200);
+      } catch (err) {
+        showToast(err?.message || 'Gagal meminta QR.', 'error');
+      }
+    }
+
+    function toggleResetSessionConfirm(show) {
+      document.getElementById('userResetConfirmBar')?.classList.toggle('hidden', !show);
+    }
+
+    async function confirmResetUserSession() {
+      toggleResetSessionConfirm(false);
+      try {
+        const res = await apiUser('/api/user/bot/reset-session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: userLinkMode })
+        });
+        if (res.pairingCode) {
+          document.getElementById('userPairingCodeText').textContent = res.pairingCode;
+        }
+        showToast('Sesi direset. Silakan tautkan ulang WhatsApp Anda.');
+        setTimeout(() => loadUserBot(true), 1200);
+      } catch (err) {
+        showToast(err?.message || 'Gagal mereset sesi.', 'error');
+      }
+    }
+
+    async function toggleUserSelfFeature(featureKey, enabled) {
+      try {
+        const res = await apiUser('/api/user/bot/features', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ features: { [featureKey]: Boolean(enabled) } })
+        });
+        if (res.bot && cachedUserBot) {
+          cachedUserBot.effectiveFeatures = res.bot.effectiveFeatures;
+          cachedUserBot.userDisabled = res.bot.userDisabled;
+        }
+        renderAllUserSections();
+        showToast('Pengaturan fitur diperbarui.');
+      } catch (err) {
+        showToast(err?.message || 'Fitur ini tidak dapat diubah.', 'error');
+      }
+    }
+  </script>
+</body>
+</html>

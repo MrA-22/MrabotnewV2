@@ -41,6 +41,17 @@ import {
     getSteviaChannelAutoPostStatusText
 } from '../lib/steviaChannelAutoPost.js';
 import { getGroupConfig } from '../moduls/config.js';
+import {
+    ensureSubBotRecord,
+    startSubBot,
+    stopSubBot,
+    deleteSubBot,
+    resetSubBotPin,
+    getBotRecordByPhone,
+    getSubBotDetail,
+    normalizePhoneNumber,
+    MULTIBOT_FEATURE_CATALOG
+} from '../lib/multiBotManager.js';
 const groupCache = new Map();
 
 async function getGroupMetadataCached(jid, sock) {
@@ -59,7 +70,20 @@ async function getGroupMetadataCached(jid, sock) {
     }
 }
 
-export default async function messageHandler(m, sock,) {
+export default async function messageHandler(m, sock, botContext = null) {
+    const isSubBot = Boolean(botContext?.isSubBot);
+    const activeFeatures = isSubBot
+        ? (typeof botContext.getFeatures === 'function' ? botContext.getFeatures() : (sock?._botFeatures || {}))
+        : null;
+    const isFeatOn = (key) => (!isSubBot || activeFeatures?.[key] !== false);
+    const notifyFeatOff = async (label) => {
+        try {
+            await sock.sendMessage(m.key.remoteJid, {
+                text: `🔇 Fitur *${label}* sedang dinonaktifkan oleh Owner untuk nomor bot ini.`
+            }, { quoted: m });
+        } catch {}
+    };
+
     const msg = m;
     const from = msg.key?.remoteJid || "";
     if (!msg.message || !from || from === "status@broadcast" || from.endsWith("@newsletter") || from.endsWith("@broadcast")) return;
@@ -137,7 +161,7 @@ export default async function messageHandler(m, sock,) {
     }
 
     // VERIFIKASI MEMBER BARU GRUP + ANTI-BOT SHIELD (cek sebelum aturan sapaan/AI/command)
-    if (isGroup) {
+    if (isGroup && isFeatOn('groupModeration')) {
         const verifAction = await handleVerificationMessage({
             sock,
             msg,
@@ -153,7 +177,7 @@ export default async function messageHandler(m, sock,) {
     // VN PERKENALAN OTOMATIS SAAT CHAT PRIBADI PERTAMA KALI (sebelum rule sapaan / AI)
     const multiPrefixEarly = ['!', '.', '/', '#'];
     const isCmdEarly = Boolean(text && multiPrefixEarly.includes(text[0]));
-    if (!isGroup && !isCmdEarly) {
+    if (!isGroup && !isCmdEarly && isFeatOn('localAI') && isFeatOn('voiceNote')) {
         const pcIntroName = resolveSpeakerUsername(msg, msg.pushName || '') || "Pengguna";
         const pcIntroResult = await maybeSendFirstPrivateIntroVn({
             sock,
@@ -287,17 +311,23 @@ export default async function messageHandler(m, sock,) {
 
     // HANDLE REPLY ANGKA UNTUK LIST .play, BUKU/ARTIKEL STEVIA & SESI .rstaudio
     if (!isCommand) {
-        const pickedSearch = await handleSteviaSearchSelection(sock, msg, from, sender, text, unwrappedMsg);
-        if (pickedSearch) return;
-        const pickedPlay = await handlePlaySelection(sock, msg, from, sender, text, unwrappedMsg);
-        if (pickedPlay) return;
-        const completedRstAudio = await handlePendingRstAudio({ sock, msg, from, sender, unwrappedMsg });
-        if (completedRstAudio) return;
+        if (isFeatOn('localAI') || isFeatOn('searchTools')) {
+            const pickedSearch = await handleSteviaSearchSelection(sock, msg, from, sender, text, unwrappedMsg);
+            if (pickedSearch) return;
+        }
+        if (isFeatOn('downloader')) {
+            const pickedPlay = await handlePlaySelection(sock, msg, from, sender, text, unwrappedMsg);
+            if (pickedPlay) return;
+        }
+        if (isFeatOn('stickers')) {
+            const completedRstAudio = await handlePendingRstAudio({ sock, msg, from, sender, unwrappedMsg });
+            if (completedRstAudio) return;
+        }
     }
 
     // RESPON MINTA MAAF (Jika user mengirim kata maaf/sori saat mode marah atau ke Stevia)
     const temperKey = resolveTemperUserKey(msg, senderJid);
-    if (isApologyMessage(text) && (isUserInAngryMode(from, temperKey) || !isGroup || /^(!|\.|\/|#)?stevia\b/i.test(text))) {
+    if (isFeatOn('localAI') && isApologyMessage(text) && (isUserInAngryMode(from, temperKey) || !isGroup || /^(!|\.|\/|#)?stevia\b/i.test(text))) {
         await handleSteviaApology({ sock, msg, from, senderJid, senderName, text });
         return;
     }
@@ -377,8 +407,124 @@ export default async function messageHandler(m, sock,) {
         });
     }
 
+    // MULTI-BOT / JADIBOT (Hanya di nomor Bot Utama)
+    if (['jadibot', 'pairing', 'codebot', 'connectbot', 'jadibotqr', 'statusbot', 'cekbot', 'stopbot', 'delbot', 'resetpinbot'].includes(cmd)) {
+        if (isSubBot) {
+            return await reply('ℹ️ Perintah kelola Multi-Bot hanya tersedia di nomor Bot Utama.');
+        }
+        const dashboardBase = String(process.env.PUBLIC_DASHBOARD_URL || '').trim().replace(/\/+$/, '');
+        const userDashUrl = dashboardBase ? `${dashboardBase}/user` : '/user';
+        const senderAltDigits = normalizePhoneNumber(String(msg.key?.participantAlt || '').split('@')[0]);
+        const defaultPhone = normalizePhoneNumber(sender) || senderAltDigits;
+
+        if (['jadibot', 'pairing', 'codebot', 'connectbot', 'jadibotqr', 'resetpinbot'].includes(cmd) && isGroup) {
+            return await reply('🔒 Demi keamanan kode pairing & PIN dashboard, silakan kirim perintah ini lewat *chat pribadi* ke nomor bot utama ya.');
+        }
+
+        const resolveRequesterPhone = () => {
+            const rawArg = args.join('').trim();
+            if (rawArg) return normalizePhoneNumber(rawArg);
+            return defaultPhone;
+        };
+
+        if (['jadibot', 'pairing', 'codebot', 'connectbot'].includes(cmd)) {
+            const targetPhone = resolveRequesterPhone();
+            if (!targetPhone) {
+                return await reply('Format nomor tidak valid. Contoh:\n`.jadibot 6281234567890`');
+            }
+            const ensured = ensureSubBotRecord({
+                phone: targetPhone,
+                ownerJid: senderJid,
+                displayName: senderName || targetPhone
+            });
+            if (!ensured.ok) return await reply(`⚠️ ${ensured.error}`);
+            const botRecord = ensured.bot;
+            await reply('⏳ Menyiapkan kode pairing WhatsApp untuk nomor *' + targetPhone + '*...');
+
+            const started = await startSubBot(botRecord.id, {
+                mode: 'pairing',
+                onPairingCode: async ({ code }) => {
+                    const pinNote = ensured.issuedPin
+                        ? `\n\n🔐 *Dashboard User*\n> Link: ${userDashUrl}\n> Nomor: \`${targetPhone}\`\n> PIN: \`${ensured.issuedPin}\`\n_Simpan PIN ini baik-baik. Untuk buat PIN baru: \`.resetpinbot\`_`
+                        : `\n\n🔐 *Dashboard User*\n> Link: ${userDashUrl}\n> Login dengan nomor \`${targetPhone}\` + PIN kamu (lupa? ketik \`.resetpinbot\`).`;
+                    await sock.sendMessage(from, {
+                        text: `✅ *Kode Pairing WhatsApp*\n\n> Nomor: *${targetPhone}*\n> Kode: *\`${code}\`*\n\n*Cara Login:*\n1. Buka WhatsApp di HP nomor tersebut\n2. Masuk *Perangkat Tertaut* → *Tautkan Perangkat*\n3. Pilih *Tautkan dengan nomor telepon saja*\n4. Masukkan kode *${code}*${pinNote}`
+                    }, { quoted: msg });
+                }
+            });
+
+            if (!started.ok) return await reply(`❌ Gagal menyiapkan kode pairing: ${started.error}`);
+            if (started.alreadyConnected) {
+                const pinHint = ensured.issuedPin ? `\n> PIN Dashboard: \`${ensured.issuedPin}\`` : '';
+                return await reply(`✅ Nomor *${targetPhone}* sudah terhubung sebagai bot!${pinHint}\n> Dashboard User: ${userDashUrl}`);
+            }
+            if (!started.pairingCode) {
+                const pinHint = ensured.issuedPin ? `\n> PIN Dashboard: \`${ensured.issuedPin}\`` : '';
+                return await reply(`⏳ Koneksi sub-bot sedang disiapkan. Jika kode belum masuk dalam 10 detik, buka dashboard user atau kirim ulang \`.jadibot ${targetPhone}\`.${pinHint}\n> Dashboard User: ${userDashUrl}`);
+            }
+            return;
+        }
+
+        if (cmd === 'jadibotqr') {
+            const targetPhone = resolveRequesterPhone();
+            if (!targetPhone) {
+                return await reply('Format nomor tidak valid. Contoh:\n`.jadibotqr 6281234567890`');
+            }
+            const ensured = ensureSubBotRecord({
+                phone: targetPhone,
+                ownerJid: senderJid,
+                displayName: senderName || targetPhone
+            });
+            if (!ensured.ok) return await reply(`⚠️ ${ensured.error}`);
+            await startSubBot(ensured.bot.id, { mode: 'qr' });
+            const pinLine = ensured.issuedPin
+                ? `\n> PIN Login: \`${ensured.issuedPin}\``
+                : `\n> Gunakan PIN sebelumnya (atau ketik \`.resetpinbot\`).`;
+            return await reply(`📱 *Mode QR Siap*\n> Nomor: *${targetPhone}*\n> Dashboard User: ${userDashUrl}${pinLine}\n\nLogin di dashboard user untuk memindai QR WhatsApp.`);
+        }
+
+        if (cmd === 'resetpinbot') {
+            const targetPhone = resolveRequesterPhone();
+            const botRecord = targetPhone ? getBotRecordByPhone(targetPhone) : null;
+            if (!botRecord) return await reply('Belum ada bot terdaftar untuk nomor tersebut. Ketik `.jadibot` dulu.');
+            if (botRecord.ownerJid && !areJidsSameUser(botRecord.ownerJid, senderJid) && !isOwner(senderJid, msg.key?.participantAlt || '')) {
+                return await reply('❌ Kamu hanya bisa mereset PIN milik bot kamu sendiri.');
+            }
+            const reset = resetSubBotPin(botRecord.id);
+            if (!reset.ok) return await reply(`⚠️ ${reset.error}`);
+            return await reply(`🔐 *PIN Dashboard User Diperbarui*\n> Nomor: \`${reset.phone}\`\n> PIN Baru: \`${reset.pin}\`\n> Link: ${userDashUrl}`);
+        }
+
+        if (['statusbot', 'cekbot'].includes(cmd)) {
+            const targetPhone = resolveRequesterPhone();
+            const botRecord = targetPhone ? getBotRecordByPhone(targetPhone) : null;
+            if (!botRecord) return await reply('Belum ada sub-bot terdaftar untuk nomor ini. Chat `.jadibot` di private bot utama untuk mulai.');
+            const detail = await getSubBotDetail(botRecord.id, { includeQr: false, includeGroups: false });
+            const featLines = MULTIBOT_FEATURE_CATALOG
+                .filter(f => !['allowUserDashboard', 'allowUserFeatureToggle'].includes(f.key))
+                .map(f => `> ${detail?.effectiveFeatures?.[f.key] ? '✅' : '❌'} ${f.label}`)
+                .join('\n');
+            return await reply(`🤖 *Status Bot ${detail.phone}*\n> Status: *${detail.whatsappConnected ? 'Terhubung' : detail.status}*\n> Grup: *${detail.groupsCount || 0}*\n> Dashboard: ${userDashUrl}\n\n*Fitur Aktif:*\n${featLines}`);
+        }
+
+        if (['stopbot', 'delbot'].includes(cmd)) {
+            const targetPhone = resolveRequesterPhone();
+            const botRecord = targetPhone ? getBotRecordByPhone(targetPhone) : null;
+            if (!botRecord) return await reply('Belum ada sub-bot terdaftar untuk nomor tersebut.');
+            if (botRecord.ownerJid && !areJidsSameUser(botRecord.ownerJid, senderJid) && !isOwner(senderJid, msg.key?.participantAlt || '')) {
+                return await reply('❌ Kamu hanya bisa mengatur bot milik kamu sendiri.');
+            }
+            if (cmd === 'delbot') {
+                deleteSubBot(botRecord.id);
+                return await reply(`🗑️ Sub-bot *${botRecord.phone}* berhasil dihapus & sesi dibersihkan.`);
+            }
+            stopSubBot(botRecord.id);
+            return await reply(`⏸️ Sub-bot *${botRecord.phone}* berhasil dihentikan.`);
+        }
+    }
+
     // KONTROL GRUP NATURAL VIA STEVIA (mis. "stevia nyalakan notif", "stevia tutup grup", "stevia nyalakan antibot")
-    if (!handledByRule) {
+    if (!handledByRule && isFeatOn('localAI') && isFeatOn('groupModeration')) {
         const steviaGroupCtrl = parseSteviaGroupControl(text);
         if (steviaGroupCtrl) {
             const grpBurst = recordCommandBurst(from, temperKey, senderName);
@@ -422,28 +568,34 @@ export default async function messageHandler(m, sock,) {
         }
     }
 
-    const groupResult = await handleGroupFeatures({
-        sock,
-        msg,
-        cmd,
-        args,
-        metadata,
-        isGroup,
-        isAdmin,
-        isBotAdmin,
-        reply
-    });
-    if (['ANTIBOT_KICKED', 'MOD_KICKED', 'MOD_WARNED', 'MOD_DELETED_SILENT', 'MOD_HANDLED'].includes(groupResult)) return;
+    if (isFeatOn('groupModeration')) {
+        const groupResult = await handleGroupFeatures({
+            sock,
+            msg,
+            cmd,
+            args,
+            metadata,
+            isGroup,
+            isAdmin,
+            isBotAdmin,
+            reply
+        });
+        if (['ANTIBOT_KICKED', 'MOD_KICKED', 'MOD_WARNED', 'MOD_DELETED_SILENT', 'MOD_HANDLED'].includes(groupResult)) return;
+    }
 
     // Auto EXP untuk user terdaftar (cooldown 30 detik)
     grantAutoXp(msg, isCommand ? 5 : 3);
 
     // TAG SEMUA
     if (['tagall', 'hidetag'].includes(cmd)) {
+        if (!isFeatOn('groupModeration')) return await notifyFeatOff('Moderasi Grup');
         const groupId = msg.key.remoteJid; // ← tambahkan ini sebelum dipanggil
         return await groupTagHandler({ sock, msg, from, cmd, args, groupId });
     }
 
+    if (["stkr", "strss", "stmm", "stnim", "stkrnim", "rstkr", "stikeraudio", "stkaudio", "stikersuara", "stiksuara", "stsuara", "stikermusik", "stkmusik", "stmusik", "rstaudio", "rsta", "toimg"].includes(cmd)) {
+        if (!isFeatOn('stickers')) return await notifyFeatOff('Stiker');
+    }
     if (cmd === "stkr") {
         await stickerFromImage({ sock, msg, from })
     } else if (cmd === "strss") {
@@ -467,23 +619,28 @@ export default async function messageHandler(m, sock,) {
         await toImg({ sock, msg, from })
     }
     if (["ceklink", "checklink"].includes(cmd)) {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
         return await cekLinkCommand({ sock, msg, from, text });
     }
     if (["short", "shortlink", "shorten"].includes(cmd)) {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
         return await shortLinkCommand({ sock, msg, from, text });
     }
     if (["img2pdf", "topdf", "fotopdf"].includes(cmd) || (cmd === "selesai" && isPdfSessionActive(from, senderJid))) {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
         return await imgToPdfCommand({ sock, msg, from, sender, text, unwrappedMsg });
     }
 
     // COMMAND AI (STEVIA)
     if (["stevia", "stevi", "steviavn", "stevivn"].includes(cmd)) {
+        if (!isFeatOn('localAI')) return await notifyFeatOff('AI Lokal (Ollama)');
+        if (["steviavn", "stevivn"].includes(cmd) && !isFeatOn('voiceNote')) return await notifyFeatOff('Voice Note (TTS)');
         return await steviaCommand({ sock, msg, from, isGroup, senderName, text, unwrappedMsg });
     }
 
     if (["promosaluran", "sharesaluran", "sharechannel"].includes(cmd)) {
-        if (!isOwner(senderJid, msg.key?.participantAlt || '')) {
-            return await reply('❌ Perintah ini khusus Owner bot.');
+        if (isSubBot || !isOwner(senderJid, msg.key?.participantAlt || '')) {
+            return await reply('❌ Perintah ini khusus Owner bot utama.');
         }
         const arg0 = String(args[0] || '').toLowerCase();
         const onlyHere = isGroup && ['here', 'sini', 'ini'].includes(arg0);
@@ -497,9 +654,9 @@ export default async function messageHandler(m, sock,) {
         return await reply(`📣 Promo saluran Stevia (*${period}*) terkirim ke *${res.sentCount}/${res.totalEligible}* grup.`);
     }
 
-    if (["postsaluran", "updatesaluran", "postchannel"].includes(cmd)) {
-        if (!isOwner(senderJid, msg.key?.participantAlt || '')) {
-            return await reply('❌ Perintah ini khusus Owner bot.');
+    if (cmd === "postsaluran" || cmd === "updatesaluran" || cmd === "postchannel") {
+        if (isSubBot || !isOwner(senderJid, msg.key?.participantAlt || '')) {
+            return await reply('❌ Perintah ini khusus Owner bot utama.');
         }
         const arg0 = String(args[0] || '').toLowerCase();
         if (!arg0 || arg0 === 'status') {
@@ -537,35 +694,43 @@ export default async function messageHandler(m, sock,) {
     }
 
     if (cmd === "gam") {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
         await gambarCommand({ sock, msg, from, text });
     }
 
     if (cmd === "cuaca") {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
         await cuacaCommand({ sock, msg, from, text });
     }
 
     if (cmd === "vid") {
+        if (!isFeatOn('downloader')) return await notifyFeatOff('Downloader & Musik');
         await vidCommand({ sock, msg, from, text });
     }
 
     if (cmd === "vids") {
+        if (!isFeatOn('downloader')) return await notifyFeatOff('Downloader & Musik');
         await vidsCommand({ sock, msg, from, text });
     }
 
 
     if (cmd === "media") {
+        if (!isFeatOn('downloader')) return await notifyFeatOff('Downloader & Musik');
         await downloaderCommand({ sock, msg, from, text });
     }
 
     if (cmd === "play") {
+        if (!isFeatOn('downloader')) return await notifyFeatOff('Downloader & Musik');
         return await play(sock, msg, from, sender, cmd, args);
     }
 
     if (cmd === "apk") {
+        if (!isFeatOn('downloader')) return await notifyFeatOff('Downloader & Musik');
         return await Apk(sock, msg, from, sender, cmd, args);
     }
     
     if (cmd === "lirik") {
+        if (!isFeatOn('downloader')) return await notifyFeatOff('Downloader & Musik');
         return lirik(sock, msg, from, sender, cmd, args);
     }
 
@@ -581,98 +746,106 @@ export default async function messageHandler(m, sock,) {
         return tflimitCommand({ sock, msg, from, args });
     }
     if (cmd === "addlimit") {
+        if (isSubBot) return await reply('❌ Perintah ini khusus Owner bot utama.');
         console.log("COMMAND ADDLIMIT KEPANGGIL");
         return addLimitCommand({ sock, msg, from, args });
     }
-    if (cmd === "setlimit") return setLimitCommand({ sock, msg, from, args });
-    if (cmd === "remlimit") return remLimitCommand({ sock, msg, from, args });
-
-    // BUCIN
-    if (['pacaran', 'putus'].includes(cmd)) {
-        await bucinCommands(sock, msg, from, sender, cmd, args);
+    if (cmd === "setlimit") {
+        if (isSubBot) return await reply('❌ Perintah ini khusus Owner bot utama.');
+        return setLimitCommand({ sock, msg, from, args });
+    }
+    if (cmd === "remlimit") {
+        if (isSubBot) return await reply('❌ Perintah ini khusus Owner bot utama.');
+        return remLimitCommand({ sock, msg, from, args });
     }
 
-    const safeText = typeof text === 'string' ? text.toLowerCase() : "";
-    if (["aku mau", "yaudah ayo"].includes(safeText)) {
-        handledByRule = true;
-        await bucinCommands(sock, msg, from, sender, "", text);
-    }
+    // BUCIN & GAME
+    if (isFeatOn('games')) {
+        if (['pacaran', 'putus'].includes(cmd)) {
+            await bucinCommands(sock, msg, from, sender, cmd, args);
+        }
 
-    // FUN COMMANDS
-    await funCommands(sock, msg, from, sender, cmd, args);
-    if (cmd === "whoami") {
-        return await whoamiCommand(sock, msg, from);
-    }
-    await jawabWhoamiCommand(sock, msg, from, sender);
+        const safeText = typeof text === 'string' ? text.toLowerCase() : "";
+        if (["aku mau", "yaudah ayo"].includes(safeText)) {
+            handledByRule = true;
+            await bucinCommands(sock, msg, from, sender, "", text);
+        }
 
-    // TEBAK LAGU
-    await tebakLagu(sock, msg, from, sender, cmd, args);
-    if (cmd === "skiplg") return await skipLagu(sock, msg, from);
-    if (cmd === "cluelg") return await clueLagu(sock, msg, from, sender);
-    if (cmd === "stoplg") return await stoplg(sock, msg, from, sender, cmd, args);
+        // FUN COMMANDS
+        await funCommands(sock, msg, from, sender, cmd, args);
+        if (cmd === "whoami") {
+            return await whoamiCommand(sock, msg, from);
+        }
+        await jawabWhoamiCommand(sock, msg, from, sender);
 
-    // === TEBAK GAMBAR ===
-    await tebakGambar(sock, msg, from, sender, cmd, args);
-    if (cmd === "skipgm") return await skipGambar(sock, msg, from, sender, cmd);
-    if (cmd === "cluegm") return await clueGambar(sock, msg, from, sender, cmd);
-    if (cmd === "stopgm") return await stopgm(sock, msg, from, sender, cmd, args);
+        // TEBAK LAGU
+        await tebakLagu(sock, msg, from, sender, cmd, args);
+        if (cmd === "skiplg") return await skipLagu(sock, msg, from);
+        if (cmd === "cluelg") return await clueLagu(sock, msg, from, sender);
+        if (cmd === "stoplg") return await stoplg(sock, msg, from, sender, cmd, args);
 
-    if (cmd === "waifu") {
-        // ⏳ reaction loading
-        await sock.sendMessage(from, {
-            react: {
-                text: "⏳",
-                key: msg.key
-            }
-        });
+        // === TEBAK GAMBAR ===
+        await tebakGambar(sock, msg, from, sender, cmd, args);
+        if (cmd === "skipgm") return await skipGambar(sock, msg, from, sender, cmd);
+        if (cmd === "cluegm") return await clueGambar(sock, msg, from, sender, cmd);
+        if (cmd === "stopgm") return await stopgm(sock, msg, from, sender, cmd, args);
 
-        const img = await getRandomWaifu();
+        if (cmd === "waifu") {
+            await sock.sendMessage(from, {
+                react: {
+                    text: "⏳",
+                    key: msg.key
+                }
+            });
 
-        await sock.sendMessage(from, {
-            image: { url: img },
-            caption: "Random Waifu 💖"
-        }, { quoted: msg });
+            const img = await getRandomWaifu();
 
-        // ✅ reaction selesai
-        await sock.sendMessage(from, {
-            react: {
-                text: "✅",
-                key: msg.key
-            }
-        });
-    }
-    if (cmd === "anime") {
-        // ⏳ reaction loading
-        await sock.sendMessage(from, {
-            react: {
-                text: "⏳",
-                key: msg.key
-            }
-        });
+            await sock.sendMessage(from, {
+                image: { url: img },
+                caption: "Random Waifu 💖"
+            }, { quoted: msg });
 
-        const anime = await getRandomAnime();
+            await sock.sendMessage(from, {
+                react: {
+                    text: "✅",
+                    key: msg.key
+                }
+            });
+        }
+        if (cmd === "anime") {
+            await sock.sendMessage(from, {
+                react: {
+                    text: "⏳",
+                    key: msg.key
+                }
+            });
 
-        await sock.sendMessage(from, {
-            image: { url: anime.image },
-            caption:
-                `🎬 *${anime.title}*
+            const anime = await getRandomAnime();
+
+            await sock.sendMessage(from, {
+                image: { url: anime.image },
+                caption:
+                    `🎬 *${anime.title}*
 
             ${anime.synopsis || "Sinopsis tidak tersedia"}
             🔗 ${anime.url}`
-        }, { quoted: msg });
+            }, { quoted: msg });
 
-        // ✅ reaction selesai
-        await sock.sendMessage(from, {
-            react: {
-                text: "✅",
-                key: msg.key
-            }
-        });
+            await sock.sendMessage(from, {
+                react: {
+                    text: "✅",
+                    key: msg.key
+                }
+            });
+        }
+    } else if (['pacaran', 'putus', 'whoami', 'tebaklagu', 'tebakgambar', 'sambungkata', 'mancing', 'slot', 'bom', 'fam100', 'truth', 'dare', 'waifu', 'anime'].includes(cmd)) {
+        return await notifyFeatOff('Game & Hiburan');
     }
 
     // STEVIA: VOICE NOTE MASUK & AUTO-BALAS / NIMBRUNG / PANGGIL TANPA PREFIX
     if (!isCommand && !handledByRule) {
         if (unwrappedMsg?.audioMessage) {
+            if (!isFeatOn('stt')) return;
             await handleIncomingVoiceNote({
                 sock,
                 msg,
@@ -683,20 +856,22 @@ export default async function messageHandler(m, sock,) {
             });
             return;
         }
-        const handledByAi = await handleAutoAIChat({
-            sock,
-            msg,
-            from,
-            isGroup,
-            senderName,
-            text,
-            unwrappedMsg
-        });
+        const handledByAi = isFeatOn('localAI')
+            ? await handleAutoAIChat({
+                sock,
+                msg,
+                from,
+                isGroup,
+                senderName,
+                text,
+                unwrappedMsg
+            })
+            : false;
 
         // AUTO CEK LINK AMAN DI GRUP (jika link tidak dihapus antilink & bukan panggilan/perintah ke Stevia)
         const liveCfg = getGroupConfig();
         const isDirectSteviaCall = /^\s*(?:[!./#])?(?:stevia|stevi)\b/i.test(String(text || ''));
-        const detectedUrls = (isGroup && !msg.key.fromMe && liveCfg[from]?.ceklink !== false && text && !isDirectSteviaCall)
+        const detectedUrls = (isFeatOn('searchTools') && isGroup && !msg.key.fromMe && liveCfg[from]?.ceklink !== false && text && !isDirectSteviaCall)
             ? extractUrlsFromText(text)
             : [];
         if (detectedUrls.length > 0 && (!handledByAi || /https?:\/\//i.test(text))) {
