@@ -264,15 +264,73 @@ def is_snipped_preview(actual_duration, target_duration=0):
     return actual <= 32.0
 
 
-def run_ytdlp_download(target_url, outtmpl, cookie_file=None, extractor_args=None):
+_JS_RUNTIME_CACHE = None
+
+
+def detect_js_runtime_info():
+    global _JS_RUNTIME_CACHE
+    if _JS_RUNTIME_CACHE is not None:
+        return _JS_RUNTIME_CACHE
+    import importlib.util
     import shutil
+    home = os.path.expanduser("~")
+    candidates = [
+        ("deno", [shutil.which("deno"), os.path.join(home, ".deno/bin/deno"), "/usr/local/bin/deno"]),
+        ("node", [shutil.which("node"), "/usr/local/bin/node", "/usr/bin/node"]),
+        ("bun", [shutil.which("bun"), os.path.join(home, ".bun/bin/bun")]),
+        ("quickjs", [shutil.which("qjs")]),
+    ]
+    runtimes = {}
+    summary_parts = []
+    for name, paths in candidates:
+        exe = next((p for p in paths if p and os.path.isfile(p) and os.access(p, os.X_OK)), None)
+        if not exe:
+            continue
+        ver = "?"
+        try:
+            res = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=4)
+            out = (res.stdout or res.stderr or "").strip().splitlines()
+            if out:
+                ver = out[0].strip()[:24]
+        except Exception:
+            pass
+        runtimes[name] = {"path": exe}
+        summary_parts.append(f"{name}={ver}")
+    has_ejs = importlib.util.find_spec("yt_dlp_ejs") is not None
+    summary = (" ".join(summary_parts) if summary_parts else "none") + f" ejs_pkg={has_ejs}"
+    _JS_RUNTIME_CACHE = (runtimes, summary)
+    return _JS_RUNTIME_CACHE
+
+
+class _YtdlpWarnLogger:
+    def __init__(self):
+        self.warnings = []
+
+    def debug(self, msg):
+        pass
+
+    def info(self, msg):
+        pass
+
+    def warning(self, msg):
+        clean = str(msg or "").replace("\n", " ").strip()
+        if clean and clean not in self.warnings and len(self.warnings) < 6:
+            self.warnings.append(clean[:200])
+
+    def error(self, msg):
+        pass
+
+
+def run_ytdlp_download(target_url, outtmpl, cookie_file=None, extractor_args=None):
     import yt_dlp as _ytdlp_mod
     yt_ver = str(getattr(getattr(_ytdlp_mod, "version", None), "__version__", "") or "")
-    has_node = bool(shutil.which("node"))
+    runtimes, _ = detect_js_runtime_info()
+    warn_logger = _YtdlpWarnLogger()
     opts = {
         "quiet": True,
-        "no_warnings": True,
-        "format": "bestaudio[ext=m4a]/bestaudio*/best/bestvideo*+bestaudio*",
+        "no_warnings": False,
+        "logger": warn_logger,
+        "format": "bestaudio[ext=m4a]/bestaudio*/ba/best/b/bv*+ba",
         "outtmpl": outtmpl,
         "noplaylist": True,
         "socket_timeout": 25,
@@ -281,18 +339,22 @@ def run_ytdlp_download(target_url, outtmpl, cookie_file=None, extractor_args=Non
         "overwrites": True,
         "geo_bypass": True,
     }
-    if yt_ver >= "2025.11.01" and has_node:
-        opts["js_runtimes"] = {"node": {}}
-        opts["remote_components"] = ["ejs:github"]
+    if yt_ver >= "2025.11.01" and runtimes:
+        opts["js_runtimes"] = runtimes
+        opts["remote_components"] = {"ejs:github"}
     if cookie_file:
         opts["cookiefile"] = cookie_file
     if extractor_args:
         opts["extractor_args"] = extractor_args
 
-    with YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(target_url, download=True)
-        filepath = ydl.prepare_filename(info)
-        return info, filepath
+    try:
+        with YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(target_url, download=True)
+            filepath = ydl.prepare_filename(info)
+            return info, filepath, warn_logger.warnings
+    except Exception as exc:
+        exc._ytdlp_warnings = warn_logger.warnings  # type: ignore[attr-defined]
+        raise
 
 
 def is_full_soundcloud_entry(entry, target_duration=0):
@@ -467,10 +529,11 @@ try:
                 f" bom={cs.get('has_bom', False)}"
                 if raw_cookie_file else ""
             )
+            _, rt_summary = detect_js_runtime_info()
             sys.stderr.write(
                 f"[downloader_lagu] py={sys.version.split()[0]}"
                 f" yt-dlp={getattr(getattr(_yt_dbg, 'version', None), '__version__', '?')}"
-                f" cookie={bool(cookie_file)} login_cookie={has_login}{extra_diag}\n"
+                f" cookie={bool(cookie_file)} login_cookie={has_login}{extra_diag} js=({rt_summary})\n"
             )
         except Exception:
             pass
@@ -478,21 +541,28 @@ try:
         if cookie_file:
             strategies.append(("yt-cookies", cookie_file, None))
             strategies.append(("yt-cookies-mweb", cookie_file, {"youtube": {"player_client": ["mweb", "web_safari", "web"]}}))
-            strategies.append(("yt-cookies-vr", cookie_file, {"youtube": {"player_client": ["android_vr", "web_embedded", "mweb"]}}))
+            strategies.append(("yt-cookies-tv", cookie_file, {"youtube": {"player_client": ["tv_downgraded", "web_embedded"]}}))
+            strategies.append(("yt-cookies-creator", cookie_file, {"youtube": {"player_client": ["web_creator", "web_embedded", "mweb"]}}))
         strategies.append(("yt-nocookie-android", None, {"youtube": {"player_client": ["android", "ios"]}}))
         strategies.append(("yt-nocookie-alt", None, {"youtube": {"player_client": ["android_vr", "web_embedded", "mweb"]}}))
         strategies.append(("yt-nocookie-web", None, {"youtube": {"player_client": ["web_safari", "mweb"]}}))
 
+        logged_warns = False
         for label, cfile, eargs in strategies:
             try:
-                info, raw_path = run_ytdlp_download(video_url, outtmpl, cfile, eargs)
+                info, raw_path, _warns = run_ytdlp_download(video_url, outtmpl, cfile, eargs)
                 filepath = find_downloaded_file(raw_path, filename)
                 if filepath:
                     source_used = "youtube"
                     break
             except Exception as err:
                 short_err = str(err).replace("\n", " ")[:180]
-                sys.stderr.write(f"[downloader_lagu] {label} gagal: {short_err}\n")
+                warns = list(getattr(err, "_ytdlp_warnings", None) or [])
+                warn_suffix = ""
+                if warns and (not logged_warns or "Requested format" in short_err):
+                    logged_warns = True
+                    warn_suffix = " | warn=" + " ;; ".join(warns[:3])
+                sys.stderr.write(f"[downloader_lagu] {label} gagal: {short_err}{warn_suffix}\n")
                 errors.append(f"{label}: {short_err}")
 
     # Attempt 5: SoundCloud full-track fallback (skipped when --no-soundcloud is set)
@@ -508,7 +578,7 @@ try:
                     try:
                         cand_prefix = f"{filename}_sc{idx}"
                         cand_tmpl = os.path.join(OUTPUT_DIR, cand_prefix + ".%(ext)s")
-                        cand_info, cand_raw = run_ytdlp_download(sc_url, cand_tmpl, None, None)
+                        cand_info, cand_raw, _sc_warns = run_ytdlp_download(sc_url, cand_tmpl, None, None)
                         cand_path = find_downloaded_file(cand_raw, cand_prefix)
                         if not cand_path:
                             continue
