@@ -310,7 +310,16 @@ try:
     if video_url:
         try:
             import yt_dlp as _yt_dbg
-            sys.stderr.write(f"[downloader_lagu] py={sys.version.split()[0]} yt-dlp={getattr(getattr(_yt_dbg, 'version', None), '__version__', '?')} cookie={bool(cookie_file)}\n")
+            has_login = False
+            if cookie_file and os.path.isfile(cookie_file):
+                with open(cookie_file, "r", errors="ignore") as _cf:
+                    _names = {
+                        ln.split("\t")[5].strip()
+                        for ln in _cf
+                        if ln and not ln.startswith("#") and len(ln.split("\t")) >= 7
+                    }
+                    has_login = bool(_names & {"LOGIN_INFO", "SID", "SAPISID", "__Secure-1PSID"})
+            sys.stderr.write(f"[downloader_lagu] py={sys.version.split()[0]} yt-dlp={getattr(getattr(_yt_dbg, 'version', None), '__version__', '?')} cookie={bool(cookie_file)} login_cookie={has_login}\n")
         except Exception:
             pass
         strategies = []
