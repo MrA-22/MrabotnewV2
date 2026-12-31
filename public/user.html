@@ -23,32 +23,46 @@
     };
   </script>
   <style>
+    :root { color-scheme: dark; }
     body {
       font-family: 'Manrope', system-ui, sans-serif;
-      background-color: #F4F3EF;
-      color: #18181B;
+      background-color: #16181A;
+      color: #F4F4F5;
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+      background-size: 36px 36px;
+      background-attachment: fixed;
     }
     h1, h2, .font-display {
       font-family: 'Bricolage Grotesque', system-ui, sans-serif;
     }
     .tabular-nums { font-variant-numeric: tabular-nums; }
     .hero-grid-pattern {
+      background-color: #16181A;
       background-image:
         linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
         linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
       background-size: 36px 36px;
+      background-attachment: fixed;
     }
+    select option { background-color: #1C1F22; color: #F4F4F5; }
+    input::placeholder, textarea::placeholder { color: #71717A; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #141618; }
+    ::-webkit-scrollbar-thumb { background: #2D3238; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3F454C; }
   </style>
 </head>
-<body class="min-h-screen bg-[#F4F3EF] text-[#18181B] antialiased">
+<body class="min-h-screen bg-[#16181A] text-[#F4F4F5] hero-grid-pattern antialiased">
 
   <!-- Toast Notice -->
   <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
   <!-- LOGIN VIEW (Split Editorial Auth Canvas) -->
-  <div id="userLoginView" class="min-h-screen grid grid-cols-1 lg:grid-cols-12">
+  <div id="userLoginView" class="min-h-screen bg-[#16181A] hero-grid-pattern grid grid-cols-1 lg:grid-cols-12">
     <!-- Left Architectural Brand Panel -->
-    <div class="hidden lg:flex lg:col-span-7 bg-[#16181A] text-[#F4F3EF] hero-grid-pattern p-12 xl:p-16 flex-col justify-between border-r border-[#272A2E]">
+    <div class="hidden lg:flex lg:col-span-7 bg-[#16181A]/60 text-[#F4F4F5] p-12 xl:p-16 flex-col justify-between border-r border-[#272A2E]">
       <div class="flex items-center gap-3">
         <div class="w-9 h-9 rounded-lg bg-[#0F766E] text-white flex items-center justify-center font-display text-base font-bold">S</div>
         <span class="font-display text-lg font-bold tracking-tight text-white">Bot Saya</span>
@@ -84,7 +98,7 @@
         </div>
       </div>
 
-      <div class="text-xs text-[#71717A] flex items-center gap-3">
+      <div class="text-xs text-[#8E959E] flex items-center gap-3">
         <span>Stevia Multi-Bot Engine</span>
         <span aria-hidden="true">·</span>
         <span>Multi-Prefix ! . / #</span>
@@ -92,45 +106,45 @@
     </div>
 
     <!-- Right Auth Form Panel -->
-    <div class="lg:col-span-5 flex items-center justify-center p-6 sm:p-10 bg-[#F4F3EF]">
+    <div class="lg:col-span-5 flex items-center justify-center p-6 sm:p-10 bg-[#121416]/55 backdrop-blur-[1px]">
       <div class="w-full max-w-md space-y-6">
         <div class="lg:hidden flex items-center gap-3 mb-2">
           <div class="w-9 h-9 rounded-lg bg-[#0F766E] text-white flex items-center justify-center font-display text-base font-bold">S</div>
-          <span class="font-display text-lg font-bold tracking-tight text-[#18181B]">Bot Saya</span>
+          <span class="font-display text-lg font-bold tracking-tight text-[#F4F4F5]">Bot Saya</span>
         </div>
 
-        <div class="bg-white border border-[#E4E2DC] rounded-2xl p-6 sm:p-8 space-y-6">
+        <div class="bg-[#202428] border border-[#2E3339] rounded-2xl p-6 sm:p-8 space-y-6">
           <div>
-            <h1 class="font-display text-2xl font-bold tracking-tight text-[#18181B]">Masuk Dashboard</h1>
-            <p class="mt-1 text-xs text-[#64748B]">Gunakan nomor WhatsApp bot dan 6 digit PIN akses Anda.</p>
+            <h1 class="font-display text-2xl font-bold tracking-tight text-[#F4F4F5]">Masuk Dashboard</h1>
+            <p class="mt-1 text-xs text-[#94A3B8]">Gunakan nomor WhatsApp bot dan 6 digit PIN akses Anda.</p>
           </div>
 
           <form onsubmit="submitUserLogin(event)" class="space-y-4">
             <div>
-              <label for="loginPhone" class="block text-xs font-semibold text-[#3F3F46] mb-1.5">Nomor WhatsApp</label>
-              <input id="loginPhone" type="tel" required placeholder="6281234567890" class="w-full px-3.5 py-2.5 text-sm font-mono bg-[#F9F8F6] border border-[#E4E2DC] rounded-xl text-[#18181B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 focus:border-[#0F766E]" />
+              <label for="loginPhone" class="block text-xs font-semibold text-[#D4D4D8] mb-1.5">Nomor WhatsApp</label>
+              <input id="loginPhone" type="tel" required placeholder="6281234567890" class="w-full px-3.5 py-2.5 text-sm font-mono bg-[#131517]/90 border border-[#2A2E33] rounded-xl text-[#F4F4F5] focus:bg-[#16181A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 focus:border-[#0F766E]" />
             </div>
             <div>
-              <label for="loginPin" class="block text-xs font-semibold text-[#3F3F46] mb-1.5">PIN Akses Bot</label>
-              <input id="loginPin" type="password" inputmode="numeric" required placeholder="6 digit PIN" class="w-full px-3.5 py-2.5 text-sm font-mono bg-[#F9F8F6] border border-[#E4E2DC] rounded-xl text-[#18181B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 focus:border-[#0F766E]" />
+              <label for="loginPin" class="block text-xs font-semibold text-[#D4D4D8] mb-1.5">PIN Akses Bot</label>
+              <input id="loginPin" type="password" inputmode="numeric" required placeholder="6 digit PIN" class="w-full px-3.5 py-2.5 text-sm font-mono bg-[#131517]/90 border border-[#2A2E33] rounded-xl text-[#F4F4F5] focus:bg-[#16181A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 focus:border-[#0F766E]" />
             </div>
-            <div id="loginError" class="hidden text-xs font-medium text-[#B91C1C] bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5"></div>
+            <div id="loginError" class="hidden text-xs font-medium text-[#F87171] bg-red-500/10 border border-red-500/30 rounded-xl px-3.5 py-2.5"></div>
             <button id="loginSubmitBtn" type="submit" class="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-xl transition-colors">
               Masuk ke Bot Saya
             </button>
           </form>
 
-          <div class="pt-4 border-t border-[#F0EEE9] space-y-1.5 text-xs text-[#52525B]">
-            <div class="font-semibold text-[#18181B]">Belum punya PIN atau Kode Pairing?</div>
+          <div class="pt-4 border-t border-[#24282C] space-y-1.5 text-xs text-[#A1A1AA]">
+            <div class="font-semibold text-[#F4F4F5]">Belum punya PIN atau Kode Pairing?</div>
             <p class="leading-relaxed">
-              Chat pribadi bot utama dengan format <code class="font-mono font-semibold text-[#0F766E]">.jadibot [nomor]</code>. Lupa PIN? Kirim <code class="font-mono font-semibold text-[#0F766E]">.resetpinbot</code>.
+              Chat pribadi bot utama dengan format <code class="font-mono font-semibold text-[#5EEAD4]">.jadibot [nomor]</code>. Lupa PIN? Kirim <code class="font-mono font-semibold text-[#5EEAD4]">.resetpinbot</code>.
             </p>
           </div>
         </div>
 
-        <div id="ownerLinkFooter" class="flex items-center justify-between px-1 text-xs text-[#64748B]">
+        <div id="ownerLinkFooter" class="flex items-center justify-between px-1 text-xs text-[#94A3B8]">
           <span>Pemilik server utama?</span>
-          <a href="/" class="font-semibold text-[#18181B] hover:text-[#0F766E] transition-colors">Buka Console Owner →</a>
+          <a href="/" class="font-semibold text-[#F4F4F5] hover:text-[#5EEAD4] transition-colors">Buka Console Owner →</a>
         </div>
       </div>
     </div>
@@ -141,7 +155,7 @@
     <div id="mobileBackdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 bg-black/50 z-30 hidden lg:hidden"></div>
 
     <!-- Dark Operator Sidebar -->
-    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-64 shrink-0 bg-[#16181A] text-[#E4E4E7] border-r border-[#272A2E] flex flex-col justify-between transition-transform duration-200 -translate-x-full lg:translate-x-0">
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-64 shrink-0 bg-[#141618]/90 backdrop-blur-sm text-[#E4E4E7] border-r border-[#272A2E] flex flex-col justify-between transition-transform duration-200 -translate-x-full lg:translate-x-0">
       <div class="overflow-y-auto">
         <div class="h-16 px-5 flex items-center justify-between border-b border-[#272A2E]">
           <div class="flex items-center gap-2.5 min-w-0">
@@ -154,30 +168,30 @@
         </div>
 
         <nav id="userNavMenu" class="p-3 space-y-1">
-          <div class="px-3 pt-2 pb-1 text-[11px] font-semibold text-zinc-500">Utama</div>
-          <button data-tab="ringkasan" onclick="switchUserTab('ringkasan')" class="user-nav w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap bg-white/10 text-white">
+          <div class="px-3 pt-2 pb-1 text-[11px] font-semibold text-zinc-400">Utama</div>
+          <button data-tab="ringkasan" onclick="switchUserTab('ringkasan')" class="user-nav w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap bg-[#1C1F22]/90/10 text-white">
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
             <span>Ringkasan Bot</span>
           </button>
-          <button data-tab="tautkan" onclick="switchUserTab('tautkan')" class="user-nav w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-zinc-400 hover:bg-white/5 hover:text-white">
+          <button data-tab="tautkan" onclick="switchUserTab('tautkan')" class="user-nav w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-zinc-400 hover:bg-[#23272B]/5 hover:text-white">
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
             <span>Tautkan WhatsApp</span>
           </button>
 
-          <div class="px-3 pt-4 pb-1 text-[11px] font-semibold text-zinc-500">Pengaturan &amp; Info</div>
-          <button id="navUserStevia" data-tab="stevia" onclick="switchUserTab('stevia')" class="user-nav hidden w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-zinc-400 hover:bg-white/5 hover:text-white">
+          <div class="px-3 pt-4 pb-1 text-[11px] font-semibold text-zinc-400">Pengaturan &amp; Info</div>
+          <button id="navUserStevia" data-tab="stevia" onclick="switchUserTab('stevia')" class="user-nav hidden w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-zinc-400 hover:bg-[#23272B]/5 hover:text-white">
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/></svg>
             <span>Kontrol AI &amp; Suara</span>
           </button>
-          <button data-tab="grup" onclick="switchUserTab('grup')" class="user-nav w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-zinc-400 hover:bg-white/5 hover:text-white">
+          <button data-tab="grup" onclick="switchUserTab('grup')" class="user-nav w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-zinc-400 hover:bg-[#23272B]/5 hover:text-white">
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
             <span>Grup &amp; Proteksi</span>
           </button>
-          <button data-tab="fitur" onclick="switchUserTab('fitur')" class="user-nav w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-zinc-400 hover:bg-white/5 hover:text-white">
+          <button data-tab="fitur" onclick="switchUserTab('fitur')" class="user-nav w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-zinc-400 hover:bg-[#23272B]/5 hover:text-white">
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
             <span>Fitur &amp; Status</span>
           </button>
-          <button data-tab="perintah" onclick="switchUserTab('perintah')" class="user-nav w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-zinc-400 hover:bg-white/5 hover:text-white">
+          <button data-tab="perintah" onclick="switchUserTab('perintah')" class="user-nav w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-zinc-400 hover:bg-[#23272B]/5 hover:text-white">
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
             <span>Daftar Perintah</span>
           </button>
@@ -189,7 +203,7 @@
           <div id="sidebarDisplayName" class="font-semibold text-white truncate">-</div>
           <div id="sidebarPhone" class="mt-0.5 font-mono text-zinc-400 tabular-nums">-</div>
         </div>
-        <button type="button" onclick="logoutUser()" class="w-full py-2 px-3 text-xs font-medium text-red-300 bg-white/5 border border-white/10 rounded-lg hover:bg-red-500/20 hover:text-red-200 transition-colors">
+        <button type="button" onclick="logoutUser()" class="w-full py-2 px-3 text-xs font-medium text-red-300 bg-[#1C1F22]/90/5 border border-white/10 rounded-lg hover:bg-red-500/100/150/20 hover:text-red-200 transition-colors">
           Keluar Akun
         </button>
       </div>
@@ -197,20 +211,20 @@
 
     <!-- Main Content Column -->
     <div class="flex-1 min-w-0 flex flex-col">
-      <header class="h-16 bg-white/90 backdrop-blur-md border-b border-[#E4E2DC] px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
+      <header class="h-16 bg-[#16181A]/85 backdrop-blur-md border-b border-[#272A2E] px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
         <div class="flex items-center gap-3 min-w-0">
-          <button onclick="toggleMobileSidebar(true)" class="lg:hidden p-2 rounded-lg border border-[#E4E2DC] text-[#52525B] hover:bg-[#F4F3EF]" aria-label="Buka navigasi">
+          <button onclick="toggleMobileSidebar(true)" class="lg:hidden p-2 rounded-lg border border-[#2A2E33] text-[#A1A1AA] hover:bg-[#23272B]" aria-label="Buka navigasi">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
           </button>
-          <div class="text-sm text-[#71717A] truncate">
+          <div class="text-sm text-[#8E959E] truncate">
             <span>Bot Saya</span>
-            <span class="mx-2 text-[#D4D2CC]" aria-hidden="true">/</span>
-            <span id="userBreadcrumb" class="font-semibold text-[#18181B]">Ringkasan Bot</span>
+            <span class="mx-2 text-[#52525B]" aria-hidden="true">/</span>
+            <span id="userBreadcrumb" class="font-semibold text-[#F4F4F5]">Ringkasan Bot</span>
           </div>
         </div>
 
         <div class="flex items-center gap-2.5 shrink-0">
-          <button type="button" onclick="loadUserBot()" class="px-3.5 py-2 text-xs font-medium text-[#18181B] bg-white border border-[#E4E2DC] rounded-lg hover:bg-[#F4F3EF] transition-colors whitespace-nowrap shrink-0">
+          <button type="button" onclick="loadUserBot()" class="px-3.5 py-2 text-xs font-medium text-[#F4F4F5] bg-[#202428] border border-[#2E3339] rounded-lg hover:bg-[#23272B] transition-colors whitespace-nowrap shrink-0">
             Muat Ulang
           </button>
           <button type="button" id="headerToggleBtn" onclick="toggleUserBotPower()" class="px-4 py-2 text-xs font-semibold text-white bg-[#15803D] hover:bg-[#166534] rounded-lg transition-colors whitespace-nowrap shrink-0">
@@ -225,49 +239,49 @@
         <section id="utab-ringkasan" class="space-y-6">
           <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
-              <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">Ringkasan Bot Anda</h1>
-              <p class="mt-1 text-sm text-[#52525B]">Pantau status koneksi WhatsApp, atur nama &amp; suara bot Anda, serta kelola grup dan modul aktif.</p>
+              <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F5]">Ringkasan Bot Anda</h1>
+              <p class="mt-1 text-sm text-[#A1A1AA]">Pantau status koneksi WhatsApp, atur nama &amp; suara bot Anda, serta kelola grup dan modul aktif.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2 shrink-0">
               <button type="button" onclick="switchUserTab('tautkan')" class="px-4 py-2 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg transition-colors whitespace-nowrap">
                 Tautkan WhatsApp
               </button>
-              <button type="button" onclick="switchUserTab('grup')" class="px-4 py-2 text-xs font-medium text-[#18181B] bg-white border border-[#E4E2DC] hover:bg-[#F9F8F6] rounded-lg transition-colors whitespace-nowrap">
+              <button type="button" onclick="switchUserTab('grup')" class="px-4 py-2 text-xs font-medium text-[#F4F4F5] bg-[#202428] border border-[#2E3339] hover:bg-[#23272B] rounded-lg transition-colors whitespace-nowrap">
                 Grup &amp; Proteksi
               </button>
             </div>
           </div>
 
           <!-- Unified KPI Strip -->
-          <div class="bg-white border border-[#E4E2DC] rounded-2xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E4E2DC]">
+          <div class="bg-[#202428] border border-[#2E3339] rounded-2xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#2A2E33]">
             <div class="p-5">
-              <div class="text-xs font-medium text-[#71717A]">Status Koneksi</div>
-              <div id="ukpiStatus" class="mt-2 font-display text-2xl font-bold text-[#71717A]">Offline</div>
-              <div id="ukpiStatusSub" class="mt-1 text-xs text-[#71717A] truncate">-</div>
+              <div class="text-xs font-medium text-[#8E959E]">Status Koneksi</div>
+              <div id="ukpiStatus" class="mt-2 font-display text-2xl font-bold text-[#8E959E]">Offline</div>
+              <div id="ukpiStatusSub" class="mt-1 text-xs text-[#8E959E] truncate">-</div>
             </div>
             <div class="p-5">
-              <div class="text-xs font-medium text-[#71717A]">Grup Bot</div>
-              <div id="ukpiGroups" class="mt-2 font-display text-2xl font-bold text-[#18181B] tabular-nums">0</div>
-              <div id="ukpiUsers" class="mt-1 text-xs text-[#71717A] tabular-nums">0 anggota</div>
+              <div class="text-xs font-medium text-[#8E959E]">Grup Bot</div>
+              <div id="ukpiGroups" class="mt-2 font-display text-2xl font-bold text-[#F4F4F5] tabular-nums">0</div>
+              <div id="ukpiUsers" class="mt-1 text-xs text-[#8E959E] tabular-nums">0 anggota</div>
             </div>
             <div class="p-5">
-              <div class="text-xs font-medium text-[#71717A]">Asisten AI</div>
-              <div id="ukpiAi" class="mt-2 font-display text-2xl font-bold text-[#18181B]">-</div>
-              <div id="ukpiAiSub" class="mt-1 text-xs text-[#71717A]">Diatur oleh Owner</div>
+              <div class="text-xs font-medium text-[#8E959E]">Asisten AI</div>
+              <div id="ukpiAi" class="mt-2 font-display text-2xl font-bold text-[#F4F4F5]">-</div>
+              <div id="ukpiAiSub" class="mt-1 text-xs text-[#8E959E]">Diatur oleh Owner</div>
             </div>
             <div class="p-5">
-              <div class="text-xs font-medium text-[#71717A]">Modul Aktif</div>
-              <div id="ukpiTogglePerm" class="mt-2 font-display text-2xl font-bold text-[#18181B] tabular-nums">0 / 10</div>
-              <div id="ukpiTogglePermSub" class="mt-1 text-xs text-[#71717A]">Diatur oleh Owner</div>
+              <div class="text-xs font-medium text-[#8E959E]">Modul Aktif</div>
+              <div id="ukpiTogglePerm" class="mt-2 font-display text-2xl font-bold text-[#F4F4F5] tabular-nums">0 / 10</div>
+              <div id="ukpiTogglePermSub" class="mt-1 text-xs text-[#8E959E]">Diatur oleh Owner</div>
             </div>
           </div>
 
           <!-- Identitas & Suara Bot Card -->
-          <div class="bg-white border border-[#E4E2DC] rounded-2xl p-6 space-y-5">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#F0EEE9] pb-4">
+          <div class="bg-[#202428] border border-[#2E3339] rounded-2xl p-6 space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#24282C] pb-4">
               <div>
-                <h2 class="font-display text-base font-bold text-[#18181B]">Identitas &amp; Suara Bot</h2>
-                <p class="mt-0.5 text-xs text-[#71717A]">Ubah nama panggilan bot sesuka Anda (contoh: Yuji) dan pilih karakter suara VN (Stevia atau Steve).</p>
+                <h2 class="font-display text-base font-bold text-[#F4F4F5]">Identitas &amp; Suara Bot</h2>
+                <p class="mt-0.5 text-xs text-[#8E959E]">Ubah nama panggilan bot sesuka Anda (contoh: Yuji) dan pilih karakter suara VN (Stevia atau Steve).</p>
               </div>
               <button type="button" id="saveBotProfileBtn" onclick="saveUserBotProfile()" class="px-4 py-2 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg transition-colors whitespace-nowrap self-start sm:self-auto">
                 Simpan Perubahan
@@ -276,29 +290,29 @@
 
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
               <div class="lg:col-span-5 space-y-2">
-                <label for="userBotNameInput" class="block text-xs font-semibold text-[#3F3F46]">Nama Bot</label>
-                <input id="userBotNameInput" type="text" maxlength="32" oninput="updateUserBotNamePreview()" placeholder="Contoh: Yuji, Rina, Asistenku..." class="w-full px-3.5 py-2.5 text-sm bg-[#F9F8F6] border border-[#E4E2DC] rounded-xl text-[#18181B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 focus:border-[#0F766E]" />
-                <p id="userBotNameHint" class="text-[11px] text-[#71717A]">
-                  Panggil di WhatsApp dengan <span class="font-mono font-semibold text-[#18181B]">Stevia halo</span> atau <span class="font-mono font-semibold text-[#18181B]">.stevia halo</span>.
+                <label for="userBotNameInput" class="block text-xs font-semibold text-[#D4D4D8]">Nama Bot</label>
+                <input id="userBotNameInput" type="text" maxlength="32" oninput="updateUserBotNamePreview()" placeholder="Contoh: Yuji, Rina, Asistenku..." class="w-full px-3.5 py-2.5 text-sm bg-[#131517]/90 border border-[#2A2E33] rounded-xl text-[#F4F4F5] focus:bg-[#16181A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 focus:border-[#0F766E]" />
+                <p id="userBotNameHint" class="text-[11px] text-[#8E959E]">
+                  Panggil di WhatsApp dengan <span class="font-mono font-semibold text-[#F4F4F5]">Stevia halo</span> atau <span class="font-mono font-semibold text-[#F4F4F5]">.stevia halo</span>.
                 </p>
               </div>
 
               <div class="lg:col-span-7 space-y-2">
-                <div class="text-xs font-semibold text-[#3F3F46]">Pilihan Suara VN Bot</div>
+                <div class="text-xs font-semibold text-[#D4D4D8]">Pilihan Suara VN Bot</div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <button type="button" id="voiceOptStevia" onclick="selectUserVoiceProfile('stevia')" class="text-left p-3.5 rounded-xl border border-[#0F766E] bg-[#0F766E]/5 transition-colors">
+                  <button type="button" id="voiceOptStevia" onclick="selectUserVoiceProfile('stevia')" class="text-left p-3.5 rounded-xl border border-[#0F766E] bg-[#0F766E]/15 transition-colors">
                     <div class="flex items-center justify-between gap-2">
-                      <span class="text-sm font-semibold text-[#18181B]">Stevia (Cewek)</span>
-                      <span id="voiceDotStevia" class="w-4 h-4 rounded-full border-4 border-[#0F766E] bg-white shrink-0"></span>
+                      <span class="text-sm font-semibold text-[#F4F4F5]">Stevia (Cewek)</span>
+                      <span id="voiceDotStevia" class="w-4 h-4 rounded-full border-4 border-[#0F766E] bg-[#5EEAD4] shrink-0"></span>
                     </div>
-                    <p class="mt-1 text-[11px] text-[#52525B]">Suara perempuan lembut &amp; ceria (default saat ini).</p>
+                    <p class="mt-1 text-[11px] text-[#A1A1AA]">Suara perempuan lembut &amp; ceria (default saat ini).</p>
                   </button>
-                  <button type="button" id="voiceOptMale" onclick="selectUserVoiceProfile('male')" class="text-left p-3.5 rounded-xl border border-[#E4E2DC] bg-[#F9F8F6] hover:bg-white transition-colors">
+                  <button type="button" id="voiceOptMale" onclick="selectUserVoiceProfile('male')" class="text-left p-3.5 rounded-xl border border-[#2A2E33] bg-[#131517]/90 hover:bg-[#23272B] transition-colors">
                     <div class="flex items-center justify-between gap-2">
-                      <span class="text-sm font-semibold text-[#18181B]">Steve (Cowo)</span>
-                      <span id="voiceDotMale" class="w-4 h-4 rounded-full border-2 border-[#D4D2CC] bg-white shrink-0"></span>
+                      <span class="text-sm font-semibold text-[#F4F4F5]">Steve (Cowo)</span>
+                      <span id="voiceDotMale" class="w-4 h-4 rounded-full border-2 border-[#3F454C] bg-[#16181A] shrink-0"></span>
                     </div>
-                    <p class="mt-1 text-[11px] text-[#52525B]">Suara laki-laki Indonesia yang santai &amp; natural.</p>
+                    <p class="mt-1 text-[11px] text-[#A1A1AA]">Suara laki-laki Indonesia yang santai &amp; natural.</p>
                   </button>
                 </div>
               </div>
@@ -306,18 +320,18 @@
           </div>
 
           <!-- Read-Only Module Matrix -->
-          <div class="bg-white border border-[#E4E2DC] rounded-2xl overflow-hidden">
-            <div class="px-6 py-4 border-b border-[#E4E2DC] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="bg-[#202428] border border-[#2E3339] rounded-2xl overflow-hidden">
+            <div class="px-6 py-4 border-b border-[#2A2E33] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h2 class="font-display text-base font-bold text-[#18181B]">Status Modul Bot</h2>
-                <p id="userSummaryFeatureHint" class="mt-0.5 text-xs text-[#71717A]">Daftar fitur yang diaktifkan atau dinonaktifkan oleh Owner untuk bot ini.</p>
+                <h2 class="font-display text-base font-bold text-[#F4F4F5]">Status Modul Bot</h2>
+                <p id="userSummaryFeatureHint" class="mt-0.5 text-xs text-[#8E959E]">Daftar fitur yang diaktifkan atau dinonaktifkan oleh Owner untuk bot ini.</p>
               </div>
-              <button type="button" onclick="switchUserTab('perintah')" class="text-xs font-semibold text-[#0F766E] hover:underline self-start sm:self-auto whitespace-nowrap">
+              <button type="button" onclick="switchUserTab('perintah')" class="text-xs font-semibold text-[#5EEAD4] hover:underline self-start sm:self-auto whitespace-nowrap">
                 Lihat Daftar Perintah →
               </button>
             </div>
-            <div id="userSummaryFeatureList" class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:gap-px bg-[#E4E2DC]">
-              <div class="col-span-full bg-white p-6 text-center text-xs text-[#71717A]">Memuat daftar fitur...</div>
+            <div id="userSummaryFeatureList" class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:gap-px bg-[#2A2E33]">
+              <div class="col-span-full bg-[#1C1F22]/90 p-6 text-center text-xs text-[#8E959E]">Memuat daftar fitur...</div>
             </div>
           </div>
         </section>
@@ -326,30 +340,30 @@
         <section id="utab-tautkan" class="hidden space-y-6">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">Tautkan WhatsApp</h1>
-              <p class="mt-1 text-sm text-[#52525B]">Pilih Kode Pairing (disarankan) atau Scan QR untuk menghubungkan nomor WhatsApp Anda.</p>
+              <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F5]">Tautkan WhatsApp</h1>
+              <p class="mt-1 text-sm text-[#A1A1AA]">Pilih Kode Pairing (disarankan) atau Scan QR untuk menghubungkan nomor WhatsApp Anda.</p>
             </div>
-            <div class="inline-flex bg-[#ECEAE4] p-1 rounded-xl border border-[#E4E2DC] self-start sm:self-auto">
-              <button type="button" id="ulinkModePairing" onclick="setUserLinkMode('pairing')" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-white text-[#18181B] shadow-sm transition-colors whitespace-nowrap">Kode Pairing</button>
-              <button type="button" id="ulinkModeQr" onclick="setUserLinkMode('qr')" class="px-3.5 py-1.5 text-xs font-medium rounded-lg text-[#52525B] hover:text-[#18181B] transition-colors whitespace-nowrap">Scan QR</button>
+            <div class="inline-flex bg-[#24292F] p-1 rounded-xl border border-[#2A2E33] self-start sm:self-auto">
+              <button type="button" id="ulinkModePairing" onclick="setUserLinkMode('pairing')" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#262B31] text-white border border-[#343A42] transition-colors whitespace-nowrap">Kode Pairing</button>
+              <button type="button" id="ulinkModeQr" onclick="setUserLinkMode('qr')" class="px-3.5 py-1.5 text-xs font-medium rounded-lg text-[#A1A1AA] hover:text-white transition-colors whitespace-nowrap">Scan QR</button>
             </div>
           </div>
 
-          <div class="bg-white border border-[#E4E2DC] rounded-2xl p-6 sm:p-8 space-y-6">
+          <div class="bg-[#202428] border border-[#2E3339] rounded-2xl p-6 sm:p-8 space-y-6">
             <div id="userLinkConnectedBox" class="hidden py-10 text-center space-y-2.5">
-              <div class="w-12 h-12 mx-auto rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-[#15803D]">
+              <div class="w-12 h-12 mx-auto rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-[#4ADE80]">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
               </div>
-              <div class="font-display text-lg font-bold text-[#18181B]">WhatsApp Terhubung</div>
-              <p class="text-xs text-[#52525B]">Bot aktif melayani pesan pada nomor <span id="connectedPhoneText" class="font-mono font-semibold text-[#18181B]">-</span>.</p>
+              <div class="font-display text-lg font-bold text-[#F4F4F5]">WhatsApp Terhubung</div>
+              <p class="text-xs text-[#A1A1AA]">Bot aktif melayani pesan pada nomor <span id="connectedPhoneText" class="font-mono font-semibold text-[#F4F4F5]">-</span>.</p>
             </div>
 
             <div id="userPairingPanel" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-              <div class="lg:col-span-7 bg-[#F9F8F6] border border-[#E4E2DC] rounded-xl p-6 text-center space-y-4">
-                <div class="text-xs font-semibold text-[#71717A]">Kode Pairing 8 Karakter</div>
-                <div class="inline-flex items-center gap-3 bg-white border border-[#E4E2DC] rounded-xl px-5 py-3">
-                  <span id="userPairingCodeText" class="font-mono text-2xl sm:text-3xl font-bold tracking-widest text-[#18181B]">---- ----</span>
-                  <button type="button" onclick="copyTextValue(document.getElementById('userPairingCodeText').textContent, 'Kode pairing disalin.')" class="px-3 py-1.5 text-xs font-semibold text-[#18181B] bg-[#F4F3EF] border border-[#E4E2DC] rounded-lg hover:bg-[#ECEAE4] whitespace-nowrap">Salin</button>
+              <div class="lg:col-span-7 bg-[#131517]/90 border border-[#2A2E33] rounded-xl p-6 text-center space-y-4">
+                <div class="text-xs font-semibold text-[#8E959E]">Kode Pairing 8 Karakter</div>
+                <div class="inline-flex items-center gap-3 bg-[#202428] border border-[#2E3339] rounded-xl px-5 py-3">
+                  <span id="userPairingCodeText" class="font-mono text-2xl sm:text-3xl font-bold tracking-widest text-[#F4F4F5]">---- ----</span>
+                  <button type="button" onclick="copyTextValue(document.getElementById('userPairingCodeText').textContent, 'Kode pairing disalin.')" class="px-3 py-1.5 text-xs font-semibold text-[#F4F4F5] bg-[#16181A] border border-[#2A2E33] rounded-lg hover:bg-[#2A3036] whitespace-nowrap">Salin</button>
                 </div>
                 <div>
                   <button type="button" onclick="requestUserPairing()" class="px-4 py-2 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg transition-colors whitespace-nowrap">
@@ -357,20 +371,20 @@
                   </button>
                 </div>
               </div>
-              <div class="lg:col-span-5 space-y-3 text-xs text-[#52525B]">
-                <div class="font-display text-sm font-bold text-[#18181B]">Cara Menautkan Perangkat</div>
+              <div class="lg:col-span-5 space-y-3 text-xs text-[#A1A1AA]">
+                <div class="font-display text-sm font-bold text-[#F4F4F5]">Cara Menautkan Perangkat</div>
                 <div class="space-y-2 leading-relaxed">
-                  <div><span class="font-mono font-semibold text-[#0F766E]">01.</span> Buka WhatsApp di ponsel yang ingin dijadikan bot.</div>
-                  <div><span class="font-mono font-semibold text-[#0F766E]">02.</span> Pilih Setelan atau Titik Tiga → Perangkat Tertaut → Tautkan Perangkat.</div>
-                  <div><span class="font-mono font-semibold text-[#0F766E]">03.</span> Ketuk Tautkan dengan Nomor Telepon, lalu masukkan 8 karakter kode di samping.</div>
+                  <div><span class="font-mono font-semibold text-[#5EEAD4]">01.</span> Buka WhatsApp di ponsel yang ingin dijadikan bot.</div>
+                  <div><span class="font-mono font-semibold text-[#5EEAD4]">02.</span> Pilih Setelan atau Titik Tiga → Perangkat Tertaut → Tautkan Perangkat.</div>
+                  <div><span class="font-mono font-semibold text-[#5EEAD4]">03.</span> Ketuk Tautkan dengan Nomor Telepon, lalu masukkan 8 karakter kode di samping.</div>
                 </div>
               </div>
             </div>
 
             <div id="userQrPanel" class="hidden">
-              <div class="rounded-xl bg-[#F9F8F6] border border-[#E4E2DC] p-6 text-center space-y-4">
+              <div class="rounded-xl bg-[#131517]/90 border border-[#2A2E33] p-6 text-center space-y-4">
                 <div id="userQrContent" class="flex flex-col items-center justify-center min-h-[210px]">
-                  <div class="text-xs text-[#71717A]">Klik tombol di bawah untuk membuat QR code.</div>
+                  <div class="text-xs text-[#8E959E]">Klik tombol di bawah untuk membuat QR code.</div>
                 </div>
                 <button type="button" onclick="requestUserQr()" class="px-4 py-2 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg transition-colors whitespace-nowrap">
                   Tampilkan / Segarkan QR
@@ -378,17 +392,17 @@
               </div>
             </div>
 
-            <div class="pt-4 border-t border-[#E4E2DC] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div class="text-xs text-[#71717A]">Jika kode pairing kedaluwarsa atau ingin ganti perangkat, reset sesi terlebih dahulu.</div>
-              <button type="button" onclick="toggleResetSessionConfirm(true)" class="px-3.5 py-1.5 text-xs font-semibold text-[#B91C1C] bg-white border border-[#E4E2DC] hover:bg-red-50 rounded-lg self-start sm:self-auto whitespace-nowrap">
+            <div class="pt-4 border-t border-[#2A2E33] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="text-xs text-[#8E959E]">Jika kode pairing kedaluwarsa atau ingin ganti perangkat, reset sesi terlebih dahulu.</div>
+              <button type="button" onclick="toggleResetSessionConfirm(true)" class="px-3.5 py-1.5 text-xs font-semibold text-[#F87171] bg-[#202428] border border-[#2E3339] hover:bg-red-500/100/15 rounded-lg self-start sm:self-auto whitespace-nowrap">
                 Reset Sesi
               </button>
             </div>
 
-            <div id="userResetConfirmBar" class="hidden flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-[#991B1B]">
+            <div id="userResetConfirmBar" class="hidden flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-[#991B1B]">
               <span>Yakin ingin mereset sesi WhatsApp bot Anda? Anda perlu menautkan ulang setelah ini.</span>
               <div class="flex items-center gap-2">
-                <button type="button" onclick="toggleResetSessionConfirm(false)" class="px-3 py-1 bg-white border border-[#E4E2DC] text-[#52525B] rounded-lg">Batal</button>
+                <button type="button" onclick="toggleResetSessionConfirm(false)" class="px-3 py-1 bg-[#202428] border border-[#2E3339] text-[#A1A1AA] rounded-lg">Batal</button>
                 <button type="button" onclick="confirmResetUserSession()" class="px-3 py-1 bg-[#B91C1C] text-white font-semibold rounded-lg">Ya, Reset</button>
               </div>
             </div>
@@ -399,40 +413,40 @@
         <section id="utab-stevia" class="hidden space-y-6">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h1 id="userSteviaTitle" class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">Kontrol AI &amp; Suara</h1>
-              <p class="mt-1 text-sm text-[#52525B]">Atur auto-balas, nimbrung, mode teks/VN, gaya bicara, speaker, dan kecepatan suara per grup bot.</p>
+              <h1 id="userSteviaTitle" class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F5]">Kontrol AI &amp; Suara</h1>
+              <p class="mt-1 text-sm text-[#A1A1AA]">Atur auto-balas, nimbrung, mode teks/VN, gaya bicara, speaker, dan kecepatan suara per grup bot.</p>
             </div>
             <div class="flex items-center gap-2.5">
-              <input id="userSteviaSearch" type="text" oninput="renderUserSteviaChats()" placeholder="Cari grup bot..." class="px-3.5 py-2 text-sm bg-white border border-[#E4E2DC] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 w-full sm:w-56" />
-              <button type="button" onclick="loadUserStevia()" class="px-3.5 py-2 text-xs font-medium text-[#18181B] bg-white border border-[#E4E2DC] rounded-lg hover:bg-[#F9F8F6] whitespace-nowrap shrink-0">
+              <input id="userSteviaSearch" type="text" oninput="renderUserSteviaChats()" placeholder="Cari grup bot..." class="px-3.5 py-2 text-sm bg-[#202428] border border-[#2E3339] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 w-full sm:w-56" />
+              <button type="button" onclick="loadUserStevia()" class="px-3.5 py-2 text-xs font-medium text-[#F4F4F5] bg-[#202428] border border-[#2E3339] rounded-lg hover:bg-[#23272B] whitespace-nowrap shrink-0">
                 Segarkan
               </button>
             </div>
           </div>
 
-          <div class="bg-white border border-[#E4E2DC] rounded-2xl grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#E4E2DC]">
+          <div class="bg-[#202428] border border-[#2E3339] rounded-2xl grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#2A2E33]">
             <div class="p-5">
-              <div class="text-xs font-medium text-[#71717A]">Model AI Lokal</div>
-              <div id="userSteviaModel" class="mt-1.5 text-sm font-semibold font-mono text-[#18181B]">-</div>
-              <div id="userSteviaAiState" class="mt-1 text-xs text-[#71717A]">Memeriksa status AI...</div>
+              <div class="text-xs font-medium text-[#8E959E]">Model AI Lokal</div>
+              <div id="userSteviaModel" class="mt-1.5 text-sm font-semibold font-mono text-[#F4F4F5]">-</div>
+              <div id="userSteviaAiState" class="mt-1 text-xs text-[#8E959E]">Memeriksa status AI...</div>
             </div>
             <div class="p-5">
-              <div class="text-xs font-medium text-[#71717A]">Voice Note (TTS)</div>
-              <div id="userSteviaTts" class="mt-1.5 text-sm font-semibold text-[#18181B] truncate">-</div>
-              <div id="userSteviaTtsSub" class="mt-1 text-xs text-[#71717A]">Balasan suara &amp; pilihan speaker</div>
+              <div class="text-xs font-medium text-[#8E959E]">Voice Note (TTS)</div>
+              <div id="userSteviaTts" class="mt-1.5 text-sm font-semibold text-[#F4F4F5] truncate">-</div>
+              <div id="userSteviaTtsSub" class="mt-1 text-xs text-[#8E959E]">Balasan suara &amp; pilihan speaker</div>
             </div>
             <div class="p-5">
-              <div class="text-xs font-medium text-[#71717A]">Pendengar VN (STT)</div>
-              <div id="userSteviaStt" class="mt-1.5 text-sm font-semibold text-[#18181B]">-</div>
-              <div class="mt-1 text-xs text-[#71717A]">Transkripsi voice note masuk</div>
+              <div class="text-xs font-medium text-[#8E959E]">Pendengar VN (STT)</div>
+              <div id="userSteviaStt" class="mt-1.5 text-sm font-semibold text-[#F4F4F5]">-</div>
+              <div class="mt-1 text-xs text-[#8E959E]">Transkripsi voice note masuk</div>
             </div>
           </div>
 
-          <div class="bg-white border border-[#E4E2DC] rounded-2xl overflow-hidden">
+          <div class="bg-[#202428] border border-[#2E3339] rounded-2xl overflow-hidden">
             <div class="overflow-x-auto">
               <table class="w-full text-left border-collapse">
                 <thead>
-                  <tr class="border-b border-[#E4E2DC] bg-[#F9F8F6] text-xs font-semibold text-[#71717A]">
+                  <tr class="border-b border-[#2A2E33] bg-[#131517]/90 text-xs font-semibold text-[#8E959E]">
                     <th class="py-3 px-4">Grup Bot</th>
                     <th class="py-3 px-3 text-center">Auto Balas</th>
                     <th class="py-3 px-3 text-center">Nimbrung</th>
@@ -444,8 +458,8 @@
                     <th class="py-3 px-4 text-right">Riwayat AI</th>
                   </tr>
                 </thead>
-                <tbody id="userSteviaTableBody" class="divide-y divide-[#F0EEE9] text-sm">
-                  <tr><td colspan="9" class="py-8 text-center text-xs text-[#71717A]">Memuat kontrol AI...</td></tr>
+                <tbody id="userSteviaTableBody" class="divide-y divide-[#24282C] text-sm">
+                  <tr><td colspan="9" class="py-8 text-center text-xs text-[#8E959E]">Memuat kontrol AI...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -456,26 +470,26 @@
         <section id="utab-grup" class="hidden space-y-6">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">Grup &amp; Proteksi</h1>
-              <p id="userGroupsSubtitle" class="mt-1 text-sm text-[#52525B]">Hanya menampilkan grup WhatsApp yang diikuti oleh nomor bot Anda.</p>
+              <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F5]">Grup &amp; Proteksi</h1>
+              <p id="userGroupsSubtitle" class="mt-1 text-sm text-[#A1A1AA]">Hanya menampilkan grup WhatsApp yang diikuti oleh nomor bot Anda.</p>
             </div>
             <div class="flex items-center gap-2.5">
-              <input id="userGroupSearch" type="text" oninput="renderUserGroups()" placeholder="Cari grup bot..." class="px-3.5 py-2 text-sm bg-white border border-[#E4E2DC] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 w-full sm:w-56" />
+              <input id="userGroupSearch" type="text" oninput="renderUserGroups()" placeholder="Cari grup bot..." class="px-3.5 py-2 text-sm bg-[#202428] border border-[#2E3339] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 w-full sm:w-56" />
               <button type="button" id="refreshUserGroupsBtn" onclick="refreshUserGroups()" class="px-3.5 py-2 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg transition-colors whitespace-nowrap shrink-0">
                 Segarkan Grup
               </button>
             </div>
           </div>
 
-          <div id="userGroupModNotice" class="hidden p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-[#92400E]">
+          <div id="userGroupModNotice" class="hidden p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-[#92400E]">
             Fitur Moderasi Grup (Notif, Antilink, Anti-Status, Badword, Antibot) sedang dinonaktifkan oleh Owner untuk bot ini.
           </div>
 
-          <div class="bg-white border border-[#E4E2DC] rounded-2xl overflow-hidden">
+          <div class="bg-[#202428] border border-[#2E3339] rounded-2xl overflow-hidden">
             <div class="overflow-x-auto">
               <table class="w-full text-left border-collapse">
                 <thead>
-                  <tr class="border-b border-[#E4E2DC] bg-[#F9F8F6] text-xs font-semibold text-[#71717A]">
+                  <tr class="border-b border-[#2A2E33] bg-[#131517]/90 text-xs font-semibold text-[#8E959E]">
                     <th class="py-3 px-4">Nama Grup</th>
                     <th class="py-3 px-3 text-right">Anggota</th>
                     <th class="py-3 px-3 text-center">Adzan</th>
@@ -487,8 +501,8 @@
                     <th class="py-3 px-3 text-center">Gambar</th>
                   </tr>
                 </thead>
-                <tbody id="userGroupsBody" class="divide-y divide-[#F0EEE9] text-sm">
-                  <tr><td colspan="9" class="py-8 text-center text-xs text-[#71717A]">Memuat grup bot...</td></tr>
+                <tbody id="userGroupsBody" class="divide-y divide-[#24282C] text-sm">
+                  <tr><td colspan="9" class="py-8 text-center text-xs text-[#8E959E]">Memuat grup bot...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -498,13 +512,13 @@
         <!-- TAB: FITUR & STATUS (Read-only, diatur penuh oleh Owner) -->
         <section id="utab-fitur" class="hidden space-y-6">
           <div>
-            <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">Fitur &amp; Status Bot</h1>
-            <p id="userFeatureSubtitle" class="mt-1 text-sm text-[#52525B]">Status modul bot yang diaktifkan atau dinonaktifkan oleh Owner untuk nomor Anda.</p>
+            <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F5]">Fitur &amp; Status Bot</h1>
+            <p id="userFeatureSubtitle" class="mt-1 text-sm text-[#A1A1AA]">Status modul bot yang diaktifkan atau dinonaktifkan oleh Owner untuk nomor Anda.</p>
           </div>
 
-          <div class="bg-white border border-[#E4E2DC] rounded-2xl overflow-hidden">
-            <div id="userFeatureList" class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:gap-px bg-[#E4E2DC]">
-              <div class="col-span-full bg-white p-8 text-center text-xs text-[#71717A]">Memuat daftar fitur...</div>
+          <div class="bg-[#202428] border border-[#2E3339] rounded-2xl overflow-hidden">
+            <div id="userFeatureList" class="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:gap-px bg-[#2A2E33]">
+              <div class="col-span-full bg-[#1C1F22]/90 p-8 text-center text-xs text-[#8E959E]">Memuat daftar fitur...</div>
             </div>
           </div>
         </section>
@@ -513,15 +527,15 @@
         <section id="utab-perintah" class="hidden space-y-6">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">Daftar Perintah Bot</h1>
-              <p class="mt-1 text-sm text-[#52525B]">Perintah aktif yang tersedia sesuai izin modul pada bot Anda.</p>
+              <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F5]">Daftar Perintah Bot</h1>
+              <p class="mt-1 text-sm text-[#A1A1AA]">Perintah aktif yang tersedia sesuai izin modul pada bot Anda.</p>
             </div>
-            <input id="userCmdSearch" type="text" oninput="renderUserCommands()" placeholder="Cari perintah (.menu, nama bot, stiker)..." class="px-3.5 py-2 text-sm bg-white border border-[#E4E2DC] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 w-full sm:w-72" />
+            <input id="userCmdSearch" type="text" oninput="renderUserCommands()" placeholder="Cari perintah (.menu, nama bot, stiker)..." class="px-3.5 py-2 text-sm bg-[#202428] border border-[#2E3339] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 w-full sm:w-72" />
           </div>
 
           <div id="userCmdCategoryTabs" class="flex flex-wrap gap-1.5"></div>
           <div id="userCommandsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div class="col-span-full py-10 text-center text-xs text-[#71717A] bg-white border border-[#E4E2DC] rounded-2xl">Memuat daftar perintah...</div>
+            <div class="col-span-full py-10 text-center text-xs text-[#8E959E] bg-[#202428] border border-[#2E3339] rounded-2xl">Memuat daftar perintah...</div>
           </div>
         </section>
 
@@ -565,9 +579,9 @@
       if (!container) return;
       const el = document.createElement('div');
       const tone = type === 'error'
-        ? 'bg-[#B91C1C] text-white'
-        : (type === 'warning' ? 'bg-[#B45309] text-white' : 'bg-[#16181A] text-white');
-      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl text-xs font-medium shadow-md border border-black/10 transition-opacity duration-200 ${tone}`;
+        ? 'bg-[#B91C1C] text-white border-red-400/30'
+        : (type === 'warning' ? 'bg-[#B45309] text-white border-amber-400/30' : 'bg-[#0F766E] text-white border-[#5EEAD4]/25');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl text-xs font-medium shadow-md border transition-opacity duration-200 ${tone}`;
       el.textContent = message;
       container.appendChild(el);
       setTimeout(() => {
@@ -617,7 +631,7 @@
         const active = btn.dataset.tab === tab;
         const hiddenByRule = btn.id === 'navUserStevia' && !isSteviaControlVisible(cachedUserBot);
         btn.className = `user-nav ${hiddenByRule ? 'hidden ' : ''}w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-          active ? 'bg-white/10 text-white' : 'text-zinc-400 hover:bg-white/5 hover:text-white'
+          active ? 'bg-[#1C1F22]/90/10 text-white' : 'text-zinc-400 hover:bg-[#23272B]/5 hover:text-white'
         }`;
       });
       toggleMobileSidebar(false);
@@ -631,11 +645,11 @@
       const pBtn = document.getElementById('ulinkModePairing');
       const qBtn = document.getElementById('ulinkModeQr');
       if (userLinkMode === 'qr') {
-        pBtn.className = 'px-3.5 py-1.5 text-xs font-medium rounded-lg text-[#52525B] hover:text-[#18181B] transition-colors whitespace-nowrap';
-        qBtn.className = 'px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-white text-[#18181B] shadow-sm transition-colors whitespace-nowrap';
+        pBtn.className = 'px-3.5 py-1.5 text-xs font-medium rounded-lg text-[#A1A1AA] hover:text-white transition-colors whitespace-nowrap';
+        qBtn.className = 'px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#262B31] text-white border border-[#343A42] transition-colors whitespace-nowrap';
       } else {
-        pBtn.className = 'px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-white text-[#18181B] shadow-sm transition-colors whitespace-nowrap';
-        qBtn.className = 'px-3.5 py-1.5 text-xs font-medium rounded-lg text-[#52525B] hover:text-[#18181B] transition-colors whitespace-nowrap';
+        pBtn.className = 'px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#262B31] text-white border border-[#343A42] transition-colors whitespace-nowrap';
+        qBtn.className = 'px-3.5 py-1.5 text-xs font-medium rounded-lg text-[#A1A1AA] hover:text-white transition-colors whitespace-nowrap';
       }
       renderUserLinkSection();
     }
@@ -793,15 +807,15 @@
       const stSub = document.getElementById('ukpiStatusSub');
       if (isConn) {
         stEl.textContent = 'Terhubung';
-        stEl.className = 'mt-2 font-display text-2xl font-bold text-[#15803D]';
+        stEl.className = 'mt-2 font-display text-2xl font-bold text-[#4ADE80]';
         stSub.textContent = bot.accountName ? `+${bot.phone} · ${bot.accountName}` : `Nomor +${bot.phone}`;
       } else if (bot.status === 'pairing' || bot.status === 'qr' || bot.status === 'starting' || bot.status === 'reconnecting') {
         stEl.textContent = bot.status === 'pairing' ? 'Menunggu Pairing' : (bot.status === 'qr' ? 'Menunggu QR' : 'Menghubungkan');
-        stEl.className = 'mt-2 font-display text-2xl font-bold text-[#B45309]';
+        stEl.className = 'mt-2 font-display text-2xl font-bold text-[#FBBF24]';
         stSub.textContent = 'Buka tab Tautkan WhatsApp';
       } else {
         stEl.textContent = 'Offline';
-        stEl.className = 'mt-2 font-display text-2xl font-bold text-[#71717A]';
+        stEl.className = 'mt-2 font-display text-2xl font-bold text-[#8E959E]';
         stSub.textContent = bot.lastError || 'Belum terhubung';
       }
 
@@ -811,7 +825,7 @@
       const aiOn = bot.effectiveFeatures?.localAI !== false;
       const aiEl = document.getElementById('ukpiAi');
       aiEl.textContent = aiOn ? 'Aktif' : 'Nonaktif';
-      aiEl.className = `mt-2 font-display text-2xl font-bold ${aiOn ? 'text-[#15803D]' : 'text-[#71717A]'}`;
+      aiEl.className = `mt-2 font-display text-2xl font-bold ${aiOn ? 'text-[#4ADE80]' : 'text-[#8E959E]'}`;
       document.getElementById('ukpiAiSub').textContent = aiOn
         ? (showStevia ? `Suara: ${activeVoice === 'male' ? 'Steve (Cowo)' : 'Stevia (Cewek)'}` : 'VN/Nyanyi dinonaktifkan Owner')
         : 'Dimatikan oleh Owner';
@@ -849,11 +863,11 @@
         const qrContent = document.getElementById('userQrContent');
         if (bot.qrDataUrl) {
           qrContent.innerHTML = `
-            <img src="${bot.qrDataUrl}" alt="QR Code WhatsApp" class="w-48 h-48 bg-white p-2 rounded-xl border border-[#E4E2DC] mb-2" />
-            <div class="text-xs text-[#52525B]">Buka WhatsApp → Perangkat Tertaut → Pindai QR ini.</div>
+            <img src="${bot.qrDataUrl}" alt="QR Code WhatsApp" class="w-48 h-48 bg-white p-2 rounded-xl border border-[#2A2E33] mb-2" />
+            <div class="text-xs text-[#A1A1AA]">Buka WhatsApp → Perangkat Tertaut → Pindai QR ini.</div>
           `;
         } else {
-          qrContent.innerHTML = `<div class="text-xs text-[#71717A]">QR belum tersedia. Klik tombol di bawah untuk membuat QR baru.</div>`;
+          qrContent.innerHTML = `<div class="text-xs text-[#8E959E]">QR belum tersedia. Klik tombol di bawah untuk membuat QR baru.</div>`;
         }
       } else {
         qrPanel.classList.add('hidden');
@@ -867,21 +881,21 @@
         const active = bot.effectiveFeatures?.[f.key] !== false && bot.features?.[f.key] !== false;
         const descText = f.desc || f.description || '';
         const statusHtml = active
-          ? `<span class="text-xs font-semibold text-[#15803D] whitespace-nowrap">Aktif</span>`
-          : `<span class="text-xs font-medium text-[#71717A] whitespace-nowrap">Nonaktif (Owner)</span>`;
+          ? `<span class="text-xs font-semibold text-[#4ADE80] whitespace-nowrap">Aktif</span>`
+          : `<span class="text-xs font-medium text-[#8E959E] whitespace-nowrap">Nonaktif (Owner)</span>`;
 
         return `
-          <div class="bg-white p-4 sm:p-5 flex items-center justify-between gap-4">
+          <div class="bg-[#1C1F22]/90 p-4 sm:p-5 flex items-center justify-between gap-4">
             <div class="min-w-0">
-              <div class="text-sm font-semibold text-[#18181B]">${escapeHtml(f.label)}</div>
-              <div class="mt-0.5 text-xs text-[#71717A]">${escapeHtml(descText)}</div>
+              <div class="text-sm font-semibold text-[#F4F4F5]">${escapeHtml(f.label)}</div>
+              <div class="mt-0.5 text-xs text-[#8E959E]">${escapeHtml(descText)}</div>
             </div>
             ${statusHtml}
           </div>
         `;
       });
       if (rows.length % 2 === 1) {
-        rows.push(`<div class="hidden md:block bg-[#F9F8F6]"></div>`);
+        rows.push(`<div class="hidden md:block bg-[#131517]/90"></div>`);
       }
       return rows.join('');
     }
@@ -903,7 +917,7 @@
 
       const html = items.length
         ? buildUserFeatureRowsHtml(bot, items)
-        : `<div class="col-span-full bg-white p-8 text-center text-xs text-[#71717A]">Daftar fitur belum tersedia.</div>`;
+        : `<div class="col-span-full bg-[#1C1F22]/90 p-8 text-center text-xs text-[#8E959E]">Daftar fitur belum tersedia.</div>`;
 
       if (listEl) listEl.innerHTML = html;
       if (sumListEl) sumListEl.innerHTML = html;
@@ -917,7 +931,7 @@
       const slug = name.toLowerCase().replace(/[^a-z0-9]/g, '') || 'stevia';
       const hint = document.getElementById('userBotNameHint');
       if (hint) {
-        hint.innerHTML = `Panggil di WhatsApp dengan <span class="font-mono font-semibold text-[#18181B]">${escapeHtml(name)} halo</span> atau <span class="font-mono font-semibold text-[#18181B]">.${escapeHtml(slug)} halo</span>.`;
+        hint.innerHTML = `Panggil di WhatsApp dengan <span class="font-mono font-semibold text-[#F4F4F5]">${escapeHtml(name)} halo</span> atau <span class="font-mono font-semibold text-[#F4F4F5]">.${escapeHtml(slug)} halo</span>.`;
       }
     }
 
@@ -933,12 +947,12 @@
       const dotStevia = document.getElementById('voiceDotStevia');
       const dotMale = document.getElementById('voiceDotMale');
       if (btnStevia && dotStevia) {
-        btnStevia.className = `text-left p-3.5 rounded-xl border transition-colors ${!isMale ? 'border-[#0F766E] bg-[#0F766E]/5' : 'border-[#E4E2DC] bg-[#F9F8F6] hover:bg-white'}`;
-        dotStevia.className = `w-4 h-4 rounded-full bg-white shrink-0 ${!isMale ? 'border-4 border-[#0F766E]' : 'border-2 border-[#D4D2CC]'}`;
+        btnStevia.className = `text-left p-3.5 rounded-xl border transition-colors ${!isMale ? 'border-[#0F766E] bg-[#0F766E]/15' : 'border-[#2A2E33] bg-[#131517]/90 hover:bg-[#23272B]'}`;
+        dotStevia.className = `w-4 h-4 rounded-full shrink-0 ${!isMale ? 'border-4 border-[#0F766E] bg-[#5EEAD4]' : 'border-2 border-[#3F454C] bg-[#16181A]'}`;
       }
       if (btnMale && dotMale) {
-        btnMale.className = `text-left p-3.5 rounded-xl border transition-colors ${isMale ? 'border-[#0F766E] bg-[#0F766E]/5' : 'border-[#E4E2DC] bg-[#F9F8F6] hover:bg-white'}`;
-        dotMale.className = `w-4 h-4 rounded-full bg-white shrink-0 ${isMale ? 'border-4 border-[#0F766E]' : 'border-2 border-[#D4D2CC]'}`;
+        btnMale.className = `text-left p-3.5 rounded-xl border transition-colors ${isMale ? 'border-[#0F766E] bg-[#0F766E]/15' : 'border-[#2A2E33] bg-[#131517]/90 hover:bg-[#23272B]'}`;
+        dotMale.className = `w-4 h-4 rounded-full shrink-0 ${isMale ? 'border-4 border-[#0F766E] bg-[#5EEAD4]' : 'border-2 border-[#3F454C] bg-[#16181A]'}`;
       }
     }
 
@@ -1007,7 +1021,7 @@
       if (modelEl) modelEl.textContent = eng.activeModel || '-';
       if (stateEl) {
         stateEl.textContent = eng.aiOnline ? 'Ollama lokal aktif dan siap menjawab' : 'Ollama belum terhubung di server';
-        stateEl.className = `mt-1 text-xs ${eng.aiOnline ? 'text-[#15803D]' : 'text-[#B45309]'}`;
+        stateEl.className = `mt-1 text-xs ${eng.aiOnline ? 'text-[#4ADE80]' : 'text-[#FBBF24]'}`;
       }
       if (ttsEl) {
         ttsEl.textContent = f.voiceNote === false ? 'Dinonaktifkan Owner' : (eng.ttsLabel || '-');
@@ -1019,7 +1033,7 @@
       }
       if (sttEl) {
         sttEl.textContent = eng.sttAvailable ? eng.sttEngine : (eng.sttEngine || 'Belum aktif');
-        sttEl.className = `mt-1.5 text-sm font-semibold ${eng.sttAvailable ? 'text-[#18181B]' : 'text-[#71717A]'}`;
+        sttEl.className = `mt-1.5 text-sm font-semibold ${eng.sttAvailable ? 'text-[#F4F4F5]' : 'text-[#8E959E]'}`;
       }
     }
 
@@ -1035,7 +1049,7 @@
         const msg = isUserBotConnected(cachedUserBot)
           ? (cachedUserBot?.groupsLastError ? `Sinkron grup bermasalah: ${cachedUserBot.groupsLastError}` : 'Belum ada grup bot. Klik "Segarkan Grup" di menu Grup & Proteksi.')
           : 'Bot masih offline. Tautkan WhatsApp terlebih dahulu.';
-        tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-xs text-[#71717A]">${escapeHtml(msg)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-xs text-[#8E959E]">${escapeHtml(msg)}</td></tr>`;
         return;
       }
 
@@ -1069,50 +1083,50 @@
         const spkVal = p.speakerId !== null && p.speakerId !== undefined ? String(p.speakerId) : '';
 
         return `
-          <tr class="hover:bg-[#F9F8F6] transition-colors">
+          <tr class="hover:bg-[#23272B] transition-colors">
             <td class="py-3 px-4 min-w-[200px]">
-              <div class="font-medium text-[#18181B]">${escapeHtml(c.name || c.id)}</div>
-              <div class="text-xs font-mono text-[#71717A] truncate max-w-[230px] tabular-nums">${escapeHtml(c.id)} · ${Number(c.size || 0)} anggota</div>
+              <div class="font-medium text-[#F4F4F5]">${escapeHtml(c.name || c.id)}</div>
+              <div class="text-xs font-mono text-[#8E959E] truncate max-w-[230px] tabular-nums">${escapeHtml(c.id)} · ${Number(c.size || 0)} anggota</div>
             </td>
             <td class="py-3 px-3 text-center">
               <button type="button" onclick="updateUserSteviaPref('${cid}', { autoReply: ${!autoOn} })"
-                class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${autoOn ? 'bg-[#0F766E]' : 'bg-[#D4D2CC]'}"
+                class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${autoOn ? 'bg-[#0F766E]' : 'bg-[#2F353B]'}"
                 title="Auto Balas Stevia">
                 <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${autoOn ? 'translate-x-5' : 'translate-x-0'}"></span>
               </button>
             </td>
             <td class="py-3 px-3 text-center">
               <button type="button" onclick="updateUserSteviaPref('${cid}', { nimbrung: ${!nimbrungOn} })"
-                class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${nimbrungOn ? 'bg-[#0F766E]' : 'bg-[#D4D2CC]'}"
+                class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${nimbrungOn ? 'bg-[#0F766E]' : 'bg-[#2F353B]'}"
                 title="Nimbrung Otomatis">
                 <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${nimbrungOn ? 'translate-x-5' : 'translate-x-0'}"></span>
               </button>
             </td>
             <td class="py-3 px-3 text-center">
               <button type="button" onclick="updateUserSteviaPref('${cid}', { expressiveMode: ${!expressiveOn} })"
-                class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${expressiveOn ? 'bg-[#0F766E]' : 'bg-[#D4D2CC]'}"
+                class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${expressiveOn ? 'bg-[#0F766E]' : 'bg-[#2F353B]'}"
                 title="Reaksi Emoji & Stiker Ekspresif">
                 <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${expressiveOn ? 'translate-x-5' : 'translate-x-0'}"></span>
               </button>
             </td>
             <td class="py-3 px-3">
               ${vnEnabled ? `
-                <select onchange="updateUserSteviaPref('${cid}', { replyMode: this.value })" class="px-2.5 py-1.5 text-xs bg-white border border-[#E4E2DC] rounded-lg focus:outline-none">
+                <select onchange="updateUserSteviaPref('${cid}', { replyMode: this.value })" class="px-2.5 py-1.5 text-xs bg-[#202428] border border-[#2E3339] rounded-lg focus:outline-none">
                   <option value="auto" ${p.replyMode === 'auto' ? 'selected' : ''}>Auto (1 VN : 4 Chat)</option>
                   <option value="auto_1_2" ${p.replyMode === 'auto_1_2' ? 'selected' : ''}>Auto (1 VN : 2 Chat)</option>
                   <option value="chat" ${p.replyMode === 'chat' ? 'selected' : ''}>Selalu Chat</option>
                   <option value="vn" ${p.replyMode === 'vn' ? 'selected' : ''}>Selalu VN</option>
                 </select>
-              ` : `<span class="text-xs text-[#71717A]">Selalu Chat</span>`}
+              ` : `<span class="text-xs text-[#8E959E]">Selalu Chat</span>`}
             </td>
             <td class="py-3 px-3">
-              <select onchange="updateUserSteviaPref('${cid}', { mood: this.value })" class="px-2.5 py-1.5 text-xs bg-white border border-[#E4E2DC] rounded-lg focus:outline-none">
+              <select onchange="updateUserSteviaPref('${cid}', { mood: this.value })" class="px-2.5 py-1.5 text-xs bg-[#202428] border border-[#2E3339] rounded-lg focus:outline-none">
                 ${moods.map(m => `<option value="${escapeHtml(m.id)}" ${p.mood === m.id ? 'selected' : ''}>${escapeHtml(m.label)}</option>`).join('')}
               </select>
             </td>
             <td class="py-3 px-3">
               ${vnEnabled ? `
-                <select onchange="updateUserSteviaPref('${cid}', { speakerId: this.value === '' ? null : Number(this.value) })" class="px-2.5 py-1.5 text-xs bg-white border border-[#E4E2DC] rounded-lg focus:outline-none max-w-[160px]">
+                <select onchange="updateUserSteviaPref('${cid}', { speakerId: this.value === '' ? null : Number(this.value) })" class="px-2.5 py-1.5 text-xs bg-[#202428] border border-[#2E3339] rounded-lg focus:outline-none max-w-[160px]">
                   <option value="" ${spkVal === '' ? 'selected' : ''}>Default</option>
                   ${speakers.map(sp => `<option value="${sp.id}" ${spkVal === String(sp.id) ? 'selected' : ''}>#${sp.id} ${escapeHtml(sp.label)}</option>`).join('')}
                 </select>
@@ -1120,13 +1134,13 @@
             </td>
             <td class="py-3 px-3">
               ${vnEnabled ? `
-                <select onchange="updateUserSteviaPref('${cid}', { speechSpeed: this.value === '' ? null : Number(this.value) })" class="px-2.5 py-1.5 text-xs bg-white border border-[#E4E2DC] rounded-lg focus:outline-none">
+                <select onchange="updateUserSteviaPref('${cid}', { speechSpeed: this.value === '' ? null : Number(this.value) })" class="px-2.5 py-1.5 text-xs bg-[#202428] border border-[#2E3339] rounded-lg focus:outline-none">
                   ${speeds.map(sp => `<option value="${sp.val}" ${speedVal === sp.val ? 'selected' : ''}>${sp.label}</option>`).join('')}
                 </select>
               ` : `<span class="text-xs text-[#A1A1AA]">-</span>`}
             </td>
             <td class="py-3 px-4 text-right">
-              <button type="button" onclick="resetUserSteviaHistory('${cid}')" class="px-2.5 py-1.5 text-xs font-medium text-[#B91C1C] bg-white border border-[#E4E2DC] hover:bg-red-50 rounded-lg transition-colors whitespace-nowrap shrink-0">
+              <button type="button" onclick="resetUserSteviaHistory('${cid}')" class="px-2.5 py-1.5 text-xs font-medium text-[#F87171] bg-[#202428] border border-[#2E3339] hover:bg-red-500/100/15 rounded-lg transition-colors whitespace-nowrap shrink-0">
                 Reset Chat
               </button>
             </td>
@@ -1205,7 +1219,7 @@
                   ? `Gagal sinkronisasi grup (${bot.groupsLastError}). Coba klik Segarkan Grup atau kirim satu pesan di grup bot.`
                   : `Bot +${bot?.phone || ''} belum mendeteksi grup. Klik Segarkan Grup atau kirim satu pesan di grup tersebut.`))
           : 'Bot masih offline atau belum terhubung ke WhatsApp.';
-        tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-xs text-[#71717A]">${escapeHtml(emptyText)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-xs text-[#8E959E]">${escapeHtml(emptyText)}</td></tr>`;
         return;
       }
 
@@ -1222,7 +1236,7 @@
           return `
             <td class="py-3 px-3 text-center">
               <button type="button" onclick="toggleUserGroupSetting('${safeGid}', '${k}', ${!checked})"
-                class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${checked ? 'bg-[#0F766E]' : 'bg-[#D4D2CC]'}"
+                class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${checked ? 'bg-[#0F766E]' : 'bg-[#2F353B]'}"
                 title="${escapeHtml(k)}">
                 <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5' : 'translate-x-0'}"></span>
               </button>
@@ -1230,12 +1244,12 @@
           `;
         }).join('');
         return `
-          <tr class="hover:bg-[#F9F8F6] transition-colors">
+          <tr class="hover:bg-[#23272B] transition-colors">
             <td class="py-3 px-4 min-w-[180px]">
-              <div class="font-medium text-[#18181B]">${escapeHtml(g.name || g.id)}</div>
-              <div class="text-xs font-mono text-[#71717A]">${escapeHtml(g.id)}</div>
+              <div class="font-medium text-[#F4F4F5]">${escapeHtml(g.name || g.id)}</div>
+              <div class="text-xs font-mono text-[#8E959E]">${escapeHtml(g.id)}</div>
             </td>
-            <td class="py-3 px-3 text-right font-mono tabular-nums text-xs text-[#18181B]">${Number(g.size || 0)}</td>
+            <td class="py-3 px-3 text-right font-mono tabular-nums text-xs text-[#F4F4F5]">${Number(g.size || 0)}</td>
             ${toggles}
           </tr>
         `;
@@ -1320,7 +1334,7 @@
         const safeCat = escapeHtml(c).replace(/'/g, '&#39;');
         return `
           <button type="button" onclick="selectUserCmdCategory('${safeCat}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-            selectedUserCmdCategory === c ? 'bg-[#0F766E] text-white' : 'bg-white border border-[#E4E2DC] text-[#52525B] hover:bg-[#F9F8F6]'
+            selectedUserCmdCategory === c ? 'bg-[#0F766E] text-white' : 'bg-[#202428] border border-[#2E3339] text-[#A1A1AA] hover:bg-[#23272B]'
           }">${escapeHtml(c)}</button>
         `;
       }).join('');
@@ -1333,23 +1347,23 @@
       });
 
       if (!filtered.length) {
-        gridEl.innerHTML = `<div class="col-span-full py-10 text-center text-sm text-[#71717A] bg-white border border-[#E4E2DC] rounded-2xl">Perintah tidak ditemukan.</div>`;
+        gridEl.innerHTML = `<div class="col-span-full py-10 text-center text-sm text-[#8E959E] bg-[#202428] border border-[#2E3339] rounded-2xl">Perintah tidak ditemukan.</div>`;
         return;
       }
 
       gridEl.innerHTML = filtered.map(c => {
         const copyArg = escapeHtml(String(c.cmd || '').split(' ')[0]).replace(/'/g, '&#39;');
         return `
-          <div class="bg-white border border-[#E4E2DC] rounded-2xl p-4 flex flex-col justify-between gap-3">
+          <div class="bg-[#202428] border border-[#2E3339] rounded-2xl p-4 flex flex-col justify-between gap-3">
             <div>
               <div class="flex items-start justify-between gap-2">
-                <code class="font-mono text-sm font-semibold text-[#18181B] break-words">${escapeHtml(c.cmd)}</code>
-                <span class="text-[11px] font-medium text-[#71717A] whitespace-nowrap shrink-0">${escapeHtml(c.cat)}</span>
+                <code class="font-mono text-sm font-semibold text-[#F4F4F5] break-words">${escapeHtml(c.cmd)}</code>
+                <span class="text-[11px] font-medium text-[#8E959E] whitespace-nowrap shrink-0">${escapeHtml(c.cat)}</span>
               </div>
-              <p class="mt-1.5 text-xs text-[#52525B] leading-relaxed">${escapeHtml(c.desc)}</p>
+              <p class="mt-1.5 text-xs text-[#A1A1AA] leading-relaxed">${escapeHtml(c.desc)}</p>
             </div>
             <div class="flex justify-end">
-              <button type="button" onclick="copyTextValue('${copyArg}', 'Perintah disalin.')" class="px-3 py-1 text-xs font-semibold text-[#18181B] bg-[#F4F3EF] border border-[#E4E2DC] rounded-lg hover:bg-[#ECEAE4] transition-colors whitespace-nowrap shrink-0">
+              <button type="button" onclick="copyTextValue('${copyArg}', 'Perintah disalin.')" class="px-3 py-1 text-xs font-semibold text-[#F4F4F5] bg-[#16181A] border border-[#2A2E33] rounded-lg hover:bg-[#2A3036] transition-colors whitespace-nowrap shrink-0">
                 Salin
               </button>
             </div>
