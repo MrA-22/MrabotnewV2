@@ -2,6 +2,7 @@ import sys
 import os
 import re
 import subprocess
+import tempfile
 import uuid
 
 try:
@@ -87,6 +88,138 @@ def get_cookie_file():
             if os.path.isfile(p) and os.path.getsize(p) > 0:
                 return p
     return None
+
+
+LOGIN_COOKIE_NAMES = {"LOGIN_INFO", "SID", "SAPISID", "__Secure-1PSID", "__Secure-3PSID"}
+
+
+def sanitize_netscape_cookie_file(src_path):
+    """Normalize a Netscape cookie file (BOM, CRLF, header, wrapped lines) into a 0600 temp file.
+
+    Returns (temp_path_or_None, stats_dict). Never returns or logs cookie values.
+    """
+    stats = {
+        "rows": 0,
+        "dropped": 0,
+        "wrapped": 0,
+        "header_ok": False,
+        "has_bom": False,
+        "has_login": False,
+    }
+    if not src_path or not os.path.isfile(src_path):
+        return None, stats
+
+    with open(src_path, "rb") as f:
+        raw_bytes = f.read()
+
+    if raw_bytes.startswith(b"\xef\xbb\xbf"):
+        stats["has_bom"] = True
+        raw_bytes = raw_bytes[3:]
+
+    text = raw_bytes.decode("utf-8", errors="ignore")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    raw_lines = text.split("\n")
+
+    if raw_lines:
+        first_line = raw_lines[0].strip()
+        if re.match(r"^#\s*(?:Netscape\s+)?HTTP\s+Cookie\s+File\b", first_line, flags=re.IGNORECASE):
+            stats["header_ok"] = True
+
+    assembled = []
+    for raw_ln in raw_lines:
+        line = raw_ln.rstrip("\n")
+        stripped = line.strip()
+        if not stripped:
+            continue
+        is_httponly = stripped.startswith("#HttpOnly_")
+        if stripped.startswith("#") and not is_httponly:
+            continue
+
+        # Repair accidental line-wraps produced when pasting long cookie rows in nano/editors
+        if "\t" not in line and not is_httponly and assembled:
+            prev = assembled[-1]
+            prev_cols = prev.split("\t")
+            is_single_token = not re.search(r"\s", stripped)
+            if len(prev_cols) < 7 or (len(prev_cols) == 7 and is_single_token):
+                assembled[-1] = prev + stripped
+                stats["wrapped"] += 1
+                continue
+
+        # Handle pasted rows where leading whitespace preceded domain/#HttpOnly_
+        if is_httponly or stripped.startswith("."):
+            assembled.append(stripped)
+        else:
+            assembled.append(line.lstrip())
+
+    valid_rows = []
+    cookie_names = set()
+    for row in assembled:
+        parts = row.split("\t")
+        if len(parts) > 7:
+            parts = parts[:6] + ["\t".join(parts[6:])]
+        if len(parts) != 7:
+            stats["dropped"] += 1
+            continue
+
+        domain_raw = parts[0].strip()
+        http_only = False
+        if domain_raw.startswith("#HttpOnly_"):
+            http_only = True
+            domain_clean = domain_raw[len("#HttpOnly_"):]
+        else:
+            domain_clean = domain_raw
+
+        if not domain_clean or re.search(r"\s", domain_clean) or ("." not in domain_clean and domain_clean != "localhost"):
+            stats["dropped"] += 1
+            continue
+
+        include_sub = parts[1].strip().upper()
+        if include_sub not in ("TRUE", "FALSE"):
+            include_sub = "TRUE" if domain_clean.startswith(".") else "FALSE"
+
+        cookie_path = parts[2].strip() or "/"
+        secure = parts[3].strip().upper()
+        if secure not in ("TRUE", "FALSE"):
+            secure = "FALSE"
+
+        expires_raw = parts[4].strip()
+        expires = expires_raw if expires_raw.isdigit() else "0"
+
+        name = parts[5].strip()
+        if not name:
+            stats["dropped"] += 1
+            continue
+
+        value = parts[6].strip()
+        domain_out = f"#HttpOnly_{domain_clean}" if http_only else domain_clean
+        valid_rows.append("\t".join([domain_out, include_sub, cookie_path, secure, expires, name, value]))
+        cookie_names.add(name)
+
+    stats["rows"] = len(valid_rows)
+    stats["has_login"] = bool(cookie_names & LOGIN_COOKIE_NAMES)
+
+    if not valid_rows:
+        return None, stats
+
+    fd, tmp_path = tempfile.mkstemp(prefix="yt_cookies_", suffix=".txt")
+    try:
+        os.chmod(tmp_path, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as out:
+            out.write("# Netscape HTTP Cookie File\n")
+            for r in valid_rows:
+                out.write(r + "\n")
+    except Exception:
+        try:
+            os.close(fd)
+        except Exception:
+            pass
+        try:
+            os.unlink(tmp_path)
+        except Exception:
+            pass
+        raise
+
+    return tmp_path, stats
 
 
 def find_downloaded_file(filepath, filename_prefix):
@@ -277,10 +410,20 @@ video_url = direct_url
 title = fallback_title or query or direct_url or ""
 video = {}
 source_used = "youtube"
-cookie_file = get_cookie_file()
+raw_cookie_file = get_cookie_file()
+cookie_file = None
+cookie_tmp_file = None
+cookie_stats = None
 errors = []
 
 try:
+    if raw_cookie_file:
+        try:
+            cookie_tmp_file, cookie_stats = sanitize_netscape_cookie_file(raw_cookie_file)
+            cookie_file = cookie_tmp_file
+        except Exception as ce:
+            sys.stderr.write(f"[downloader_lagu] cookie sanitize gagal: {str(ce)[:120]}\n")
+
     filename = uuid.uuid4().hex
     outtmpl = os.path.join(OUTPUT_DIR, filename + ".%(ext)s")
     info = None
@@ -316,16 +459,19 @@ try:
     if video_url:
         try:
             import yt_dlp as _yt_dbg
-            has_login = False
-            if cookie_file and os.path.isfile(cookie_file):
-                with open(cookie_file, "r", errors="ignore") as _cf:
-                    _names = {
-                        ln.split("\t")[5].strip()
-                        for ln in _cf
-                        if ln and not ln.startswith("#") and len(ln.split("\t")) >= 7
-                    }
-                    has_login = bool(_names & {"LOGIN_INFO", "SID", "SAPISID", "__Secure-1PSID"})
-            sys.stderr.write(f"[downloader_lagu] py={sys.version.split()[0]} yt-dlp={getattr(getattr(_yt_dbg, 'version', None), '__version__', '?')} cookie={bool(cookie_file)} login_cookie={has_login}\n")
+            cs = cookie_stats or {}
+            has_login = bool(cs.get("has_login"))
+            extra_diag = (
+                f" rows={cs.get('rows', 0)} dropped={cs.get('dropped', 0)}"
+                f" wrapped={cs.get('wrapped', 0)} header_ok={cs.get('header_ok', False)}"
+                f" bom={cs.get('has_bom', False)}"
+                if raw_cookie_file else ""
+            )
+            sys.stderr.write(
+                f"[downloader_lagu] py={sys.version.split()[0]}"
+                f" yt-dlp={getattr(getattr(_yt_dbg, 'version', None), '__version__', '?')}"
+                f" cookie={bool(cookie_file)} login_cookie={has_login}{extra_diag}\n"
+            )
         except Exception:
             pass
         strategies = []
@@ -422,6 +568,11 @@ except Exception as e:
     print(f"::ERROR::{str(e)}", flush=True)
 
 finally:
+    if cookie_tmp_file and os.path.exists(cookie_tmp_file):
+        try:
+            os.remove(cookie_tmp_file)
+        except Exception:
+            pass
     if video_url:
         print(f"::TITLE::{title}", flush=True)
         print(f"::URL::{video_url}", flush=True)
