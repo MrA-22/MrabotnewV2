@@ -297,7 +297,14 @@ def detect_js_runtime_info():
         runtimes[name] = {"path": exe}
         summary_parts.append(f"{name}={ver}")
     has_ejs = importlib.util.find_spec("yt_dlp_ejs") is not None
-    summary = (" ".join(summary_parts) if summary_parts else "none") + f" ejs_pkg={has_ejs}"
+    ejs_ver = ""
+    if has_ejs:
+        try:
+            import importlib.metadata as _ilm
+            ejs_ver = _ilm.version("yt-dlp-ejs")
+        except Exception:
+            ejs_ver = "yes"
+    summary = (" ".join(summary_parts) if summary_parts else "none") + (f" ejs={ejs_ver}" if ejs_ver else " ejs=False")
     _JS_RUNTIME_CACHE = (runtimes, summary)
     return _JS_RUNTIME_CACHE
 
@@ -540,9 +547,9 @@ try:
         strategies = []
         if cookie_file:
             strategies.append(("yt-cookies", cookie_file, None))
-            strategies.append(("yt-cookies-mweb", cookie_file, {"youtube": {"player_client": ["mweb", "web_safari", "web"]}}))
-            strategies.append(("yt-cookies-tv", cookie_file, {"youtube": {"player_client": ["tv_downgraded", "web_embedded"]}}))
-            strategies.append(("yt-cookies-creator", cookie_file, {"youtube": {"player_client": ["web_creator", "web_embedded", "mweb"]}}))
+            strategies.append(("yt-cookies-js-tv", cookie_file, {"youtube": {"player_js_variant": ["tv"]}}))
+            strategies.append(("yt-cookies-js-tce", cookie_file, {"youtube": {"player_client": ["mweb", "web_safari", "web"], "player_js_variant": ["tce"]}}))
+            strategies.append(("yt-cookies-tv-es6", cookie_file, {"youtube": {"player_client": ["tv_downgraded", "web_embedded"], "player_js_variant": ["tv_es6"]}}))
         strategies.append(("yt-nocookie-android", None, {"youtube": {"player_client": ["android", "ios"]}}))
         strategies.append(("yt-nocookie-alt", None, {"youtube": {"player_client": ["android_vr", "web_embedded", "mweb"]}}))
         strategies.append(("yt-nocookie-web", None, {"youtube": {"player_client": ["web_safari", "mweb"]}}))
