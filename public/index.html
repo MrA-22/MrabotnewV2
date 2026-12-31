@@ -4,19 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pusat Kontrol Stevia</title>
-  <meta name="description" content="WhatsApp Bot &amp; Dashboard Stevia AI lokal dengan kontrol suara VN, proteksi panggilan &amp; video call otomatis, dan respon minta maaf" />
+  <meta name="description" content="WhatsApp Bot &amp; Dashboard Stevia AI lokal dengan kontrol suara VN, manajemen multi-bot, proteksi panggilan otomatis, dan pengingat sholat." />
   <meta property="og:title" content="Pusat Kontrol Stevia" />
-  <meta property="og:description" content="WhatsApp Bot &amp; Dashboard Stevia AI lokal dengan kontrol suara VN, proteksi panggilan &amp; video call otomatis, dan respon minta maaf" />
+  <meta property="og:description" content="WhatsApp Bot &amp; Dashboard Stevia AI lokal dengan kontrol suara VN, manajemen multi-bot, proteksi panggilan otomatis, dan pengingat sholat." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
       theme: {
         extend: {
           fontFamily: {
-            sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+            display: ['"Bricolage Grotesque"', 'system-ui', 'sans-serif'],
+            sans: ['"Manrope"', 'system-ui', 'sans-serif'],
             mono: ['"JetBrains Mono"', 'monospace']
           }
         }
@@ -25,110 +26,173 @@
   </script>
   <style>
     body {
-      font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
-      background-color: #F8FAFC;
-      color: #0F172A;
+      font-family: 'Manrope', system-ui, sans-serif;
+      background-color: #F4F3EF;
+      color: #18181B;
+    }
+    h1, h2, .font-display {
+      font-family: 'Bricolage Grotesque', system-ui, sans-serif;
     }
     .tabular-nums { font-variant-numeric: tabular-nums; }
+    .hero-grid-pattern {
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+      background-size: 36px 36px;
+    }
   </style>
 </head>
-<body class="min-h-screen flex bg-[#F8FAFC] text-[#0F172A] antialiased">
+<body class="min-h-screen flex bg-[#F4F3EF] text-[#18181B] antialiased">
 
   <!-- Mobile Backdrop -->
-  <div id="mobileBackdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 bg-slate-900/40 z-30 hidden lg:hidden"></div>
+  <div id="mobileBackdrop" onclick="toggleMobileSidebar(false)" class="fixed inset-0 bg-black/50 z-30 hidden lg:hidden"></div>
 
   <!-- Toast Notice -->
   <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
-  <!-- Owner Auth Overlay (In-memory Bearer token only) -->
-  <div id="ownerAuthOverlay" class="fixed inset-0 z-50 bg-[#F8FAFC] flex items-center justify-center p-4">
-    <div class="w-full max-w-md bg-white border border-[#E2E8F0] rounded-xl p-6 sm:p-8 space-y-5">
+  <!-- Owner Auth Overlay (Split Editorial Console Login) -->
+  <div id="ownerAuthOverlay" class="fixed inset-0 z-50 bg-[#F4F3EF] grid grid-cols-1 lg:grid-cols-12 overflow-y-auto">
+    <!-- Left Architectural Brand Panel -->
+    <div class="hidden lg:flex lg:col-span-7 bg-[#16181A] text-[#F4F3EF] hero-grid-pattern p-12 xl:p-16 flex-col justify-between border-r border-[#272A2E]">
       <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-lg bg-[#0F172A] text-white flex items-center justify-center text-sm font-bold shrink-0">S</div>
-        <div>
-          <h1 class="text-lg font-bold tracking-tight text-[#0F172A]">Stevia Owner Console</h1>
-          <p id="ownerAuthSubtitle" class="text-xs text-[#64748B]">Masuk untuk mengelola bot utama dan seluruh sub-bot.</p>
+        <div class="w-9 h-9 rounded-lg bg-[#0F766E] text-white flex items-center justify-center font-display text-base font-bold">S</div>
+        <span class="font-display text-lg font-bold tracking-tight text-white">Stevia Console</span>
+      </div>
+
+      <div class="max-w-xl space-y-8">
+        <div class="space-y-4">
+          <p class="text-xs font-medium tracking-wide text-[#5EEAD4]">Pusat Kendali Owner · Server Utama</p>
+          <h2 class="font-display text-4xl xl:text-5xl font-bold tracking-tight text-white leading-[1.1]" style="text-wrap: balance;">
+            Kelola bot utama, sub-bot, dan mesin Stevia AI dalam satu layar.
+          </h2>
+          <p class="text-sm text-[#A1A1AA] leading-relaxed max-w-lg">
+            Atur izin modul setiap sub-bot pengguna, pantau beban CPU/RAM VPS, kelola cache suara VN, proteksi grup, dan broadcast secara terpusat.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-6 border-t border-white/10">
+          <div>
+            <div class="font-mono text-xs text-[#5EEAD4] mb-1.5">01. Multi-Bot</div>
+            <div class="text-sm font-semibold text-white">Kontrol Penuh</div>
+            <p class="mt-1 text-xs text-[#A1A1AA] leading-relaxed">Aktifkan atau matikan fitur AI Lokal, TTS, STT, dan Seed-VC per nomor.</p>
+          </div>
+          <div>
+            <div class="font-mono text-xs text-[#5EEAD4] mb-1.5">02. Stevia AI</div>
+            <div class="text-sm font-semibold text-white">Ollama &amp; VN</div>
+            <p class="mt-1 text-xs text-[#A1A1AA] leading-relaxed">Kelola speaker suara, kecepatan bicara, sapaan proaktif, dan cache audio.</p>
+          </div>
+          <div>
+            <div class="font-mono text-xs text-[#5EEAD4] mb-1.5">03. Proteksi</div>
+            <div class="text-sm font-semibold text-white">Grup &amp; Broadcast</div>
+            <p class="mt-1 text-xs text-[#A1A1AA] leading-relaxed">Antilink, antistatus, badword, adzan Jakarta WIB, hingga log aktivitas realtime.</p>
+          </div>
         </div>
       </div>
 
-      <form id="ownerAuthForm" onsubmit="submitOwnerAuth(event)" class="space-y-4">
-        <div>
-          <label for="ownerAuthPassword" class="block text-xs font-semibold text-[#475569] mb-1.5">Password Owner</label>
-          <input id="ownerAuthPassword" type="password" required minlength="6" autocomplete="current-password" placeholder="Masukkan password owner..." class="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10" />
-        </div>
-        <div id="ownerAuthConfirmWrap" class="hidden">
-          <label for="ownerAuthPasswordConfirm" class="block text-xs font-semibold text-[#475569] mb-1.5">Ulangi Password</label>
-          <input id="ownerAuthPasswordConfirm" type="password" minlength="6" autocomplete="new-password" placeholder="Ulangi password baru..." class="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10" />
-        </div>
-        <div id="ownerAuthError" class="hidden text-xs font-medium text-[#DC2626] bg-red-50 border border-red-200 rounded-lg px-3 py-2"></div>
-        <button id="ownerAuthSubmitBtn" type="submit" class="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#0F172A] hover:bg-slate-800 rounded-lg transition-colors">
-          Masuk ke Dashboard
-        </button>
-      </form>
+      <div class="text-xs text-[#71717A] flex items-center gap-3">
+        <span>Stevia Multi-Bot Console</span>
+        <span aria-hidden="true">·</span>
+        <span>MR.A Dev</span>
+      </div>
+    </div>
 
-      <div class="pt-4 border-t border-[#E2E8F0] flex items-center justify-between text-xs text-[#64748B]">
-        <span>Punya sub-bot sendiri?</span>
-        <a href="/user" class="font-semibold text-[#0F172A] hover:underline">Buka Dashboard User</a>
+    <!-- Right Auth Form Panel -->
+    <div class="lg:col-span-5 flex items-center justify-center p-6 sm:p-10 bg-[#F4F3EF]">
+      <div class="w-full max-w-md space-y-6">
+        <div class="lg:hidden flex items-center gap-3 mb-2">
+          <div class="w-9 h-9 rounded-lg bg-[#0F766E] text-white flex items-center justify-center font-display text-base font-bold">S</div>
+          <span class="font-display text-lg font-bold tracking-tight text-[#18181B]">Stevia Console</span>
+        </div>
+
+        <div class="bg-white border border-[#E4E2DC] rounded-2xl p-6 sm:p-8 space-y-6">
+          <div>
+            <h1 class="font-display text-2xl font-bold tracking-tight text-[#18181B]">Stevia Owner Console</h1>
+            <p id="ownerAuthSubtitle" class="mt-1 text-xs text-[#64748B]">Masuk untuk mengelola bot utama dan seluruh sub-bot.</p>
+          </div>
+
+          <form id="ownerAuthForm" onsubmit="submitOwnerAuth(event)" class="space-y-4">
+            <div>
+              <label for="ownerAuthPassword" class="block text-xs font-semibold text-[#3F3F46] mb-1.5">Password Owner</label>
+              <input id="ownerAuthPassword" type="password" required minlength="6" autocomplete="current-password" placeholder="Masukkan password owner..." class="w-full px-3.5 py-2.5 text-sm bg-[#F9F8F6] border border-[#E4E2DC] rounded-xl text-[#18181B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 focus:border-[#0F766E]" />
+            </div>
+            <div id="ownerAuthConfirmWrap" class="hidden">
+              <label for="ownerAuthPasswordConfirm" class="block text-xs font-semibold text-[#3F3F46] mb-1.5">Ulangi Password</label>
+              <input id="ownerAuthPasswordConfirm" type="password" minlength="6" autocomplete="new-password" placeholder="Ulangi password baru..." class="w-full px-3.5 py-2.5 text-sm bg-[#F9F8F6] border border-[#E4E2DC] rounded-xl text-[#18181B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 focus:border-[#0F766E]" />
+            </div>
+            <div id="ownerAuthError" class="hidden text-xs font-medium text-[#B91C1C] bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5"></div>
+            <button id="ownerAuthSubmitBtn" type="submit" class="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-xl transition-colors">
+              Masuk ke Dashboard
+            </button>
+          </form>
+        </div>
+
+        <div class="flex items-center justify-between px-1 text-xs text-[#64748B]">
+          <span>Punya sub-bot sendiri?</span>
+          <a href="/user" class="font-semibold text-[#18181B] hover:text-[#0F766E] transition-colors">Buka Dashboard User →</a>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- Sidebar -->
-  <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-64 shrink-0 bg-white border-r border-[#E2E8F0] flex flex-col justify-between transition-transform duration-200 -translate-x-full lg:translate-x-0">
-    <div>
-      <div class="h-16 px-5 flex items-center justify-between border-b border-[#E2E8F0]">
+  <!-- Dark Operator Sidebar -->
+  <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-64 shrink-0 bg-[#16181A] text-[#E4E4E7] border-r border-[#272A2E] flex flex-col justify-between transition-transform duration-200 -translate-x-full lg:translate-x-0">
+    <div class="overflow-y-auto">
+      <div class="h-16 px-5 flex items-center justify-between border-b border-[#272A2E]">
         <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-7 h-7 rounded-lg bg-[#0F172A] text-white flex items-center justify-center text-xs font-bold shrink-0">S</div>
-          <span class="text-base font-bold tracking-tight text-[#0F172A] whitespace-nowrap">Stevia Console</span>
+          <div class="w-8 h-8 rounded-lg bg-[#0F766E] text-white flex items-center justify-center font-display text-sm font-bold shrink-0">S</div>
+          <span class="font-display text-base font-bold tracking-tight text-white whitespace-nowrap">Stevia Console</span>
         </div>
-        <button onclick="toggleMobileSidebar(false)" class="lg:hidden p-1.5 text-slate-500 hover:text-slate-900" aria-label="Tutup menu">
+        <button onclick="toggleMobileSidebar(false)" class="lg:hidden p-1.5 text-zinc-400 hover:text-white" aria-label="Tutup menu">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
         </button>
       </div>
 
       <nav class="p-3 space-y-1" id="navMenu">
-        <button data-tab="ringkasan" onclick="switchTab('ringkasan')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap bg-[#0F172A] text-white">
+        <div class="px-3 pt-2 pb-1 text-[11px] font-semibold text-zinc-500">Operasional</div>
+        <button data-tab="ringkasan" onclick="switchTab('ringkasan')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap bg-white/10 text-white">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
           <span>Ringkasan</span>
         </button>
-        <button data-tab="multibot" onclick="switchTab('multibot')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-[#475569] hover:bg-slate-100 hover:text-[#0F172A]">
+        <button data-tab="multibot" onclick="switchTab('multibot')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-zinc-400 hover:bg-white/5 hover:text-white">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
           <span>Multi-Bot</span>
         </button>
-        <button data-tab="stevia" onclick="switchTab('stevia')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-[#475569] hover:bg-slate-100 hover:text-[#0F172A]">
+        <button data-tab="stevia" onclick="switchTab('stevia')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-zinc-400 hover:bg-white/5 hover:text-white">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/></svg>
           <span>Kontrol Stevia AI</span>
         </button>
-        <button data-tab="grup" onclick="switchTab('grup')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-[#475569] hover:bg-slate-100 hover:text-[#0F172A]">
+
+        <div class="px-3 pt-4 pb-1 text-[11px] font-semibold text-zinc-500">Grup &amp; Sistem</div>
+        <button data-tab="grup" onclick="switchTab('grup')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-zinc-400 hover:bg-white/5 hover:text-white">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
           <span>Grup &amp; Proteksi</span>
         </button>
-        <button data-tab="broadcast" onclick="switchTab('broadcast')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-[#475569] hover:bg-slate-100 hover:text-[#0F172A]">
+        <button data-tab="broadcast" onclick="switchTab('broadcast')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-zinc-400 hover:bg-white/5 hover:text-white">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"/></svg>
           <span>Broadcast</span>
         </button>
-        <button data-tab="log" onclick="switchTab('log')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-[#475569] hover:bg-slate-100 hover:text-[#0F172A]">
+        <button data-tab="log" onclick="switchTab('log')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-zinc-400 hover:bg-white/5 hover:text-white">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
           <span>Log Aktivitas</span>
         </button>
-        <button data-tab="perintah" onclick="switchTab('perintah')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-[#475569] hover:bg-slate-100 hover:text-[#0F172A]">
+        <button data-tab="perintah" onclick="switchTab('perintah')" class="nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-zinc-400 hover:bg-white/5 hover:text-white">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
           <span>Daftar Perintah</span>
         </button>
       </nav>
     </div>
 
-    <div class="p-4 border-t border-[#E2E8F0] text-xs text-[#64748B] space-y-2.5">
+    <div class="p-4 border-t border-[#272A2E] text-xs text-zinc-400 space-y-3">
       <div class="space-y-1">
-        <div class="font-medium text-[#475569] tabular-nums">Waktu aktif: <span id="sidebarUptime">0m 0d</span></div>
-        <div class="truncate">Model: <span id="sidebarModel" class="font-mono text-[#0F172A]">-</span></div>
-        <div>MR.A Dev · Multi-prefix ! . / #</div>
+        <div class="font-medium text-zinc-300 tabular-nums">Waktu aktif: <span id="sidebarUptime">0m 0d</span></div>
+        <div class="truncate">Model: <span id="sidebarModel" class="font-mono text-white">-</span></div>
+        <div class="text-zinc-500">MR.A Dev · Prefix ! . / #</div>
       </div>
-      <div class="flex items-center gap-2 pt-2 border-t border-[#F1F5F9]">
-        <a href="/user" class="flex-1 text-center px-2.5 py-1.5 text-xs font-medium text-[#0F172A] bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap">
+      <div class="flex items-center gap-2 pt-2 border-t border-white/10">
+        <a href="/user" class="flex-1 text-center px-2.5 py-2 text-xs font-medium text-white bg-white/5 border border-white/10 rounded-lg hover:bg-white/10 transition-colors whitespace-nowrap">
           Hal. User
         </a>
-        <button type="button" onclick="logoutOwner()" class="px-2.5 py-1.5 text-xs font-medium text-[#DC2626] bg-white border border-[#E2E8F0] rounded-lg hover:bg-red-50 transition-colors whitespace-nowrap">
+        <button type="button" onclick="logoutOwner()" class="px-3 py-2 text-xs font-medium text-red-300 bg-white/5 border border-white/10 rounded-lg hover:bg-red-500/20 hover:text-red-200 transition-colors whitespace-nowrap">
           Keluar
         </button>
       </div>
@@ -138,112 +202,116 @@
   <!-- Main Column -->
   <div class="flex-1 min-w-0 flex flex-col">
     <!-- Top Header -->
-    <header class="h-16 bg-white border-b border-[#E2E8F0] px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
+    <header class="h-16 bg-white/90 backdrop-blur-md border-b border-[#E4E2DC] px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
       <div class="flex items-center gap-3 min-w-0">
-        <button onclick="toggleMobileSidebar(true)" class="lg:hidden p-2 rounded-lg border border-[#E2E8F0] text-slate-600 hover:bg-slate-50" aria-label="Buka navigasi">
+        <button onclick="toggleMobileSidebar(true)" class="lg:hidden p-2 rounded-lg border border-[#E4E2DC] text-[#52525B] hover:bg-[#F4F3EF]" aria-label="Buka navigasi">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
         </button>
-        <div class="text-sm text-[#64748B] truncate">
+        <div class="text-sm text-[#71717A] truncate">
           <span>Stevia</span>
-          <span class="mx-1.5 text-slate-300">/</span>
-          <span id="breadcrumbCurrent" class="font-medium text-[#0F172A]">Ringkasan</span>
+          <span class="mx-2 text-[#D4D2CC]" aria-hidden="true">/</span>
+          <span id="breadcrumbCurrent" class="font-semibold text-[#18181B]">Ringkasan</span>
         </div>
       </div>
 
       <div class="flex items-center gap-2.5 shrink-0">
-        <button onclick="refreshAll()" class="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0">
-          <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+        <button onclick="refreshAll()" class="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#18181B] bg-white border border-[#E4E2DC] rounded-lg hover:bg-[#F4F3EF] transition-colors whitespace-nowrap shrink-0">
+          <svg class="w-3.5 h-3.5 text-[#71717A]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           <span>Muat Ulang</span>
         </button>
-        <button id="toggleBotBtn" onclick="toggleBot()" class="inline-flex items-center px-4 py-2 text-xs font-semibold text-white bg-[#DC2626] hover:bg-[#B91C1C] rounded-lg transition-colors whitespace-nowrap shrink-0">
+        <button id="toggleBotBtn" onclick="toggleBot()" class="inline-flex items-center px-4 py-2 text-xs font-semibold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-lg transition-colors whitespace-nowrap shrink-0">
           Hentikan Bot
         </button>
       </div>
     </header>
 
     <!-- Content Area -->
-    <main class="flex-1 px-4 sm:px-8 py-6 max-w-[1360px] w-full mx-auto">
+    <main class="flex-1 px-4 sm:px-8 py-7 max-w-[1360px] w-full mx-auto">
 
       <!-- TAB 1: RINGKASAN -->
       <section id="tab-ringkasan" class="space-y-6">
         <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
-            <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Pusat Kontrol Stevia</h1>
-            <p class="mt-1 text-sm text-[#64748B] max-w-3xl">
-              Pantau koneksi WhatsApp, model Ollama lokal, engine suara VN, kontrol Stevia AI per chat, proteksi grup, dan broadcast dari satu layar.
+            <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">Pusat Kontrol Stevia</h1>
+            <p class="mt-1 text-sm text-[#52525B] max-w-3xl">
+              Pantau bot utama, model Ollama lokal, engine suara VN, sumber daya VPS, dan log server secara langsung.
             </p>
           </div>
-          <button onclick="switchTab('stevia')" class="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto">
-            <span>Atur Stevia AI &amp; Suara</span>
-            <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
-          </button>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <button onclick="switchTab('multibot')" class="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg transition-colors whitespace-nowrap shrink-0">
+              <span>Kelola Multi-Bot</span>
+            </button>
+            <button onclick="switchTab('stevia')" class="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-[#18181B] bg-white border border-[#E4E2DC] rounded-lg hover:bg-[#F9F8F6] transition-colors whitespace-nowrap shrink-0">
+              <span>Atur Stevia AI &amp; Suara</span>
+            </button>
+          </div>
         </div>
 
-        <!-- 4 KPI Cards -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div class="bg-white border border-[#E2E8F0] rounded-xl p-5">
-            <div class="text-xs font-medium text-[#64748B]">Status Bot</div>
-            <div id="kpiBotStatus" class="mt-2 text-2xl font-bold text-[#16A34A]">Aktif</div>
-            <div class="mt-1.5 text-xs text-[#64748B] tabular-nums">Uptime: <span id="kpiUptime">0m 0d</span></div>
+        <!-- Unified 4-KPI Strip -->
+        <div class="bg-white border border-[#E4E2DC] rounded-2xl grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E4E2DC]">
+          <div class="p-5">
+            <div class="text-xs font-medium text-[#71717A]">Status Bot</div>
+            <div id="kpiBotStatus" class="mt-2 font-display text-2xl font-bold text-[#15803D]">Aktif</div>
+            <div class="mt-1.5 text-xs text-[#71717A] tabular-nums">Uptime: <span id="kpiUptime">0m 0d</span></div>
           </div>
 
-          <div class="bg-white border border-[#E2E8F0] rounded-xl p-5">
-            <div class="text-xs font-medium text-[#64748B]">Koneksi WhatsApp</div>
-            <div id="kpiWaStatus" class="mt-2 text-2xl font-bold text-[#D97706]">Menunggu</div>
-            <div id="kpiWaSub" class="mt-1.5 text-xs text-[#64748B] truncate">Akun: <span id="kpiAccount">-</span></div>
+          <div class="p-5">
+            <div class="text-xs font-medium text-[#71717A]">Koneksi WhatsApp</div>
+            <div id="kpiWaStatus" class="mt-2 font-display text-2xl font-bold text-[#B45309]">Menunggu</div>
+            <div id="kpiWaSub" class="mt-1.5 text-xs text-[#71717A] truncate">Akun: <span id="kpiAccount">-</span></div>
           </div>
 
-          <div class="bg-white border border-[#E2E8F0] rounded-xl p-5">
-            <div class="text-xs font-medium text-[#64748B]">Grup &amp; Jangkauan</div>
-            <div class="mt-2 text-2xl font-bold text-[#0F172A] tabular-nums"><span id="kpiGroups">0</span> <span class="text-sm font-medium text-[#64748B]">grup</span></div>
-            <div class="mt-1.5 text-xs text-[#64748B] tabular-nums"><span id="kpiUsers">0</span> anggota · <span id="kpiCmdCount">0</span> perintah</div>
+          <div class="p-5">
+            <div class="text-xs font-medium text-[#71717A]">Grup &amp; Jangkauan</div>
+            <div class="mt-2 font-display text-2xl font-bold text-[#18181B] tabular-nums"><span id="kpiGroups">0</span> <span class="text-sm font-sans font-medium text-[#71717A]">grup</span></div>
+            <div class="mt-1.5 text-xs text-[#71717A] tabular-nums"><span id="kpiUsers">0</span> anggota · <span id="kpiCmdCount">0</span> perintah</div>
           </div>
 
-          <div class="bg-white border border-[#E2E8F0] rounded-xl p-5">
-            <div class="text-xs font-medium text-[#64748B]">Stevia AI Lokal</div>
-            <div id="kpiAiModel" class="mt-2 text-xl font-bold font-mono text-[#0F172A] truncate">-</div>
-            <div id="kpiAiSub" class="mt-1.5 text-xs text-[#64748B] truncate">Memeriksa Ollama &amp; TTS...</div>
+          <div class="p-5">
+            <div class="text-xs font-medium text-[#71717A]">Stevia AI Lokal</div>
+            <div id="kpiAiModel" class="mt-2 text-xl font-bold font-mono text-[#18181B] truncate">-</div>
+            <div id="kpiAiSub" class="mt-1.5 text-xs text-[#71717A] truncate">Memeriksa Ollama &amp; TTS...</div>
           </div>
         </div>
 
         <!-- VPS Resources Card -->
-        <div class="bg-white border border-[#E2E8F0] rounded-xl p-5">
+        <div class="bg-white border border-[#E4E2DC] rounded-2xl p-5 sm:p-6">
           <div class="flex items-center justify-between gap-3 mb-4">
-            <h2 class="text-base font-semibold text-[#0F172A]">Sumber Daya VPS</h2>
-            <span class="text-xs text-[#64748B]">RAM, CPU &amp; sisa penyimpanan</span>
+            <h2 class="font-display text-base font-bold text-[#18181B]">Sumber Daya VPS</h2>
+            <span class="text-xs text-[#71717A]">RAM · CPU · Storage server</span>
           </div>
-          <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div>
-              <div class="flex items-center justify-between text-xs mb-1.5">
-                <span class="font-medium text-[#64748B]">Penggunaan RAM</span>
-                <span id="vpsRamPct" class="font-semibold text-[#0F172A] tabular-nums">0%</span>
+              <div class="flex items-center justify-between text-xs mb-2">
+                <span class="font-medium text-[#52525B]">Penggunaan RAM</span>
+                <span id="vpsRamPct" class="font-mono font-semibold text-[#18181B] tabular-nums">0%</span>
               </div>
-              <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div id="vpsRamBar" class="h-full bg-[#0F172A] transition-all duration-300" style="width: 0%"></div>
+              <div class="w-full h-2 bg-[#ECEAE4] rounded-full overflow-hidden">
+                <div id="vpsRamBar" class="h-full bg-[#0F766E] transition-all duration-300" style="width: 0%"></div>
               </div>
-              <div id="vpsRamDetail" class="mt-1.5 text-xs text-[#64748B] tabular-nums">Memuat...</div>
+              <div id="vpsRamDetail" class="mt-1.5 text-xs text-[#71717A] tabular-nums">Memuat...</div>
             </div>
 
             <div>
-              <div class="flex items-center justify-between text-xs mb-1.5">
-                <span class="font-medium text-[#64748B]">Penggunaan CPU</span>
-                <span id="vpsCpuPct" class="font-semibold text-[#0F172A] tabular-nums">0%</span>
+              <div class="flex items-center justify-between text-xs mb-2">
+                <span class="font-medium text-[#52525B]">Penggunaan CPU</span>
+                <span id="vpsCpuPct" class="font-mono font-semibold text-[#18181B] tabular-nums">0%</span>
               </div>
-              <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div id="vpsCpuBar" class="h-full bg-[#0F172A] transition-all duration-300" style="width: 0%"></div>
+              <div class="w-full h-2 bg-[#ECEAE4] rounded-full overflow-hidden">
+                <div id="vpsCpuBar" class="h-full bg-[#0F766E] transition-all duration-300" style="width: 0%"></div>
               </div>
-              <div id="vpsCpuDetail" class="mt-1.5 text-xs text-[#64748B] tabular-nums">Memuat...</div>
+              <div id="vpsCpuDetail" class="mt-1.5 text-xs text-[#71717A] tabular-nums">Memuat...</div>
             </div>
 
             <div>
-              <div class="flex items-center justify-between text-xs mb-1.5">
-                <span class="font-medium text-[#64748B]">Sisa Storage VPS</span>
-                <span id="vpsDiskFree" class="font-semibold text-[#0F172A] tabular-nums">-</span>
+              <div class="flex items-center justify-between text-xs mb-2">
+                <span class="font-medium text-[#52525B]">Sisa Storage VPS</span>
+                <span id="vpsDiskFree" class="font-mono font-semibold text-[#18181B] tabular-nums">-</span>
               </div>
-              <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div id="vpsDiskBar" class="h-full bg-[#0F172A] transition-all duration-300" style="width: 0%"></div>
+              <div class="w-full h-2 bg-[#ECEAE4] rounded-full overflow-hidden">
+                <div id="vpsDiskBar" class="h-full bg-[#0F766E] transition-all duration-300" style="width: 0%"></div>
               </div>
-              <div id="vpsDiskDetail" class="mt-1.5 text-xs text-[#64748B] tabular-nums">Memuat...</div>
+              <div id="vpsDiskDetail" class="mt-1.5 text-xs text-[#71717A] tabular-nums">Memuat...</div>
             </div>
           </div>
         </div>
@@ -251,72 +319,72 @@
         <!-- Middle 2-Column Split -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
           <!-- Left: QR & Pairing Code Card -->
-          <div class="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-col">
+          <div class="lg:col-span-5 bg-white border border-[#E4E2DC] rounded-2xl p-5 sm:p-6 flex flex-col">
             <div class="flex items-center justify-between gap-2 mb-4">
-              <h2 class="text-base font-semibold text-[#0F172A]">Tautkan WhatsApp</h2>
-              <div class="inline-flex bg-[#F1F5F9] p-0.5 rounded-lg border border-[#E2E8F0] shrink-0">
-                <button type="button" id="mainLinkModeQr" onclick="setMainLinkMode('qr')" class="px-2.5 py-1 text-xs font-medium rounded-md bg-white text-[#0F172A] transition-colors">
+              <h2 class="font-display text-base font-bold text-[#18181B]">Tautkan WhatsApp</h2>
+              <div class="inline-flex bg-[#ECEAE4] p-1 rounded-xl border border-[#E4E2DC] shrink-0">
+                <button type="button" id="mainLinkModeQr" onclick="setMainLinkMode('qr')" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white text-[#18181B] shadow-sm transition-colors">
                   Scan QR
                 </button>
-                <button type="button" id="mainLinkModePairing" onclick="setMainLinkMode('pairing')" class="px-2.5 py-1 text-xs font-medium rounded-md text-[#64748B] hover:text-[#0F172A] transition-colors">
+                <button type="button" id="mainLinkModePairing" onclick="setMainLinkMode('pairing')" class="px-2.5 py-1 text-xs font-medium rounded-lg text-[#52525B] hover:text-[#18181B] transition-colors">
                   Kode Pairing
                 </button>
               </div>
             </div>
 
-            <div id="qrPanelBox" class="flex-1 min-h-[260px] rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col items-center justify-center p-6 text-center">
-              <div class="text-sm font-semibold text-[#0F172A]">Memuat status koneksi...</div>
-              <p class="mt-1 text-xs text-[#64748B] max-w-xs">Mengambil status sesi lokal di ./session</p>
+            <div id="qrPanelBox" class="flex-1 min-h-[260px] rounded-xl bg-[#F9F8F6] border border-[#E4E2DC] flex flex-col items-center justify-center p-6 text-center">
+              <div class="text-sm font-semibold text-[#18181B]">Memuat status koneksi...</div>
+              <p class="mt-1 text-xs text-[#71717A] max-w-xs">Mengambil status sesi lokal di ./session</p>
             </div>
 
-            <div id="mainPairingBox" class="hidden flex-1 min-h-[260px] rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex flex-col justify-center p-5 space-y-3">
-              <div class="text-sm font-semibold text-[#0F172A] text-center">Tautkan dengan Kode Pairing</div>
-              <p class="text-xs text-[#64748B] text-center">Masukkan nomor WhatsApp bot utama (format 628xxx atau 08xxx) untuk membuat kode 8 karakter.</p>
+            <div id="mainPairingBox" class="hidden flex-1 min-h-[260px] rounded-xl bg-[#F9F8F6] border border-[#E4E2DC] flex flex-col justify-center p-5 space-y-3">
+              <div class="text-sm font-semibold text-[#18181B] text-center">Tautkan dengan Kode Pairing</div>
+              <p class="text-xs text-[#71717A] text-center">Masukkan nomor WhatsApp bot utama (format 628xxx atau 08xxx) untuk membuat kode 8 karakter.</p>
               <div class="flex flex-col sm:flex-row gap-2">
-                <input id="mainPairingPhoneInput" type="tel" placeholder="6281234567890" class="flex-1 px-3 py-2 text-sm font-mono bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10" />
-                <button type="button" onclick="requestMainPairingCode()" class="px-3.5 py-2 text-xs font-semibold text-white bg-[#0F172A] hover:bg-slate-800 rounded-lg whitespace-nowrap shrink-0">
+                <input id="mainPairingPhoneInput" type="tel" placeholder="6281234567890" class="flex-1 px-3 py-2 text-sm font-mono bg-white border border-[#E4E2DC] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25" />
+                <button type="button" onclick="requestMainPairingCode()" class="px-4 py-2 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg whitespace-nowrap shrink-0">
                   Minta Kode
                 </button>
               </div>
               <div id="mainPairingResult" class="hidden pt-2 text-center space-y-1.5">
-                <div class="text-[11px] font-medium text-[#64748B]">Masukkan kode ini di WhatsApp → Perangkat Tertaut → Tautkan dengan Nomor Telepon</div>
-                <div class="inline-flex items-center gap-2 bg-white border border-[#E2E8F0] rounded-lg px-4 py-2">
-                  <span id="mainPairingCodeDisplay" class="font-mono text-xl font-bold tracking-widest text-[#0F172A]">---- ----</span>
-                  <button type="button" onclick="copyTextValue(document.getElementById('mainPairingCodeDisplay').textContent, 'Kode pairing disalin.')" class="px-2 py-1 text-[11px] font-medium text-[#0F172A] bg-[#F8FAFC] border border-[#E2E8F0] rounded hover:bg-slate-100">Salin</button>
+                <div class="text-[11px] font-medium text-[#71717A]">WhatsApp → Perangkat Tertaut → Tautkan dengan Nomor Telepon</div>
+                <div class="inline-flex items-center gap-2 bg-white border border-[#E4E2DC] rounded-lg px-4 py-2">
+                  <span id="mainPairingCodeDisplay" class="font-mono text-xl font-bold tracking-widest text-[#18181B]">---- ----</span>
+                  <button type="button" onclick="copyTextValue(document.getElementById('mainPairingCodeDisplay').textContent, 'Kode pairing disalin.')" class="px-2.5 py-1 text-[11px] font-semibold text-[#18181B] bg-[#F4F3EF] border border-[#E4E2DC] rounded hover:bg-[#ECEAE4]">Salin</button>
                 </div>
               </div>
             </div>
 
-            <div class="mt-3 flex items-center justify-between text-xs text-[#64748B]">
-              <span>Penyimpanan sesi: <code class="font-mono text-[#0F172A]">./session</code></span>
-              <button onclick="resetSession()" class="text-[#DC2626] hover:underline font-medium whitespace-nowrap">Reset Sesi</button>
+            <div class="mt-3.5 flex items-center justify-between text-xs text-[#71717A]">
+              <span>Penyimpanan sesi: <code class="font-mono text-[#18181B]">./session</code></span>
+              <button onclick="resetSession()" class="text-[#B91C1C] hover:underline font-semibold whitespace-nowrap">Reset Sesi</button>
             </div>
           </div>
 
           <!-- Right: Service Readiness & Broadcast Progress -->
-          <div class="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-col justify-between">
+          <div class="lg:col-span-7 bg-white border border-[#E4E2DC] rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
             <div>
               <div class="flex items-center justify-between gap-3 mb-3">
-                <h2 class="text-base font-semibold text-[#0F172A]">Kesiapan Mesin &amp; Layanan</h2>
-                <span class="text-xs text-[#64748B]">Deteksi langsung server VPS</span>
+                <h2 class="font-display text-base font-bold text-[#18181B]">Kesiapan Mesin &amp; Layanan</h2>
+                <span class="text-xs text-[#71717A]">Deteksi langsung server VPS</span>
               </div>
 
-              <div id="servicesList" class="divide-y divide-[#F1F5F9]">
-                <div class="py-6 text-xs text-[#64748B]">Memeriksa layanan aktif...</div>
+              <div id="servicesList" class="divide-y divide-[#F0EEE9]">
+                <div class="py-6 text-xs text-[#71717A]">Memeriksa layanan aktif...</div>
               </div>
             </div>
 
-            <div class="mt-5 pt-4 border-t border-[#E2E8F0]">
+            <div class="mt-5 pt-4 border-t border-[#E4E2DC]">
               <div class="flex items-center justify-between gap-3 mb-2.5">
-                <span class="text-xs font-semibold text-[#0F172A]">Status Broadcast Terakhir</span>
-                <button onclick="switchTab('broadcast')" class="px-3 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap">
+                <span class="text-xs font-semibold text-[#18181B]">Status Broadcast Terakhir</span>
+                <button onclick="switchTab('broadcast')" class="px-3 py-1.5 text-xs font-medium text-[#18181B] bg-white border border-[#E4E2DC] rounded-lg hover:bg-[#F9F8F6] transition-colors whitespace-nowrap">
                   Kelola Broadcast
                 </button>
               </div>
-              <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
-                <div id="overviewBcBar" class="h-full bg-[#0F172A] transition-all duration-300" style="width: 0%"></div>
+              <div class="w-full h-2 bg-[#ECEAE4] rounded-full overflow-hidden">
+                <div id="overviewBcBar" class="h-full bg-[#0F766E] transition-all duration-300" style="width: 0%"></div>
               </div>
-              <div class="mt-2 flex items-center justify-between text-xs text-[#64748B] tabular-nums">
+              <div class="mt-2 flex items-center justify-between text-xs text-[#71717A] tabular-nums">
                 <span id="overviewBcLabel">Belum ada broadcast · 0/0 grup</span>
                 <span id="overviewBcPct">0%</span>
               </div>
@@ -325,112 +393,112 @@
         </div>
 
         <!-- Bottom: Recent Activity Log -->
-        <div class="bg-white border border-[#E2E8F0] rounded-xl p-5">
-          <div class="flex items-center justify-between gap-3 mb-3">
-            <h2 class="text-base font-semibold text-[#0F172A]">Aktivitas Terbaru</h2>
-            <button onclick="switchTab('log')" class="px-3 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap">
+        <div class="bg-white border border-[#E4E2DC] rounded-2xl p-5 sm:p-6">
+          <div class="flex items-center justify-between gap-3 mb-3.5">
+            <h2 class="font-display text-base font-bold text-[#18181B]">Aktivitas Terbaru</h2>
+            <button onclick="switchTab('log')" class="px-3 py-1.5 text-xs font-medium text-[#18181B] bg-white border border-[#E4E2DC] rounded-lg hover:bg-[#F9F8F6] transition-colors whitespace-nowrap">
               Lihat Semua Log
             </button>
           </div>
-          <div id="overviewLogs" class="bg-[#0B1120] text-slate-200 font-mono text-xs leading-6 rounded-xl p-4 h-60 overflow-y-auto space-y-0.5">
-            <div class="text-slate-400">Memuat log bot...</div>
+          <div id="overviewLogs" class="bg-[#111315] text-zinc-200 font-mono text-xs leading-6 rounded-xl p-4 h-60 overflow-y-auto space-y-0.5 border border-[#272A2E]">
+            <div class="text-zinc-400">Memuat log bot...</div>
           </div>
         </div>
       </section>
 
       <!-- TAB: MULTI-BOT OWNER MANAGEMENT -->
-      <section id="tab-multibot" class="hidden space-y-5">
+      <section id="tab-multibot" class="hidden space-y-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Manajemen Multi-Bot</h1>
-            <p class="mt-1 text-sm text-[#64748B]">Kelola seluruh nomor sub-bot, kode pairing, PIN dashboard user, dan izin fitur seperti AI Lokal, VN, STT, dan Nyanyi per nomor.</p>
+            <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">Manajemen Multi-Bot</h1>
+            <p class="mt-1 text-sm text-[#52525B]">Kelola seluruh nomor sub-bot, kode pairing, PIN dashboard user, dan izin fitur per nomor.</p>
           </div>
           <div class="flex items-center gap-2 shrink-0">
-            <a href="/user" target="_blank" rel="noopener" class="px-3.5 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 whitespace-nowrap">
+            <a href="/user" target="_blank" rel="noopener" class="px-3.5 py-2 text-xs font-medium text-[#18181B] bg-white border border-[#E4E2DC] rounded-lg hover:bg-[#F9F8F6] whitespace-nowrap">
               Buka Dashboard User
             </a>
-            <button type="button" onclick="loadMultiBots()" class="px-3.5 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 whitespace-nowrap">
+            <button type="button" onclick="loadMultiBots()" class="px-3.5 py-2 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg whitespace-nowrap">
               Segarkan
             </button>
           </div>
         </div>
 
         <!-- Summary Strip -->
-        <div class="bg-white border border-[#E2E8F0] rounded-xl grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#E2E8F0]">
-          <div class="p-4">
-            <div class="text-xs font-medium text-[#64748B]">Total Sub-Bot</div>
-            <div id="mbSumTotal" class="mt-1 text-2xl font-bold text-[#0F172A] tabular-nums">0</div>
-            <div class="mt-0.5 text-xs text-[#64748B]">Nomor terdaftar</div>
+        <div class="bg-white border border-[#E4E2DC] rounded-2xl grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#E4E2DC]">
+          <div class="p-5">
+            <div class="text-xs font-medium text-[#71717A]">Total Sub-Bot</div>
+            <div id="mbSumTotal" class="mt-1.5 font-display text-2xl font-bold text-[#18181B] tabular-nums">0</div>
+            <div class="mt-0.5 text-xs text-[#71717A]">Nomor terdaftar</div>
           </div>
-          <div class="p-4">
-            <div class="text-xs font-medium text-[#64748B]">Terhubung</div>
-            <div id="mbSumConnected" class="mt-1 text-2xl font-bold text-[#16A34A] tabular-nums">0</div>
-            <div class="mt-0.5 text-xs text-[#64748B]">Aktif melayani chat</div>
+          <div class="p-5">
+            <div class="text-xs font-medium text-[#71717A]">Terhubung</div>
+            <div id="mbSumConnected" class="mt-1.5 font-display text-2xl font-bold text-[#15803D] tabular-nums">0</div>
+            <div class="mt-0.5 text-xs text-[#71717A]">Aktif melayani chat</div>
           </div>
-          <div class="p-4">
-            <div class="text-xs font-medium text-[#64748B]">AI Lokal Aktif</div>
-            <div id="mbSumAiOn" class="mt-1 text-2xl font-bold text-[#0F172A] tabular-nums">0</div>
-            <div class="mt-0.5 text-xs text-[#64748B]">Diizinkan oleh Owner</div>
+          <div class="p-5">
+            <div class="text-xs font-medium text-[#71717A]">AI Lokal Aktif</div>
+            <div id="mbSumAiOn" class="mt-1.5 font-display text-2xl font-bold text-[#18181B] tabular-nums">0</div>
+            <div class="mt-0.5 text-xs text-[#71717A]">Diizinkan Owner</div>
           </div>
-          <div class="p-4">
-            <div class="text-xs font-medium text-[#64748B]">Slot Tersedia</div>
-            <div id="mbSumSlots" class="mt-1 text-2xl font-bold text-[#0F172A] tabular-nums">0</div>
-            <div id="mbSumMaxLabel" class="mt-0.5 text-xs text-[#64748B] tabular-nums">Batas maksimal 10 bot</div>
+          <div class="p-5">
+            <div class="text-xs font-medium text-[#71717A]">Slot Tersedia</div>
+            <div id="mbSumSlots" class="mt-1.5 font-display text-2xl font-bold text-[#18181B] tabular-nums">0</div>
+            <div id="mbSumMaxLabel" class="mt-0.5 text-xs text-[#71717A] tabular-nums">Batas maksimal 10 bot</div>
           </div>
         </div>
 
         <!-- Add Sub-Bot Form -->
-        <div class="bg-white border border-[#E2E8F0] rounded-xl p-5 space-y-4">
+        <div class="bg-white border border-[#E4E2DC] rounded-2xl p-5 sm:p-6 space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h2 class="text-sm font-semibold text-[#0F172A]">Tambah / Hubungkan Nomor Bot Baru</h2>
-              <p class="mt-0.5 text-xs text-[#64748B]">User juga dapat daftar mandiri dengan chat pribadi <code class="font-mono text-[#0F172A]">.jadibot [nomor]</code> ke bot utama.</p>
+              <h2 class="font-display text-base font-bold text-[#18181B]">Tambah / Hubungkan Nomor Bot Baru</h2>
+              <p class="mt-0.5 text-xs text-[#71717A]">User juga dapat daftar mandiri dengan chat pribadi <code class="font-mono text-[#0F766E]">.jadibot [nomor]</code> ke bot utama.</p>
             </div>
           </div>
 
           <form onsubmit="createMultiBot(event)" class="grid grid-cols-1 md:grid-cols-12 gap-3">
             <div class="md:col-span-4">
-              <label for="mbNewPhone" class="block text-xs font-medium text-[#475569] mb-1">Nomor WhatsApp</label>
-              <input id="mbNewPhone" type="tel" required placeholder="6281234567890" class="w-full px-3 py-2 text-sm font-mono bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10" />
+              <label for="mbNewPhone" class="block text-xs font-semibold text-[#3F3F46] mb-1">Nomor WhatsApp</label>
+              <input id="mbNewPhone" type="tel" required placeholder="6281234567890" class="w-full px-3 py-2 text-sm font-mono bg-[#F9F8F6] border border-[#E4E2DC] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25" />
             </div>
             <div class="md:col-span-3">
-              <label for="mbNewLabel" class="block text-xs font-medium text-[#475569] mb-1">Label / Nama Pemilik</label>
-              <input id="mbNewLabel" type="text" maxlength="60" placeholder="Misal: Bot Budi" class="w-full px-3 py-2 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10" />
+              <label for="mbNewLabel" class="block text-xs font-semibold text-[#3F3F46] mb-1">Label / Nama Pemilik</label>
+              <input id="mbNewLabel" type="text" maxlength="60" placeholder="Misal: Bot Budi" class="w-full px-3 py-2 text-sm bg-[#F9F8F6] border border-[#E4E2DC] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25" />
             </div>
             <div class="md:col-span-3">
-              <label for="mbNewMode" class="block text-xs font-medium text-[#475569] mb-1">Metode Tautan</label>
-              <select id="mbNewMode" class="w-full px-3 py-2 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none">
+              <label for="mbNewMode" class="block text-xs font-semibold text-[#3F3F46] mb-1">Metode Tautan</label>
+              <select id="mbNewMode" class="w-full px-3 py-2 text-sm bg-[#F9F8F6] border border-[#E4E2DC] rounded-lg focus:bg-white focus:outline-none">
                 <option value="pairing">Kode Pairing (8 karakter)</option>
                 <option value="qr">Scan QR</option>
               </select>
             </div>
             <div class="md:col-span-2 flex items-end">
-              <button type="submit" id="mbCreateBtn" class="w-full py-2 px-3.5 text-xs font-semibold text-white bg-[#0F172A] hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap">
+              <button type="submit" id="mbCreateBtn" class="w-full py-2 px-3.5 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg transition-colors whitespace-nowrap">
                 Daftarkan Bot
               </button>
             </div>
           </form>
 
           <!-- Issued Credentials Banner -->
-          <div id="mbIssuedBanner" class="hidden rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2.5">
+          <div id="mbIssuedBanner" class="hidden rounded-xl border border-[#E4E2DC] bg-[#F9F8F6] p-4 space-y-2.5">
             <div class="flex items-center justify-between gap-2">
-              <div id="mbIssuedTitle" class="text-xs font-semibold text-[#0F172A]">Kredensial Login Sub-Bot</div>
-              <button type="button" onclick="document.getElementById('mbIssuedBanner').classList.add('hidden')" class="text-xs text-[#64748B] hover:text-[#0F172A]">Tutup</button>
+              <div id="mbIssuedTitle" class="text-xs font-semibold text-[#18181B]">Kredensial Login Sub-Bot</div>
+              <button type="button" onclick="document.getElementById('mbIssuedBanner').classList.add('hidden')" class="text-xs text-[#71717A] hover:text-[#18181B]">Tutup</button>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div id="mbIssuedPairingWrap" class="hidden bg-white border border-[#E2E8F0] rounded-lg p-3 flex items-center justify-between gap-2">
+              <div id="mbIssuedPairingWrap" class="hidden bg-white border border-[#E4E2DC] rounded-xl p-3 flex items-center justify-between gap-2">
                 <div>
-                  <div class="text-[#64748B]">Kode Pairing WA</div>
-                  <div id="mbIssuedPairingCode" class="mt-0.5 font-mono text-base font-bold text-[#0F172A] tracking-wider">---- ----</div>
+                  <div class="text-[#71717A]">Kode Pairing WA</div>
+                  <div id="mbIssuedPairingCode" class="mt-0.5 font-mono text-base font-bold text-[#18181B] tracking-wider">---- ----</div>
                 </div>
-                <button type="button" onclick="copyTextValue(document.getElementById('mbIssuedPairingCode').textContent, 'Kode pairing disalin.')" class="px-2.5 py-1 text-xs font-medium text-[#0F172A] bg-[#F8FAFC] border border-[#E2E8F0] rounded hover:bg-slate-100">Salin</button>
+                <button type="button" onclick="copyTextValue(document.getElementById('mbIssuedPairingCode').textContent, 'Kode pairing disalin.')" class="px-2.5 py-1 text-xs font-semibold text-[#18181B] bg-[#F4F3EF] border border-[#E4E2DC] rounded-lg hover:bg-[#ECEAE4]">Salin</button>
               </div>
-              <div id="mbIssuedPinWrap" class="hidden bg-white border border-[#E2E8F0] rounded-lg p-3 flex items-center justify-between gap-2">
+              <div id="mbIssuedPinWrap" class="hidden bg-white border border-[#E4E2DC] rounded-xl p-3 flex items-center justify-between gap-2">
                 <div>
-                  <div class="text-[#64748B]">PIN Dashboard User (sekali tampil)</div>
-                  <div id="mbIssuedPinCode" class="mt-0.5 font-mono text-base font-bold text-[#0F172A] tracking-wider">------</div>
+                  <div class="text-[#71717A]">PIN Dashboard User (sekali tampil)</div>
+                  <div id="mbIssuedPinCode" class="mt-0.5 font-mono text-base font-bold text-[#18181B] tracking-wider">------</div>
                 </div>
-                <button type="button" onclick="copyTextValue(document.getElementById('mbIssuedPinCode').textContent, 'PIN disalin.')" class="px-2.5 py-1 text-xs font-medium text-[#0F172A] bg-[#F8FAFC] border border-[#E2E8F0] rounded hover:bg-slate-100">Salin</button>
+                <button type="button" onclick="copyTextValue(document.getElementById('mbIssuedPinCode').textContent, 'PIN disalin.')" class="px-2.5 py-1 text-xs font-semibold text-[#18181B] bg-[#F4F3EF] border border-[#E4E2DC] rounded-lg hover:bg-[#ECEAE4]">Salin</button>
               </div>
             </div>
           </div>
@@ -438,21 +506,21 @@
 
         <!-- Filter & Table + Detail Split -->
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-          <div class="xl:col-span-7 bg-white border border-[#E2E8F0] rounded-xl overflow-hidden">
-            <div class="p-4 border-b border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="xl:col-span-7 bg-white border border-[#E4E2DC] rounded-2xl overflow-hidden">
+            <div class="p-4 border-b border-[#E4E2DC] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div class="flex flex-wrap items-center gap-1.5" id="mbFilterBar">
-                <button type="button" data-mbfilter="all" onclick="setMultiBotFilter('all')" class="mbfilter-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-[#0F172A] text-white">Semua</button>
-                <button type="button" data-mbfilter="connected" onclick="setMultiBotFilter('connected')" class="mbfilter-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 text-[#475569] hover:bg-slate-200">Terhubung</button>
-                <button type="button" data-mbfilter="waiting" onclick="setMultiBotFilter('waiting')" class="mbfilter-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 text-[#475569] hover:bg-slate-200">Menunggu</button>
-                <button type="button" data-mbfilter="offline" onclick="setMultiBotFilter('offline')" class="mbfilter-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 text-[#475569] hover:bg-slate-200">Offline</button>
+                <button type="button" data-mbfilter="all" onclick="setMultiBotFilter('all')" class="mbfilter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#0F766E] text-white">Semua</button>
+                <button type="button" data-mbfilter="connected" onclick="setMultiBotFilter('connected')" class="mbfilter-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-[#ECEAE4] text-[#52525B] hover:text-[#18181B]">Terhubung</button>
+                <button type="button" data-mbfilter="waiting" onclick="setMultiBotFilter('waiting')" class="mbfilter-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-[#ECEAE4] text-[#52525B] hover:text-[#18181B]">Menunggu</button>
+                <button type="button" data-mbfilter="offline" onclick="setMultiBotFilter('offline')" class="mbfilter-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-[#ECEAE4] text-[#52525B] hover:text-[#18181B]">Offline</button>
               </div>
-              <input id="mbSearchInput" type="text" oninput="renderMultiBotsTable()" placeholder="Cari nomor atau label..." class="w-full sm:w-52 px-3 py-1.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10" />
+              <input id="mbSearchInput" type="text" oninput="renderMultiBotsTable()" placeholder="Cari nomor atau label..." class="w-full sm:w-52 px-3 py-1.5 text-xs bg-[#F9F8F6] border border-[#E4E2DC] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25" />
             </div>
 
             <div class="overflow-x-auto">
               <table class="w-full text-left border-collapse">
                 <thead>
-                  <tr class="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#64748B]">
+                  <tr class="border-b border-[#E4E2DC] bg-[#F9F8F6] text-xs font-semibold text-[#71717A]">
                     <th class="py-3 px-4">Nomor / Label</th>
                     <th class="py-3 px-3">Status</th>
                     <th class="py-3 px-3 text-right">Grup</th>
@@ -460,127 +528,127 @@
                     <th class="py-3 px-4 text-right">Kelola</th>
                   </tr>
                 </thead>
-                <tbody id="mbTableBody" class="divide-y divide-[#F1F5F9] text-sm">
-                  <tr><td colspan="5" class="py-10 text-center text-xs text-[#64748B]">Belum ada sub-bot terdaftar.</td></tr>
+                <tbody id="mbTableBody" class="divide-y divide-[#F0EEE9] text-sm">
+                  <tr><td colspan="5" class="py-10 text-center text-xs text-[#71717A]">Belum ada sub-bot terdaftar.</td></tr>
                 </tbody>
               </table>
             </div>
           </div>
 
           <!-- Selected Sub-Bot Control Panel -->
-          <div class="xl:col-span-5 bg-white border border-[#E2E8F0] rounded-xl p-5 space-y-4">
-            <div id="mbDetailEmpty" class="py-10 text-center text-xs text-[#64748B]">
+          <div class="xl:col-span-5 bg-white border border-[#E4E2DC] rounded-2xl p-5 sm:p-6 space-y-4">
+            <div id="mbDetailEmpty" class="py-10 text-center text-xs text-[#71717A]">
               Pilih salah satu nomor sub-bot di tabel untuk mengatur fitur, membuat kode pairing, reset PIN, atau menghapus bot.
             </div>
             <div id="mbDetailPanel" class="hidden space-y-4">
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
-                  <div id="mbDetailName" class="text-base font-bold text-[#0F172A] truncate">-</div>
-                  <div id="mbDetailMeta" class="mt-0.5 text-xs font-mono text-[#64748B]">-</div>
+                  <div id="mbDetailName" class="font-display text-lg font-bold text-[#18181B] truncate">-</div>
+                  <div id="mbDetailMeta" class="mt-0.5 text-xs font-mono text-[#71717A]">-</div>
                 </div>
                 <span id="mbDetailStatus" class="text-xs font-semibold whitespace-nowrap shrink-0">-</span>
               </div>
 
               <!-- Pairing / QR Live Box -->
-              <div id="mbDetailAuthBox" class="hidden rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-center space-y-2"></div>
+              <div id="mbDetailAuthBox" class="hidden rounded-xl border border-[#E4E2DC] bg-[#F9F8F6] p-4 text-center space-y-2"></div>
 
               <!-- Actions -->
               <div class="flex flex-wrap gap-2">
-                <button type="button" onclick="performSubBotAction('start')" class="px-3 py-1.5 text-xs font-semibold text-white bg-[#16A34A] hover:bg-[#15803D] rounded-lg">Mulai</button>
-                <button type="button" onclick="performSubBotAction('stop')" class="px-3 py-1.5 text-xs font-semibold text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg">Hentikan</button>
-                <button type="button" onclick="performSubBotAction('pairing')" class="px-3 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] hover:bg-slate-50 rounded-lg">Kode Pairing</button>
-                <button type="button" onclick="performSubBotAction('qr')" class="px-3 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] hover:bg-slate-50 rounded-lg">QR</button>
-                <button type="button" onclick="performSubBotAction('reset-pin')" class="px-3 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] hover:bg-slate-50 rounded-lg">Reset PIN</button>
-                <button type="button" onclick="performSubBotAction('reset-session')" class="px-3 py-1.5 text-xs font-medium text-[#D97706] bg-white border border-[#E2E8F0] hover:bg-amber-50 rounded-lg">Reset Sesi</button>
-                <button type="button" onclick="toggleDeleteSubBotConfirm(true)" class="px-3 py-1.5 text-xs font-medium text-white bg-[#DC2626] hover:bg-[#B91C1C] rounded-lg">Hapus</button>
+                <button type="button" onclick="performSubBotAction('start')" class="px-3 py-1.5 text-xs font-semibold text-white bg-[#15803D] hover:bg-[#166534] rounded-lg">Mulai</button>
+                <button type="button" onclick="performSubBotAction('stop')" class="px-3 py-1.5 text-xs font-semibold text-[#B91C1C] bg-white border border-[#E4E2DC] hover:bg-red-50 rounded-lg">Hentikan</button>
+                <button type="button" onclick="performSubBotAction('pairing')" class="px-3 py-1.5 text-xs font-medium text-[#18181B] bg-white border border-[#E4E2DC] hover:bg-[#F9F8F6] rounded-lg">Kode Pairing</button>
+                <button type="button" onclick="performSubBotAction('qr')" class="px-3 py-1.5 text-xs font-medium text-[#18181B] bg-white border border-[#E4E2DC] hover:bg-[#F9F8F6] rounded-lg">QR</button>
+                <button type="button" onclick="performSubBotAction('reset-pin')" class="px-3 py-1.5 text-xs font-medium text-[#18181B] bg-white border border-[#E4E2DC] hover:bg-[#F9F8F6] rounded-lg">Reset PIN</button>
+                <button type="button" onclick="performSubBotAction('reset-session')" class="px-3 py-1.5 text-xs font-medium text-[#B45309] bg-white border border-[#E4E2DC] hover:bg-amber-50 rounded-lg">Reset Sesi</button>
+                <button type="button" onclick="toggleDeleteSubBotConfirm(true)" class="px-3 py-1.5 text-xs font-semibold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-lg">Hapus</button>
               </div>
 
-              <div id="mbDeleteConfirmBar" class="hidden flex items-center justify-between gap-2 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#991B1B]">
+              <div id="mbDeleteConfirmBar" class="hidden flex items-center justify-between gap-2 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-[#991B1B]">
                 <span>Hapus sub-bot beserta sesi WhatsApp-nya?</span>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  <button type="button" onclick="toggleDeleteSubBotConfirm(false)" class="px-2.5 py-1 bg-white border border-[#E2E8F0] text-[#475569] rounded-md">Batal</button>
-                  <button type="button" onclick="deleteSelectedSubBot()" class="px-2.5 py-1 bg-[#DC2626] text-white font-semibold rounded-md">Ya, Hapus</button>
+                  <button type="button" onclick="toggleDeleteSubBotConfirm(false)" class="px-2.5 py-1 bg-white border border-[#E4E2DC] text-[#52525B] rounded-lg">Batal</button>
+                  <button type="button" onclick="deleteSelectedSubBot()" class="px-2.5 py-1 bg-[#B91C1C] text-white font-semibold rounded-lg">Ya, Hapus</button>
                 </div>
               </div>
 
               <!-- Feature Switches -->
-              <div class="pt-3 border-t border-[#E2E8F0] space-y-2">
-                <div class="text-xs font-semibold text-[#0F172A]">Kontrol Fitur Sub-Bot (Khusus Owner)</div>
-                <div id="mbFeatureToggles" class="divide-y divide-[#F1F5F9]"></div>
+              <div class="pt-3 border-t border-[#E4E2DC] space-y-2">
+                <div class="text-xs font-semibold text-[#18181B]">Kontrol Fitur Sub-Bot (Khusus Owner)</div>
+                <div id="mbFeatureToggles" class="divide-y divide-[#F0EEE9]"></div>
               </div>
             </div>
           </div>
         </div>
 
         <!-- Change Owner Password Card (hidden when env-controlled) -->
-        <div id="ownerChangePassCard" class="hidden bg-white border border-[#E2E8F0] rounded-xl p-5">
-          <h2 class="text-sm font-semibold text-[#0F172A]">Ubah Password Dashboard Owner</h2>
-          <p class="mt-0.5 text-xs text-[#64748B]">Gunakan password kuat agar kontrol multi-bot tetap aman.</p>
+        <div id="ownerChangePassCard" class="hidden bg-white border border-[#E4E2DC] rounded-2xl p-5 sm:p-6">
+          <h2 class="font-display text-base font-bold text-[#18181B]">Ubah Password Dashboard Owner</h2>
+          <p class="mt-0.5 text-xs text-[#71717A]">Gunakan password kuat agar kontrol multi-bot tetap aman.</p>
           <form onsubmit="submitOwnerPasswordChange(event)" class="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <input id="chgPassCurrent" type="password" required placeholder="Password saat ini" class="px-3 py-2 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none" />
-            <input id="chgPassNew" type="password" required minlength="6" placeholder="Password baru (min 6 karakter)" class="px-3 py-2 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none" />
-            <button type="submit" class="py-2 px-4 text-xs font-semibold text-white bg-[#0F172A] hover:bg-slate-800 rounded-lg whitespace-nowrap">Simpan Password Baru</button>
+            <input id="chgPassCurrent" type="password" required placeholder="Password saat ini" class="px-3 py-2 text-sm bg-[#F9F8F6] border border-[#E4E2DC] rounded-lg focus:outline-none" />
+            <input id="chgPassNew" type="password" required minlength="6" placeholder="Password baru (min 6 karakter)" class="px-3 py-2 text-sm bg-[#F9F8F6] border border-[#E4E2DC] rounded-lg focus:outline-none" />
+            <button type="submit" class="py-2 px-4 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg whitespace-nowrap">Simpan Password Baru</button>
           </form>
         </div>
       </section>
 
       <!-- TAB 2: KONTROL STEVIA AI -->
-      <section id="tab-stevia" class="hidden space-y-5">
+      <section id="tab-stevia" class="hidden space-y-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Kontrol Stevia AI &amp; Suara</h1>
-            <p class="mt-1 text-sm text-[#64748B]">Atur auto-balas, nimbrung, mode teks/VN, gaya bicara, speaker, kecepatan suara, serta reset memori chat per grup.</p>
+            <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">Kontrol Stevia AI &amp; Suara</h1>
+            <p class="mt-1 text-sm text-[#52525B]">Atur auto-balas, nimbrung, mode teks/VN, gaya bicara, speaker, kecepatan suara, dan cache VN.</p>
           </div>
           <div class="flex items-center gap-2.5">
-            <input id="steviaSearch" type="text" oninput="renderSteviaChats()" placeholder="Cari grup atau ID chat..." class="px-3.5 py-2 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10 w-full sm:w-64" />
-            <button onclick="loadSteviaConfig()" class="px-3.5 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0">
+            <input id="steviaSearch" type="text" oninput="renderSteviaChats()" placeholder="Cari grup atau ID chat..." class="px-3.5 py-2 text-sm bg-white border border-[#E4E2DC] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 w-full sm:w-64" />
+            <button onclick="loadSteviaConfig()" class="px-3.5 py-2 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg whitespace-nowrap shrink-0">
               Segarkan
             </button>
           </div>
         </div>
 
-        <!-- Engine Summary Strip (Single-elevation bordered grid, no card sandwich) -->
-        <div class="bg-white border border-[#E2E8F0] rounded-xl grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#E2E8F0]">
-          <div class="p-4">
-            <div class="text-xs font-medium text-[#64748B]">Model Ollama Aktif</div>
-            <div id="steviaEngineModel" class="mt-1 text-sm font-semibold font-mono text-[#0F172A]">Memuat...</div>
-            <div id="steviaEngineAiState" class="mt-1 text-xs text-[#64748B]">Memeriksa koneksi Ollama</div>
+        <!-- Engine Summary Strip -->
+        <div class="bg-white border border-[#E4E2DC] rounded-2xl grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#E4E2DC]">
+          <div class="p-5">
+            <div class="text-xs font-medium text-[#71717A]">Model Ollama Aktif</div>
+            <div id="steviaEngineModel" class="mt-1.5 text-sm font-semibold font-mono text-[#18181B]">Memuat...</div>
+            <div id="steviaEngineAiState" class="mt-1 text-xs text-[#71717A]">Memeriksa koneksi Ollama</div>
           </div>
-          <div class="p-4">
-            <div class="text-xs font-medium text-[#64748B]">Engine Voice Note (TTS)</div>
-            <div id="steviaEngineTts" class="mt-1 text-sm font-semibold text-[#0F172A] truncate">Memuat...</div>
-            <div class="mt-1 text-xs text-[#64748B]">Sapaan username · Luluh saat minta maaf · Tolak call &amp; auto-blokir</div>
+          <div class="p-5">
+            <div class="text-xs font-medium text-[#71717A]">Engine Voice Note (TTS)</div>
+            <div id="steviaEngineTts" class="mt-1.5 text-sm font-semibold text-[#18181B] truncate">Memuat...</div>
+            <div class="mt-1 text-xs text-[#71717A]">Sapaan username · Luluh saat minta maaf · Tolak call</div>
           </div>
-          <div class="p-4">
-            <div class="text-xs font-medium text-[#64748B]">Pendengar Voice Note (STT)</div>
-            <div id="steviaEngineStt" class="mt-1 text-sm font-semibold text-[#0F172A]">Memuat...</div>
-            <div class="mt-1 text-xs text-[#64748B]">Filter lagu ketat · Pengingat &amp; Memori aktif</div>
+          <div class="p-5">
+            <div class="text-xs font-medium text-[#71717A]">Pendengar Voice Note (STT)</div>
+            <div id="steviaEngineStt" class="mt-1.5 text-sm font-semibold text-[#18181B]">Memuat...</div>
+            <div class="mt-1 text-xs text-[#71717A]">Filter lagu ketat · Pengingat &amp; Memori aktif</div>
           </div>
         </div>
 
         <!-- Sapaan Proaktif Chat Pribadi Strip -->
-        <div class="bg-white border border-[#E2E8F0] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="bg-white border border-[#E4E2DC] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <div class="flex items-center gap-2">
-              <span class="text-sm font-semibold text-[#0F172A]">Sapaan Proaktif Chat Pribadi</span>
-              <span id="steviaProactiveStatusBadge" class="px-2 py-0.5 text-[11px] font-medium rounded-md bg-slate-100 text-[#475569]">Memuat...</span>
+            <div class="flex items-center gap-2.5">
+              <span class="text-sm font-semibold text-[#18181B]">Sapaan Proaktif Chat Pribadi</span>
+              <span id="steviaProactiveStatusBadge" class="text-xs font-semibold text-[#71717A]">Memuat...</span>
             </div>
-            <p class="mt-1 text-xs text-[#64748B]">Stevia sesekali menyapa duluan pada pagi (07:00–09:30 WIB) &amp; malam (20:00–22:30 WIB) untuk kontak chat pribadi aktif (<span id="steviaProactiveCount">0</span> kontak aktif 7 hari terakhir).</p>
+            <p class="mt-1 text-xs text-[#52525B]">Stevia sesekali menyapa duluan pada pagi (07:00–09:30 WIB) &amp; malam (20:00–22:30 WIB) untuk kontak chat pribadi aktif (<span id="steviaProactiveCount">0</span> kontak aktif 7 hari terakhir).</p>
           </div>
           <div class="flex items-center gap-3 shrink-0">
-            <span class="text-xs font-medium text-[#64748B]">Aktifkan</span>
-            <button id="steviaProactiveToggleBtn" onclick="toggleProactiveGreeting()" class="w-11 h-6 rounded-full transition-colors relative inline-flex items-center px-0.5 bg-slate-200" title="Sapaan Proaktif Chat Pribadi">
+            <span class="text-xs font-medium text-[#71717A]">Aktifkan</span>
+            <button id="steviaProactiveToggleBtn" onclick="toggleProactiveGreeting()" class="w-11 h-6 rounded-full transition-colors relative inline-flex items-center px-0.5 bg-[#D4D2CC]" title="Sapaan Proaktif Chat Pribadi">
               <span id="steviaProactiveToggleKnob" class="w-5 h-5 rounded-full bg-white shadow transition-transform translate-x-0"></span>
             </button>
           </div>
         </div>
 
         <!-- Per-Chat Stevia Table -->
-        <div class="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden">
+        <div class="bg-white border border-[#E4E2DC] rounded-2xl overflow-hidden">
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
               <thead>
-                <tr class="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#64748B]">
+                <tr class="border-b border-[#E4E2DC] bg-[#F9F8F6] text-xs font-semibold text-[#71717A]">
                   <th class="py-3 px-4">Grup / Chat</th>
                   <th class="py-3 px-3 text-center">Auto Balas</th>
                   <th class="py-3 px-3 text-center">Nimbrung</th>
@@ -592,41 +660,41 @@
                   <th class="py-3 px-4 text-right">Riwayat AI</th>
                 </tr>
               </thead>
-              <tbody id="steviaTableBody" class="divide-y divide-[#F1F5F9] text-sm">
-                <tr><td colspan="9" class="py-8 text-center text-[#64748B]">Memuat konfigurasi Stevia AI...</td></tr>
+              <tbody id="steviaTableBody" class="divide-y divide-[#F0EEE9] text-sm">
+                <tr><td colspan="9" class="py-8 text-center text-[#71717A]">Memuat konfigurasi Stevia AI...</td></tr>
               </tbody>
             </table>
           </div>
         </div>
 
         <!-- Daftar Nomor Terblokir (Spam Call) -->
-        <div class="bg-white border border-[#E2E8F0] rounded-xl p-5 flex flex-col justify-between gap-4">
+        <div class="bg-white border border-[#E4E2DC] rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4">
           <div>
             <div class="flex items-center justify-between gap-2">
               <div>
-                <h2 class="text-sm font-semibold text-[#0F172A]">Daftar Nomor Terblokir (Spam Call)</h2>
-                <p class="mt-0.5 text-xs text-[#64748B]">Nomor yang terblokir otomatis karena spam call/video call 5x berturut-turut.</p>
+                <h2 class="font-display text-base font-bold text-[#18181B]">Daftar Nomor Terblokir (Spam Call)</h2>
+                <p class="mt-0.5 text-xs text-[#71717A]">Nomor yang terblokir otomatis karena spam call/video call 5x berturut-turut.</p>
               </div>
-              <button onclick="loadSteviaConfig()" class="px-2.5 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] hover:bg-slate-50 rounded-lg shrink-0">
+              <button onclick="loadSteviaConfig()" class="px-3 py-1.5 text-xs font-medium text-[#18181B] bg-white border border-[#E4E2DC] hover:bg-[#F9F8F6] rounded-lg shrink-0">
                 Segarkan
               </button>
             </div>
             <div id="steviaBlockedList" class="mt-4 space-y-2 max-h-56 overflow-y-auto pr-1">
-              <div class="py-6 text-center text-xs text-[#64748B] border border-dashed border-[#E2E8F0] rounded-lg">Memuat daftar blokir...</div>
+              <div class="py-6 text-center text-xs text-[#71717A] border border-dashed border-[#E4E2DC] rounded-xl">Memuat daftar blokir...</div>
             </div>
           </div>
         </div>
 
         <!-- Kelola & Daftar Cache Voice Note -->
-        <div class="bg-white border border-[#E2E8F0] rounded-xl p-5 space-y-4">
+        <div class="bg-white border border-[#E4E2DC] rounded-2xl p-5 sm:p-6 space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 class="text-sm font-semibold text-[#0F172A]">Daftar Cache Voice Note (VN)</h2>
-              <p class="mt-0.5 text-xs text-[#64748B]">Putar dan hapus file VN cache yang sudah tidak dipakai: VN marah, sapaan/intro, TTS umum, cover Seed-VC, dan karaoke akustik.</p>
+              <h2 class="font-display text-base font-bold text-[#18181B]">Daftar Cache Voice Note (VN)</h2>
+              <p class="mt-0.5 text-xs text-[#71717A]">Putar dan hapus file VN cache yang sudah tidak dipakai: VN marah, sapaan/intro, TTS umum, cover Seed-VC, dan karaoke akustik.</p>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-              <span id="vnCacheTotalBadge" class="text-xs font-medium text-[#64748B] tabular-nums">0 file · 0 KB</span>
-              <button onclick="loadVnCacheList()" class="px-2.5 py-1.5 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] hover:bg-slate-50 rounded-lg">
+              <span id="vnCacheTotalBadge" class="text-xs font-mono font-medium text-[#71717A] tabular-nums">0 file · 0 KB</span>
+              <button onclick="loadVnCacheList()" class="px-3 py-1.5 text-xs font-medium text-[#18181B] bg-white border border-[#E4E2DC] hover:bg-[#F9F8F6] rounded-lg">
                 Segarkan Daftar
               </button>
             </div>
@@ -634,137 +702,137 @@
 
           <!-- Ringkasan Kategori (Klik untuk Filter) -->
           <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-            <button type="button" onclick="setVnCacheFilter('angry')" data-vncat-tile="angry" class="text-left p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-slate-100 transition-colors">
-              <div class="text-[11px] font-medium text-[#64748B]">VN Marah</div>
-              <div id="vnCacheAngryStat" class="mt-0.5 text-sm font-bold text-[#0F172A]">0 file</div>
-              <div id="vnCacheAngrySub" class="mt-0.5 text-[11px] text-[#64748B] truncate">0 KB</div>
+            <button type="button" onclick="setVnCacheFilter('angry')" data-vncat-tile="angry" class="text-left p-3.5 rounded-xl border border-[#E4E2DC] bg-[#F9F8F6] hover:bg-[#ECEAE4] transition-colors">
+              <div class="text-[11px] font-medium text-[#71717A]">VN Marah</div>
+              <div id="vnCacheAngryStat" class="mt-0.5 text-sm font-bold text-[#18181B] tabular-nums">0 file</div>
+              <div id="vnCacheAngrySub" class="mt-0.5 text-[11px] text-[#71717A] truncate tabular-nums">0 KB</div>
             </button>
-            <button type="button" onclick="setVnCacheFilter('greeting')" data-vncat-tile="greeting" class="text-left p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-slate-100 transition-colors">
-              <div class="text-[11px] font-medium text-[#64748B]">Sapaan &amp; Intro</div>
-              <div id="vnCacheGreetStat" class="mt-0.5 text-sm font-bold text-[#0F172A]">0 file</div>
-              <div id="vnCacheGreetSub" class="mt-0.5 text-[11px] text-[#64748B] truncate">0 KB</div>
+            <button type="button" onclick="setVnCacheFilter('greeting')" data-vncat-tile="greeting" class="text-left p-3.5 rounded-xl border border-[#E4E2DC] bg-[#F9F8F6] hover:bg-[#ECEAE4] transition-colors">
+              <div class="text-[11px] font-medium text-[#71717A]">Sapaan &amp; Intro</div>
+              <div id="vnCacheGreetStat" class="mt-0.5 text-sm font-bold text-[#18181B] tabular-nums">0 file</div>
+              <div id="vnCacheGreetSub" class="mt-0.5 text-[11px] text-[#71717A] truncate tabular-nums">0 KB</div>
             </button>
-            <button type="button" onclick="setVnCacheFilter('tts')" data-vncat-tile="tts" class="text-left p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-slate-100 transition-colors">
-              <div class="text-[11px] font-medium text-[#64748B]">TTS Umum</div>
-              <div id="vnCacheTtsStat" class="mt-0.5 text-sm font-bold text-[#0F172A]">0 file</div>
-              <div id="vnCacheTtsSub" class="mt-0.5 text-[11px] text-[#64748B] truncate">0 KB</div>
+            <button type="button" onclick="setVnCacheFilter('tts')" data-vncat-tile="tts" class="text-left p-3.5 rounded-xl border border-[#E4E2DC] bg-[#F9F8F6] hover:bg-[#ECEAE4] transition-colors">
+              <div class="text-[11px] font-medium text-[#71717A]">TTS Umum</div>
+              <div id="vnCacheTtsStat" class="mt-0.5 text-sm font-bold text-[#18181B] tabular-nums">0 file</div>
+              <div id="vnCacheTtsSub" class="mt-0.5 text-[11px] text-[#71717A] truncate tabular-nums">0 KB</div>
             </button>
-            <button type="button" onclick="setVnCacheFilter('sing_svc')" data-vncat-tile="sing_svc" class="text-left p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-slate-100 transition-colors">
-              <div class="text-[11px] font-medium text-[#64748B]">Cover Seed-VC</div>
-              <div id="vnCacheSvcStat" class="mt-0.5 text-sm font-bold text-[#0F172A]">0 file</div>
-              <div id="vnCacheSvcSub" class="mt-0.5 text-[11px] text-[#64748B] truncate">0 KB</div>
+            <button type="button" onclick="setVnCacheFilter('sing_svc')" data-vncat-tile="sing_svc" class="text-left p-3.5 rounded-xl border border-[#E4E2DC] bg-[#F9F8F6] hover:bg-[#ECEAE4] transition-colors">
+              <div class="text-[11px] font-medium text-[#71717A]">Cover Seed-VC</div>
+              <div id="vnCacheSvcStat" class="mt-0.5 text-sm font-bold text-[#18181B] tabular-nums">0 file</div>
+              <div id="vnCacheSvcSub" class="mt-0.5 text-[11px] text-[#71717A] truncate tabular-nums">0 KB</div>
             </button>
-            <button type="button" onclick="setVnCacheFilter('sing_karaoke')" data-vncat-tile="sing_karaoke" class="text-left p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-slate-100 transition-colors">
-              <div class="text-[11px] font-medium text-[#64748B]">Karaoke Akustik</div>
-              <div id="vnCacheKaraokeStat" class="mt-0.5 text-sm font-bold text-[#0F172A]">0 file</div>
-              <div id="vnCacheKaraokeSub" class="mt-0.5 text-[11px] text-[#64748B] truncate">0 KB</div>
+            <button type="button" onclick="setVnCacheFilter('sing_karaoke')" data-vncat-tile="sing_karaoke" class="text-left p-3.5 rounded-xl border border-[#E4E2DC] bg-[#F9F8F6] hover:bg-[#ECEAE4] transition-colors">
+              <div class="text-[11px] font-medium text-[#71717A]">Karaoke Akustik</div>
+              <div id="vnCacheKaraokeStat" class="mt-0.5 text-sm font-bold text-[#18181B] tabular-nums">0 file</div>
+              <div id="vnCacheKaraokeSub" class="mt-0.5 text-[11px] text-[#71717A] truncate tabular-nums">0 KB</div>
             </button>
           </div>
 
           <!-- Filter & Pencarian -->
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
             <div class="flex flex-wrap items-center gap-1.5" id="vnCacheFilterBar">
-              <button type="button" data-vncat="all" onclick="setVnCacheFilter('all')" class="vncat-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-[#0F172A] text-white transition-colors">Semua</button>
-              <button type="button" data-vncat="angry" onclick="setVnCacheFilter('angry')" class="vncat-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 text-[#475569] hover:bg-slate-200 transition-colors">VN Marah</button>
-              <button type="button" data-vncat="greeting" onclick="setVnCacheFilter('greeting')" class="vncat-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 text-[#475569] hover:bg-slate-200 transition-colors">Sapaan</button>
-              <button type="button" data-vncat="tts" onclick="setVnCacheFilter('tts')" class="vncat-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 text-[#475569] hover:bg-slate-200 transition-colors">TTS Umum</button>
-              <button type="button" data-vncat="sing_svc" onclick="setVnCacheFilter('sing_svc')" class="vncat-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 text-[#475569] hover:bg-slate-200 transition-colors">Cover Seed-VC</button>
-              <button type="button" data-vncat="sing_karaoke" onclick="setVnCacheFilter('sing_karaoke')" class="vncat-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 text-[#475569] hover:bg-slate-200 transition-colors">Karaoke</button>
+              <button type="button" data-vncat="all" onclick="setVnCacheFilter('all')" class="vncat-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#0F766E] text-white transition-colors">Semua</button>
+              <button type="button" data-vncat="angry" onclick="setVnCacheFilter('angry')" class="vncat-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-[#ECEAE4] text-[#52525B] hover:text-[#18181B] transition-colors">VN Marah</button>
+              <button type="button" data-vncat="greeting" onclick="setVnCacheFilter('greeting')" class="vncat-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-[#ECEAE4] text-[#52525B] hover:text-[#18181B] transition-colors">Sapaan</button>
+              <button type="button" data-vncat="tts" onclick="setVnCacheFilter('tts')" class="vncat-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-[#ECEAE4] text-[#52525B] hover:text-[#18181B] transition-colors">TTS Umum</button>
+              <button type="button" data-vncat="sing_svc" onclick="setVnCacheFilter('sing_svc')" class="vncat-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-[#ECEAE4] text-[#52525B] hover:text-[#18181B] transition-colors">Cover Seed-VC</button>
+              <button type="button" data-vncat="sing_karaoke" onclick="setVnCacheFilter('sing_karaoke')" class="vncat-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-[#ECEAE4] text-[#52525B] hover:text-[#18181B] transition-colors">Karaoke</button>
             </div>
             <input
               id="vnCacheSearchInput"
               type="text"
               oninput="renderVnCacheList()"
               placeholder="Cari teks, nama lagu, atau file..."
-              class="w-full sm:w-64 px-3 py-1.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-slate-300"
+              class="w-full sm:w-64 px-3 py-1.5 text-xs bg-[#F9F8F6] border border-[#E4E2DC] rounded-lg text-[#18181B] placeholder:text-[#A1A1AA] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25"
             />
           </div>
 
           <!-- Daftar File Cache VN -->
-          <div id="vnCacheListContainer" class="border border-[#E2E8F0] rounded-lg divide-y divide-[#F1F5F9] max-h-96 overflow-y-auto">
-            <div class="py-8 text-center text-xs text-[#64748B]">Memuat daftar cache VN...</div>
+          <div id="vnCacheListContainer" class="border border-[#E4E2DC] rounded-xl divide-y divide-[#F0EEE9] max-h-96 overflow-y-auto">
+            <div class="py-8 text-center text-xs text-[#71717A]">Memuat daftar cache VN...</div>
           </div>
 
           <!-- Tombol Hapus Massal -->
-          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[#F1F5F9]">
-            <button type="button" id="vnCacheClearActiveBtn" onclick="confirmClearVnCache(activeVnCacheFilter)" class="hidden px-3 py-1.5 text-xs font-medium text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg transition-colors">
+          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[#F0EEE9]">
+            <button type="button" id="vnCacheClearActiveBtn" onclick="confirmClearVnCache(activeVnCacheFilter)" class="hidden px-3 py-1.5 text-xs font-medium text-[#B91C1C] bg-white border border-[#E4E2DC] hover:bg-red-50 rounded-lg transition-colors">
               Hapus Kategori Ini
             </button>
-            <button type="button" onclick="confirmClearVnCache('angry')" class="px-3 py-1.5 text-xs font-medium text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg transition-colors">
+            <button type="button" onclick="confirmClearVnCache('angry')" class="px-3 py-1.5 text-xs font-medium text-[#B91C1C] bg-white border border-[#E4E2DC] hover:bg-red-50 rounded-lg transition-colors">
               Hapus Marah
             </button>
-            <button type="button" onclick="confirmClearVnCache('greeting')" class="px-3 py-1.5 text-xs font-medium text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg transition-colors">
+            <button type="button" onclick="confirmClearVnCache('greeting')" class="px-3 py-1.5 text-xs font-medium text-[#B91C1C] bg-white border border-[#E4E2DC] hover:bg-red-50 rounded-lg transition-colors">
               Hapus Sapaan
             </button>
-            <button type="button" onclick="confirmClearVnCache('sing_svc')" class="px-3 py-1.5 text-xs font-medium text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg transition-colors">
+            <button type="button" onclick="confirmClearVnCache('sing_svc')" class="px-3 py-1.5 text-xs font-medium text-[#B91C1C] bg-white border border-[#E4E2DC] hover:bg-red-50 rounded-lg transition-colors">
               Hapus Cover
             </button>
-            <button type="button" id="vnCacheClearAllBtn" onclick="confirmClearVnCache('all')" class="px-3 py-1.5 text-xs font-medium text-white bg-[#DC2626] hover:bg-[#B91C1C] rounded-lg transition-colors ml-auto">
+            <button type="button" id="vnCacheClearAllBtn" onclick="confirmClearVnCache('all')" class="px-3.5 py-1.5 text-xs font-semibold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-lg transition-colors ml-auto">
               Hapus Semua Cache VN
             </button>
           </div>
-          <div id="vnCacheConfirmBar" class="hidden flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-[#991B1B]">
+          <div id="vnCacheConfirmBar" class="hidden flex flex-wrap items-center justify-between gap-2 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-[#991B1B]">
             <span id="vnCacheConfirmText">Yakin ingin menghapus cache ini?</span>
             <div class="flex items-center gap-2">
-              <button type="button" onclick="cancelClearVnCache()" class="px-2.5 py-1 text-xs font-medium text-[#475569] bg-white border border-[#E2E8F0] hover:bg-slate-50 rounded-lg">Batal</button>
-              <button type="button" onclick="executeConfirmedClearVnCache()" class="px-2.5 py-1 text-xs font-medium text-white bg-[#DC2626] hover:bg-[#B91C1C] rounded-lg">Ya, Hapus</button>
+              <button type="button" onclick="cancelClearVnCache()" class="px-3 py-1 text-xs font-medium text-[#52525B] bg-white border border-[#E4E2DC] hover:bg-[#F9F8F6] rounded-lg">Batal</button>
+              <button type="button" onclick="executeConfirmedClearVnCache()" class="px-3 py-1 text-xs font-semibold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-lg">Ya, Hapus</button>
             </div>
           </div>
         </div>
       </section>
 
       <!-- TAB 3: GRUP & PROTEKSI -->
-      <section id="tab-grup" class="hidden space-y-5">
+      <section id="tab-grup" class="hidden space-y-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Grup &amp; Proteksi</h1>
-            <p class="mt-1 text-sm text-[#64748B]">Atur pengingat adzan Jakarta (WIB), proteksi otomatis, dan notifikasi masuk/keluar per grup. Semua fitur adzan default mati.</p>
+            <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">Grup &amp; Proteksi</h1>
+            <p class="mt-1 text-sm text-[#52525B]">Atur pengingat adzan Jakarta (WIB), proteksi otomatis, dan notifikasi masuk/keluar per grup bot utama.</p>
           </div>
           <div class="flex items-center gap-2.5">
-            <input id="groupSearch" type="text" oninput="renderGroups()" placeholder="Cari nama grup..." class="px-3.5 py-2 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10 w-full sm:w-64" />
-            <button onclick="loadGroups()" class="px-3.5 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0">
+            <input id="groupSearch" type="text" oninput="renderGroups()" placeholder="Cari nama grup..." class="px-3.5 py-2 text-sm bg-white border border-[#E4E2DC] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 w-full sm:w-64" />
+            <button onclick="loadGroups()" class="px-3.5 py-2 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg whitespace-nowrap shrink-0">
               Segarkan
             </button>
           </div>
         </div>
 
-        <div class="bg-white border border-[#E2E8F0] rounded-xl p-4 sm:p-5">
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+        <div class="bg-white border border-[#E4E2DC] rounded-2xl p-5 sm:p-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
             <div>
-              <div class="text-sm font-semibold text-[#0F172A]">Jadwal Adzan Jakarta (WIB)</div>
-              <div id="adzanScheduleMeta" class="text-xs text-[#64748B]">Memuat jadwal sholat Kota Jakarta...</div>
+              <div class="font-display text-base font-bold text-[#18181B]">Jadwal Adzan Jakarta (WIB)</div>
+              <div id="adzanScheduleMeta" class="text-xs text-[#71717A]">Memuat jadwal sholat Kota Jakarta...</div>
             </div>
-            <div id="adzanEnabledCount" class="text-xs font-medium text-[#475569] bg-slate-100 px-2.5 py-1 rounded-lg self-start sm:self-auto tabular-nums">0 grup aktif</div>
+            <div id="adzanEnabledCount" class="text-xs font-semibold text-[#0F766E] self-start sm:self-auto tabular-nums">0 grup aktif</div>
           </div>
-          <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-            <div class="p-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-center">
-              <div class="text-[11px] font-medium text-[#64748B]">Subuh</div>
-              <div id="adzanTimeSubuh" class="mt-0.5 text-sm font-bold font-mono tabular-nums text-[#0F172A]">--:--</div>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div class="p-3 rounded-xl border border-[#E4E2DC] bg-[#F9F8F6] text-center">
+              <div class="text-[11px] font-medium text-[#71717A]">Subuh</div>
+              <div id="adzanTimeSubuh" class="mt-0.5 text-sm font-bold font-mono tabular-nums text-[#18181B]">--:--</div>
             </div>
-            <div class="p-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-center">
-              <div class="text-[11px] font-medium text-[#64748B]">Dzuhur</div>
-              <div id="adzanTimeDzuhur" class="mt-0.5 text-sm font-bold font-mono tabular-nums text-[#0F172A]">--:--</div>
+            <div class="p-3 rounded-xl border border-[#E4E2DC] bg-[#F9F8F6] text-center">
+              <div class="text-[11px] font-medium text-[#71717A]">Dzuhur</div>
+              <div id="adzanTimeDzuhur" class="mt-0.5 text-sm font-bold font-mono tabular-nums text-[#18181B]">--:--</div>
             </div>
-            <div class="p-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-center">
-              <div class="text-[11px] font-medium text-[#64748B]">Ashar</div>
-              <div id="adzanTimeAshar" class="mt-0.5 text-sm font-bold font-mono tabular-nums text-[#0F172A]">--:--</div>
+            <div class="p-3 rounded-xl border border-[#E4E2DC] bg-[#F9F8F6] text-center">
+              <div class="text-[11px] font-medium text-[#71717A]">Ashar</div>
+              <div id="adzanTimeAshar" class="mt-0.5 text-sm font-bold font-mono tabular-nums text-[#18181B]">--:--</div>
             </div>
-            <div class="p-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-center">
-              <div class="text-[11px] font-medium text-[#64748B]">Maghrib</div>
-              <div id="adzanTimeMaghrib" class="mt-0.5 text-sm font-bold font-mono tabular-nums text-[#0F172A]">--:--</div>
+            <div class="p-3 rounded-xl border border-[#E4E2DC] bg-[#F9F8F6] text-center">
+              <div class="text-[11px] font-medium text-[#71717A]">Maghrib</div>
+              <div id="adzanTimeMaghrib" class="mt-0.5 text-sm font-bold font-mono tabular-nums text-[#18181B]">--:--</div>
             </div>
-            <div class="p-2.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] text-center col-span-2 sm:col-span-1">
-              <div class="text-[11px] font-medium text-[#64748B]">Isya</div>
-              <div id="adzanTimeIsya" class="mt-0.5 text-sm font-bold font-mono tabular-nums text-[#0F172A]">--:--</div>
+            <div class="p-3 rounded-xl border border-[#E4E2DC] bg-[#F9F8F6] text-center col-span-2 sm:col-span-1">
+              <div class="text-[11px] font-medium text-[#71717A]">Isya</div>
+              <div id="adzanTimeIsya" class="mt-0.5 text-sm font-bold font-mono tabular-nums text-[#18181B]">--:--</div>
             </div>
           </div>
         </div>
 
-        <div class="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden">
+        <div class="bg-white border border-[#E4E2DC] rounded-2xl overflow-hidden">
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
               <thead>
-                <tr class="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#64748B]">
+                <tr class="border-b border-[#E4E2DC] bg-[#F9F8F6] text-xs font-semibold text-[#71717A]">
                   <th class="py-3 px-4">Nama Grup</th>
                   <th class="py-3 px-4 text-right">Anggota</th>
                   <th class="py-3 px-3 text-center">Adzan</th>
@@ -776,8 +844,8 @@
                   <th class="py-3 px-3 text-center">Gambar</th>
                 </tr>
               </thead>
-              <tbody id="groupsTableBody" class="divide-y divide-[#F1F5F9] text-sm">
-                <tr><td colspan="9" class="py-8 text-center text-[#64748B]">Memuat daftar grup...</td></tr>
+              <tbody id="groupsTableBody" class="divide-y divide-[#F0EEE9] text-sm">
+                <tr><td colspan="9" class="py-8 text-center text-[#71717A]">Memuat daftar grup...</td></tr>
               </tbody>
             </table>
           </div>
@@ -785,45 +853,45 @@
       </section>
 
       <!-- TAB 4: BROADCAST -->
-      <section id="tab-broadcast" class="hidden space-y-5">
+      <section id="tab-broadcast" class="hidden space-y-6">
         <div>
-          <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Broadcast Grup</h1>
-          <p class="mt-1 text-sm text-[#64748B]">Kirim pengumuman ke seluruh grup atau pilih satu grup target dengan jeda aman.</p>
+          <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">Broadcast Grup</h1>
+          <p class="mt-1 text-sm text-[#52525B]">Kirim pengumuman ke seluruh grup atau pilih satu grup target dengan jeda aman.</p>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div class="lg:col-span-7 bg-white border border-[#E2E8F0] rounded-xl p-5 space-y-4">
+          <div class="lg:col-span-7 bg-white border border-[#E4E2DC] rounded-2xl p-5 sm:p-6 space-y-4">
             <div>
-              <label for="bcTarget" class="block text-xs font-semibold text-[#475569] mb-1.5">Target Pengiriman</label>
-              <select id="bcTarget" class="w-full px-3.5 py-2 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10">
+              <label for="bcTarget" class="block text-xs font-semibold text-[#3F3F46] mb-1.5">Target Pengiriman</label>
+              <select id="bcTarget" class="w-full px-3.5 py-2 text-sm bg-[#F9F8F6] border border-[#E4E2DC] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25">
                 <option value="ALL">Semua Grup Terdaftar</option>
               </select>
             </div>
             <div>
-              <label for="bcMessage" class="block text-xs font-semibold text-[#475569] mb-1.5">Isi Pesan Broadcast</label>
-              <textarea id="bcMessage" rows="6" placeholder="Tulis pengumuman yang akan dikirim ke grup..." class="w-full px-3.5 py-2.5 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10"></textarea>
+              <label for="bcMessage" class="block text-xs font-semibold text-[#3F3F46] mb-1.5">Isi Pesan Broadcast</label>
+              <textarea id="bcMessage" rows="6" placeholder="Tulis pengumuman yang akan dikirim ke grup..." class="w-full px-3.5 py-2.5 text-sm bg-[#F9F8F6] border border-[#E4E2DC] rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25"></textarea>
             </div>
             <div class="flex items-center gap-3">
-              <button onclick="sendBroadcast()" class="px-4 py-2 text-xs font-semibold text-white bg-[#0F172A] hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0">
+              <button onclick="sendBroadcast()" class="px-4 py-2 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg transition-colors whitespace-nowrap shrink-0">
                 Kirim Broadcast
               </button>
-              <button onclick="stopBroadcast()" class="px-4 py-2 text-xs font-semibold text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg transition-colors whitespace-nowrap shrink-0">
+              <button onclick="stopBroadcast()" class="px-4 py-2 text-xs font-semibold text-[#B91C1C] bg-white border border-[#E4E2DC] hover:bg-red-50 rounded-lg transition-colors whitespace-nowrap shrink-0">
                 Hentikan Broadcast
               </button>
             </div>
-            <div id="bcNotice" class="text-xs text-[#64748B] hidden"></div>
+            <div id="bcNotice" class="text-xs text-[#71717A] hidden"></div>
           </div>
 
-          <div class="lg:col-span-5 bg-white border border-[#E2E8F0] rounded-xl p-5 space-y-4">
-            <h2 class="text-base font-semibold text-[#0F172A]">Progres Pengiriman</h2>
-            <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
-              <div id="bcPageBar" class="h-full bg-[#16A34A] transition-all duration-300" style="width: 0%"></div>
+          <div class="lg:col-span-5 bg-white border border-[#E4E2DC] rounded-2xl p-5 sm:p-6 space-y-4">
+            <h2 class="font-display text-base font-bold text-[#18181B]">Progres Pengiriman</h2>
+            <div class="w-full h-3 bg-[#ECEAE4] rounded-full overflow-hidden">
+              <div id="bcPageBar" class="h-full bg-[#15803D] transition-all duration-300" style="width: 0%"></div>
             </div>
-            <div class="flex items-center justify-between text-sm font-medium text-[#0F172A] tabular-nums">
+            <div class="flex items-center justify-between text-sm font-medium text-[#18181B] tabular-nums">
               <span id="bcPageLabel">0 dari 0 grup</span>
               <span id="bcPagePct">0%</span>
             </div>
-            <p class="text-xs text-[#64748B] leading-relaxed">
+            <p class="text-xs text-[#71717A] leading-relaxed">
               Setiap pesan dikirim dengan jeda 2,5 detik antar grup untuk mencegah pembatasan akun WhatsApp.
             </p>
           </div>
@@ -831,15 +899,15 @@
       </section>
 
       <!-- TAB 5: LOG AKTIVITAS -->
-      <section id="tab-log" class="hidden space-y-5">
+      <section id="tab-log" class="hidden space-y-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Log Aktivitas</h1>
-            <p class="mt-1 text-sm text-[#64748B]">Pantau log real-time dari proses bot, Stevia AI, TTS, dan handler pesan.</p>
+            <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">Log Aktivitas</h1>
+            <p class="mt-1 text-sm text-[#52525B]">Pantau log real-time dari proses bot, Stevia AI, TTS, dan handler pesan.</p>
           </div>
           <div class="flex items-center gap-2.5">
-            <input id="logSearch" type="text" oninput="renderFullLogs()" placeholder="Filter kata di log..." class="px-3.5 py-2 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10 w-full sm:w-64" />
-            <button onclick="loadLogs()" class="px-3.5 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0">
+            <input id="logSearch" type="text" oninput="renderFullLogs()" placeholder="Filter kata di log..." class="px-3.5 py-2 text-sm bg-white border border-[#E4E2DC] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 w-full sm:w-64" />
+            <button onclick="loadLogs()" class="px-3.5 py-2 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg whitespace-nowrap shrink-0">
               Muat Log
             </button>
           </div>
@@ -847,26 +915,24 @@
 
         <div id="logFilterBar" class="flex flex-wrap items-center gap-1.5"></div>
 
-        <div id="fullLogsBox" class="bg-[#0B1120] text-slate-200 font-mono text-xs leading-6 rounded-xl p-5 h-[540px] overflow-y-auto space-y-0.5 border border-slate-800">
-          <div class="text-slate-400">Memuat log...</div>
+        <div id="fullLogsBox" class="bg-[#111315] text-zinc-200 font-mono text-xs leading-6 rounded-2xl p-5 h-[540px] overflow-y-auto space-y-0.5 border border-[#272A2E]">
+          <div class="text-zinc-400">Memuat log...</div>
         </div>
       </section>
 
       <!-- TAB 6: DAFTAR PERINTAH -->
-      <section id="tab-perintah" class="hidden space-y-5">
+      <section id="tab-perintah" class="hidden space-y-6">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Daftar Perintah Bot</h1>
-            <p class="mt-1 text-sm text-[#64748B]">Klik salin untuk menyalin perintah ke clipboard dan tempel di WhatsApp.</p>
+            <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">Daftar Perintah Bot</h1>
+            <p class="mt-1 text-sm text-[#52525B]">Klik salin untuk menyalin perintah ke clipboard dan tempel di WhatsApp.</p>
           </div>
-          <input id="cmdSearch" type="text" oninput="renderCommands()" placeholder="Cari perintah atau kategori..." class="px-3.5 py-2 text-sm bg-white border border-[#E2E8F0] rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900/10 w-full sm:w-72" />
+          <input id="cmdSearch" type="text" oninput="renderCommands()" placeholder="Cari perintah atau kategori..." class="px-3.5 py-2 text-sm bg-white border border-[#E4E2DC] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 w-full sm:w-72" />
         </div>
 
         <div id="cmdCategoryTabs" class="flex flex-wrap gap-1.5"></div>
 
-        <div id="commandsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-          <!-- Populated dynamically -->
-        </div>
+        <div id="commandsGrid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5"></div>
       </section>
 
     </main>
@@ -911,9 +977,9 @@
       if (!container) return;
       const el = document.createElement('div');
       const tone = type === 'error'
-        ? 'bg-[#DC2626] text-white'
-        : (type === 'warning' ? 'bg-[#D97706] text-white' : 'bg-[#0F172A] text-white');
-      el.className = `pointer-events-auto px-4 py-2.5 rounded-lg text-xs font-medium shadow-md border border-black/10 transition-opacity duration-200 ${tone}`;
+        ? 'bg-[#B91C1C] text-white'
+        : (type === 'warning' ? 'bg-[#B45309] text-white' : 'bg-[#16181A] text-white');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl text-xs font-medium shadow-md border border-black/10 transition-opacity duration-200 ${tone}`;
       el.textContent = message;
       container.appendChild(el);
       setTimeout(() => {
@@ -963,7 +1029,7 @@
       document.querySelectorAll('#navMenu .nav-item').forEach(btn => {
         const active = btn.dataset.tab === tab;
         btn.className = `nav-item w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-          active ? 'bg-[#0F172A] text-white' : 'text-[#475569] hover:bg-slate-100 hover:text-[#0F172A]'
+          active ? 'bg-white/10 text-white' : 'text-zinc-400 hover:bg-white/5 hover:text-white'
         }`;
       });
 
@@ -1160,13 +1226,13 @@
       if (mainLinkMode === 'pairing') {
         qrBox?.classList.add('hidden');
         pairBox?.classList.remove('hidden');
-        if (qrBtn) qrBtn.className = 'px-2.5 py-1 text-xs font-medium rounded-md text-[#64748B] hover:text-[#0F172A] transition-colors';
-        if (pairBtn) pairBtn.className = 'px-2.5 py-1 text-xs font-medium rounded-md bg-white text-[#0F172A] transition-colors';
+        if (qrBtn) qrBtn.className = 'px-2.5 py-1 text-xs font-medium rounded-lg text-[#52525B] hover:text-[#18181B] transition-colors';
+        if (pairBtn) pairBtn.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg bg-white text-[#18181B] shadow-sm transition-colors';
       } else {
         qrBox?.classList.remove('hidden');
         pairBox?.classList.add('hidden');
-        if (qrBtn) qrBtn.className = 'px-2.5 py-1 text-xs font-medium rounded-md bg-white text-[#0F172A] transition-colors';
-        if (pairBtn) pairBtn.className = 'px-2.5 py-1 text-xs font-medium rounded-md text-[#64748B] hover:text-[#0F172A] transition-colors';
+        if (qrBtn) qrBtn.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg bg-white text-[#18181B] shadow-sm transition-colors';
+        if (pairBtn) pairBtn.className = 'px-2.5 py-1 text-xs font-medium rounded-lg text-[#52525B] hover:text-[#18181B] transition-colors';
       }
     }
 
@@ -1203,33 +1269,33 @@
         const toggleBtn = document.getElementById('toggleBotBtn');
         if (data.botActive) {
           botStatusEl.textContent = 'Aktif';
-          botStatusEl.className = 'mt-2 text-2xl font-bold text-[#16A34A]';
+          botStatusEl.className = 'mt-2 font-display text-2xl font-bold text-[#15803D]';
           toggleBtn.textContent = 'Hentikan Bot';
-          toggleBtn.className = 'inline-flex items-center px-4 py-2 text-xs font-semibold text-white bg-[#DC2626] hover:bg-[#B91C1C] rounded-lg transition-colors whitespace-nowrap shrink-0';
+          toggleBtn.className = 'inline-flex items-center px-4 py-2 text-xs font-semibold text-white bg-[#B91C1C] hover:bg-[#991B1B] rounded-lg transition-colors whitespace-nowrap shrink-0';
         } else {
           botStatusEl.textContent = 'Nonaktif';
-          botStatusEl.className = 'mt-2 text-2xl font-bold text-[#DC2626]';
+          botStatusEl.className = 'mt-2 font-display text-2xl font-bold text-[#B91C1C]';
           toggleBtn.textContent = 'Jalankan Bot';
-          toggleBtn.className = 'inline-flex items-center px-4 py-2 text-xs font-semibold text-white bg-[#16A34A] hover:bg-[#15803D] rounded-lg transition-colors whitespace-nowrap shrink-0';
+          toggleBtn.className = 'inline-flex items-center px-4 py-2 text-xs font-semibold text-white bg-[#15803D] hover:bg-[#166534] rounded-lg transition-colors whitespace-nowrap shrink-0';
         }
 
         const waEl = document.getElementById('kpiWaStatus');
         const waSubEl = document.getElementById('kpiWaSub');
         if (data.whatsappConnected) {
           waEl.textContent = 'Terhubung';
-          waEl.className = 'mt-2 text-2xl font-bold text-[#16A34A]';
+          waEl.className = 'mt-2 font-display text-2xl font-bold text-[#15803D]';
           waSubEl.textContent = `Akun: ${data.accountName || '-'}`;
         } else if (data.qrDataUrl) {
           waEl.textContent = 'Siap Scan QR';
-          waEl.className = 'mt-2 text-2xl font-bold text-[#D97706]';
+          waEl.className = 'mt-2 font-display text-2xl font-bold text-[#B45309]';
           waSubEl.textContent = data.lastDisconnectReason || 'Menunggu scan QR';
         } else if (data.botActive) {
-          waEl.textContent = 'Menghubungkan...';
-          waEl.className = 'mt-2 text-2xl font-bold text-[#D97706]';
+          waEl.textContent = 'Menghubungkan';
+          waEl.className = 'mt-2 font-display text-2xl font-bold text-[#B45309]';
           waSubEl.textContent = data.lastDisconnectReason || 'Memulai koneksi WhatsApp...';
         } else {
           waEl.textContent = 'Terputus';
-          waEl.className = 'mt-2 text-2xl font-bold text-[#64748B]';
+          waEl.className = 'mt-2 font-display text-2xl font-bold text-[#71717A]';
           waSubEl.textContent = data.lastDisconnectReason || 'Akun: -';
         }
         document.getElementById('kpiGroups').textContent = Number(data.totalGroups || 0).toLocaleString('id-ID');
@@ -1241,7 +1307,7 @@
           document.getElementById('sidebarModel').textContent = activeModel;
           const aiModelEl = document.getElementById('kpiAiModel');
           aiModelEl.textContent = activeModel;
-          aiModelEl.className = `mt-2 text-xl font-bold font-mono truncate ${data.stevia.aiOnline ? 'text-[#0F172A]' : 'text-[#D97706]'}`;
+          aiModelEl.className = `mt-2 text-xl font-bold font-mono truncate ${data.stevia.aiOnline ? 'text-[#18181B]' : 'text-[#B45309]'}`;
           document.getElementById('kpiAiSub').textContent = `${data.stevia.aiOnline ? 'Ollama Online' : 'Ollama Offline'} · ${data.stevia.ttsLabel || 'TTS'}`;
         }
 
@@ -1253,7 +1319,7 @@
             if (b >= 1024 ** 2) return `${Math.round(b / 1024 ** 2)} MB`;
             return `${Math.round(b / 1024)} KB`;
           };
-          const barColor = (pct) => (pct >= 90 ? 'bg-[#DC2626]' : (pct >= 70 ? 'bg-[#D97706]' : 'bg-[#0F172A]'));
+          const barColor = (pct) => (pct >= 90 ? 'bg-[#B91C1C]' : (pct >= 70 ? 'bg-[#B45309]' : 'bg-[#0F766E]'));
 
           const ram = data.system.ram || {};
           const ramPct = Number(ram.usedPercent) || 0;
@@ -1300,25 +1366,25 @@
         const qrPanel = document.getElementById('qrPanelBox');
         if (data.whatsappConnected) {
           qrPanel.innerHTML = `
-            <div class="w-11 h-11 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-[#16A34A] mb-3">
+            <div class="w-11 h-11 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-[#15803D] mb-3">
               <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
             </div>
-            <div class="text-sm font-semibold text-[#0F172A]">WhatsApp sudah terhubung</div>
-            <p class="mt-1 text-xs text-[#64748B] max-w-xs">Bot aktif melayani chat pribadi, grup, VN, dan downloader.</p>
+            <div class="text-sm font-semibold text-[#18181B]">WhatsApp sudah terhubung</div>
+            <p class="mt-1 text-xs text-[#71717A] max-w-xs">Bot utama aktif melayani chat pribadi, grup, VN, dan downloader.</p>
           `;
         } else if (data.qrDataUrl) {
           qrPanel.innerHTML = `
-            <img src="${data.qrDataUrl}" alt="QR Code WhatsApp" class="w-48 h-48 bg-white p-2 rounded-xl border border-[#E2E8F0] mb-3" />
-            <div class="text-sm font-semibold text-[#0F172A]">Pindai QR WhatsApp</div>
-            <p class="mt-1 text-xs text-[#64748B] max-w-xs">Buka WhatsApp di HP → Perangkat Tertaut → Tautkan Perangkat.</p>
+            <img src="${data.qrDataUrl}" alt="QR Code WhatsApp" class="w-48 h-48 bg-white p-2 rounded-xl border border-[#E4E2DC] mb-3" />
+            <div class="text-sm font-semibold text-[#18181B]">Pindai QR WhatsApp</div>
+            <p class="mt-1 text-xs text-[#71717A] max-w-xs">Buka WhatsApp di HP → Perangkat Tertaut → Tautkan Perangkat.</p>
           `;
         } else {
           qrPanel.innerHTML = `
-            <div class="w-11 h-11 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center text-[#D97706] mb-3">
+            <div class="w-11 h-11 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center text-[#B45309] mb-3">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
             </div>
-            <div class="text-sm font-semibold text-[#0F172A]">${data.botActive ? 'Menunggu QR dari WhatsApp...' : 'Bot sedang nonaktif'}</div>
-            <p class="mt-1 text-xs text-[#64748B] max-w-xs">${data.botActive ? 'QR akan muncul otomatis dalam beberapa detik, atau pindah ke tab Kode Pairing.' : 'Klik tombol Jalankan Bot di kanan atas untuk memulai koneksi.'}</p>
+            <div class="text-sm font-semibold text-[#18181B]">${data.botActive ? 'Menunggu QR dari WhatsApp...' : 'Bot sedang nonaktif'}</div>
+            <p class="mt-1 text-xs text-[#71717A] max-w-xs">${data.botActive ? 'QR akan muncul otomatis dalam beberapa detik, atau pindah ke tab Kode Pairing.' : 'Klik tombol Jalankan Bot di kanan atas untuk memulai koneksi.'}</p>
           `;
         }
 
@@ -1327,10 +1393,10 @@
         servicesEl.innerHTML = (data.services || []).map(s => `
           <div class="py-3 flex items-center justify-between gap-4">
             <div class="min-w-0">
-              <div class="text-sm font-medium text-[#0F172A]">${escapeHtml(s.name)}</div>
-              <div class="text-xs text-[#64748B]">${escapeHtml(s.description)}</div>
+              <div class="text-sm font-medium text-[#18181B]">${escapeHtml(s.name)}</div>
+              <div class="text-xs text-[#71717A]">${escapeHtml(s.description)}</div>
             </div>
-            <span class="text-xs font-semibold whitespace-nowrap shrink-0 ${s.ready ? 'text-[#16A34A]' : 'text-[#D97706]'}">
+            <span class="text-xs font-semibold whitespace-nowrap shrink-0 ${s.ready ? 'text-[#15803D]' : 'text-[#B45309]'}">
               ${s.ready ? 'Siap' : 'Offline'}
             </span>
           </div>
@@ -1353,7 +1419,7 @@
         const logsContainer = document.getElementById('overviewLogs');
         logsContainer.innerHTML = logLines.length
           ? logLines.map(line => `<div class="break-all">${escapeHtml(line)}</div>`).join('')
-          : '<div class="text-slate-400">Belum ada aktivitas tercatat.</div>';
+          : '<div class="text-zinc-400">Belum ada aktivitas tercatat.</div>';
         logsContainer.scrollTop = logsContainer.scrollHeight;
 
       } catch (err) {
@@ -1416,11 +1482,11 @@
       document.getElementById('steviaEngineModel').textContent = eng.activeModel || '-';
       const stateEl = document.getElementById('steviaEngineAiState');
       stateEl.textContent = eng.aiOnline ? 'Ollama aktif dan siap menjawab chat' : 'Ollama belum terhubung (cek service Ollama di VPS)';
-      stateEl.className = `mt-1 text-xs ${eng.aiOnline ? 'text-[#16A34A]' : 'text-[#D97706]'}`;
+      stateEl.className = `mt-1 text-xs ${eng.aiOnline ? 'text-[#15803D]' : 'text-[#B45309]'}`;
       document.getElementById('steviaEngineTts').textContent = eng.ttsLabel || '-';
       const sttEl = document.getElementById('steviaEngineStt');
       sttEl.textContent = eng.sttAvailable ? eng.sttEngine : 'Belum aktif';
-      sttEl.className = `mt-1 text-sm font-semibold ${eng.sttAvailable ? 'text-[#0F172A]' : 'text-[#64748B]'}`;
+      sttEl.className = `mt-1.5 text-sm font-semibold ${eng.sttAvailable ? 'text-[#18181B]' : 'text-[#71717A]'}`;
     }
 
     function renderSteviaProactiveStrip() {
@@ -1434,10 +1500,10 @@
       if (countEl) countEl.textContent = Number(cachedStevia.proactiveContacts || 0);
       if (badge) {
         badge.textContent = enabled ? 'Aktif' : 'Nonaktif';
-        badge.className = `px-2 py-0.5 text-[11px] font-medium rounded-md ${enabled ? 'bg-green-50 text-[#16A34A]' : 'bg-slate-100 text-[#64748B]'}`;
+        badge.className = `text-xs font-semibold ${enabled ? 'text-[#15803D]' : 'text-[#71717A]'}`;
       }
       if (btn) {
-        btn.className = `w-11 h-6 rounded-full transition-colors relative inline-flex items-center px-0.5 ${enabled ? 'bg-[#16A34A]' : 'bg-slate-200'}`;
+        btn.className = `w-11 h-6 rounded-full transition-colors relative inline-flex items-center px-0.5 ${enabled ? 'bg-[#0F766E]' : 'bg-[#D4D2CC]'}`;
       }
       if (knob) {
         knob.className = `w-5 h-5 rounded-full bg-white shadow transition-transform ${enabled ? 'translate-x-5' : 'translate-x-0'}`;
@@ -1460,7 +1526,7 @@
       );
 
       if (!chats.length) {
-        tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-[#64748B]">Belum ada grup atau chat aktif yang terdaftar.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-[#71717A]">Belum ada grup atau chat aktif yang terdaftar.</td></tr>`;
         return;
       }
 
@@ -1495,14 +1561,14 @@
           : `${cid}${c.size ? ` · ${c.size} anggota` : ''}`;
 
         return `
-          <tr class="hover:bg-slate-50/70">
+          <tr class="hover:bg-[#F9F8F6] transition-colors">
             <td class="py-3 px-4 min-w-[200px]">
-              <div class="font-medium text-[#0F172A]">${escapeHtml(c.name || c.id)}</div>
-              <div class="text-xs ${c.type === 'private_global' ? 'text-[#64748B]' : 'font-mono text-[#64748B]'} truncate max-w-[240px]">${subText}</div>
+              <div class="font-medium text-[#18181B]">${escapeHtml(c.name || c.id)}</div>
+              <div class="text-xs ${c.type === 'private_global' ? 'text-[#71717A]' : 'font-mono text-[#71717A]'} truncate max-w-[240px]">${subText}</div>
             </td>
             <td class="py-3 px-3 text-center">
               <button onclick="updateSteviaPref('${cid}', { autoReply: ${!autoOn} })"
-                class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${autoOn ? 'bg-[#16A34A]' : 'bg-slate-200'}"
+                class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${autoOn ? 'bg-[#0F766E]' : 'bg-[#D4D2CC]'}"
                 title="Auto Balas Stevia">
                 <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${autoOn ? 'translate-x-5' : 'translate-x-0'}"></span>
               </button>
@@ -1510,21 +1576,21 @@
             <td class="py-3 px-3 text-center">
               ${c.type === 'group' ? `
                 <button onclick="updateSteviaPref('${cid}', { nimbrung: ${!nimbrungOn} })"
-                  class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${nimbrungOn ? 'bg-[#16A34A]' : 'bg-slate-200'}"
+                  class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${nimbrungOn ? 'bg-[#0F766E]' : 'bg-[#D4D2CC]'}"
                   title="Nimbrung Otomatis">
                   <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${nimbrungOn ? 'translate-x-5' : 'translate-x-0'}"></span>
                 </button>
-              ` : '<span class="text-xs text-[#94A3B8]">-</span>'}
+              ` : '<span class="text-xs text-[#A1A1AA]">-</span>'}
             </td>
             <td class="py-3 px-3 text-center">
               <button onclick="updateSteviaPref('${cid}', { expressiveMode: ${!expressiveOn} })"
-                class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${expressiveOn ? 'bg-[#16A34A]' : 'bg-slate-200'}"
+                class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${expressiveOn ? 'bg-[#0F766E]' : 'bg-[#D4D2CC]'}"
                 title="Reaksi Emoji & Stiker Ekspresif">
                 <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${expressiveOn ? 'translate-x-5' : 'translate-x-0'}"></span>
               </button>
             </td>
             <td class="py-3 px-3">
-              <select onchange="updateSteviaPref('${cid}', { replyMode: this.value })" class="px-2.5 py-1.5 text-xs bg-white border border-[#E2E8F0] rounded-lg focus:outline-none">
+              <select onchange="updateSteviaPref('${cid}', { replyMode: this.value })" class="px-2.5 py-1.5 text-xs bg-white border border-[#E4E2DC] rounded-lg focus:outline-none">
                 <option value="auto" ${p.replyMode === 'auto' ? 'selected' : ''}>Auto (1 VN : 4 Chat)</option>
                 <option value="auto_1_2" ${p.replyMode === 'auto_1_2' ? 'selected' : ''}>Auto (1 VN : 2 Chat)</option>
                 <option value="chat" ${p.replyMode === 'chat' ? 'selected' : ''}>Selalu Chat</option>
@@ -1532,23 +1598,23 @@
               </select>
             </td>
             <td class="py-3 px-3">
-              <select onchange="updateSteviaPref('${cid}', { mood: this.value })" class="px-2.5 py-1.5 text-xs bg-white border border-[#E2E8F0] rounded-lg focus:outline-none">
+              <select onchange="updateSteviaPref('${cid}', { mood: this.value })" class="px-2.5 py-1.5 text-xs bg-white border border-[#E4E2DC] rounded-lg focus:outline-none">
                 ${moods.map(m => `<option value="${escapeHtml(m.id)}" ${p.mood === m.id ? 'selected' : ''}>${escapeHtml(m.label)}</option>`).join('')}
               </select>
             </td>
             <td class="py-3 px-3">
-              <select onchange="updateSteviaPref('${cid}', { speakerId: this.value === '' ? null : Number(this.value) })" class="px-2.5 py-1.5 text-xs bg-white border border-[#E2E8F0] rounded-lg focus:outline-none max-w-[165px]">
+              <select onchange="updateSteviaPref('${cid}', { speakerId: this.value === '' ? null : Number(this.value) })" class="px-2.5 py-1.5 text-xs bg-white border border-[#E4E2DC] rounded-lg focus:outline-none max-w-[165px]">
                 <option value="" ${spkVal === '' ? 'selected' : ''}>Default</option>
                 ${speakers.map(sp => `<option value="${sp.id}" ${spkVal === String(sp.id) ? 'selected' : ''}>#${sp.id} ${escapeHtml(sp.label)}</option>`).join('')}
               </select>
             </td>
             <td class="py-3 px-3">
-              <select onchange="updateSteviaPref('${cid}', { speechSpeed: this.value === '' ? null : Number(this.value) })" class="px-2.5 py-1.5 text-xs bg-white border border-[#E2E8F0] rounded-lg focus:outline-none">
+              <select onchange="updateSteviaPref('${cid}', { speechSpeed: this.value === '' ? null : Number(this.value) })" class="px-2.5 py-1.5 text-xs bg-white border border-[#E4E2DC] rounded-lg focus:outline-none">
                 ${speeds.map(sp => `<option value="${sp.val}" ${speedVal === sp.val ? 'selected' : ''}>${sp.label}</option>`).join('')}
               </select>
             </td>
             <td class="py-3 px-4 text-right">
-              <button onclick="resetSteviaHistory('${cid}')" class="px-2.5 py-1.5 text-xs font-medium text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg transition-colors whitespace-nowrap shrink-0">
+              <button onclick="resetSteviaHistory('${cid}')" class="px-2.5 py-1.5 text-xs font-medium text-[#B91C1C] bg-white border border-[#E4E2DC] hover:bg-red-50 rounded-lg transition-colors whitespace-nowrap shrink-0">
                 Reset Chat
               </button>
             </td>
@@ -1562,7 +1628,7 @@
       if (!container) return;
       const list = cachedStevia.blockedCallers || [];
       if (!list.length) {
-        container.innerHTML = `<div class="py-6 text-center text-xs text-[#64748B] border border-dashed border-[#E2E8F0] rounded-lg">Belum ada nomor yang terblokir akibat spam call.</div>`;
+        container.innerHTML = `<div class="py-6 text-center text-xs text-[#71717A] border border-dashed border-[#E4E2DC] rounded-xl">Belum ada nomor yang terblokir akibat spam call.</div>`;
         return;
       }
       container.innerHTML = list.map(item => {
@@ -1570,12 +1636,12 @@
         const title = item.name ? `${escapeHtml(item.name)} (+${escapeHtml(item.number || '')})` : `+${escapeHtml(item.number || item.jid)}`;
         const when = item.blockedAt ? new Date(item.blockedAt).toLocaleString('id-ID') : '-';
         return `
-          <div class="flex items-center justify-between gap-3 p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC]">
+          <div class="flex items-center justify-between gap-3 p-3 rounded-xl border border-[#E4E2DC] bg-[#F9F8F6]">
             <div class="min-w-0">
-              <div class="text-xs font-semibold text-[#0F172A] truncate">${title}</div>
-              <div class="mt-0.5 text-[11px] text-[#64748B] truncate">${escapeHtml(item.reason || 'Spam call')} · ${escapeHtml(when)}</div>
+              <div class="text-xs font-semibold text-[#18181B] truncate">${title}</div>
+              <div class="mt-0.5 text-[11px] text-[#71717A] truncate">${escapeHtml(item.reason || 'Spam call')} · ${escapeHtml(when)}</div>
             </div>
-            <button onclick="unblockSteviaCaller('${jid}')" class="px-2.5 py-1.5 text-xs font-medium text-[#16A34A] bg-white border border-[#E2E8F0] hover:bg-green-50 rounded-lg transition-colors whitespace-nowrap shrink-0">
+            <button onclick="unblockSteviaCaller('${jid}')" class="px-2.5 py-1.5 text-xs font-semibold text-[#15803D] bg-white border border-[#E4E2DC] hover:bg-emerald-50 rounded-lg transition-colors whitespace-nowrap shrink-0">
               Buka Blokir
             </button>
           </div>
@@ -1644,14 +1710,14 @@
       document.querySelectorAll('.vncat-btn').forEach(btn => {
         const isActive = btn.getAttribute('data-vncat') === activeVnCacheFilter;
         btn.className = isActive
-          ? 'vncat-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-[#0F172A] text-white transition-colors'
-          : 'vncat-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 text-[#475569] hover:bg-slate-200 transition-colors';
+          ? 'vncat-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#0F766E] text-white transition-colors'
+          : 'vncat-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-[#ECEAE4] text-[#52525B] hover:text-[#18181B] transition-colors';
       });
       document.querySelectorAll('[data-vncat-tile]').forEach(tile => {
         const isActive = tile.getAttribute('data-vncat-tile') === activeVnCacheFilter;
         tile.className = isActive
-          ? 'text-left p-3 rounded-lg border-2 border-[#0F172A] bg-slate-50 transition-colors'
-          : 'text-left p-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-slate-100 transition-colors';
+          ? 'text-left p-3.5 rounded-xl border-2 border-[#0F766E] bg-white transition-colors'
+          : 'text-left p-3.5 rounded-xl border border-[#E4E2DC] bg-[#F9F8F6] hover:bg-[#ECEAE4] transition-colors';
       });
       const clearActiveBtn = document.getElementById('vnCacheClearActiveBtn');
       if (clearActiveBtn) {
@@ -1736,7 +1802,7 @@
       });
 
       if (!filtered.length) {
-        container.innerHTML = `<div class="py-8 text-center text-xs text-[#64748B]">Tidak ada file cache VN${q ? ' yang cocok dengan pencarian' : ' di kategori ini'}.</div>`;
+        container.innerHTML = `<div class="py-8 text-center text-xs text-[#71717A]">Tidak ada file cache VN${q ? ' yang cocok dengan pencarian' : ' di kategori ini'}.</div>`;
         return;
       }
 
@@ -1746,23 +1812,23 @@
         const safeUrlAttr = escapeHtml(item.url).replace(/'/g, '&#39;');
         const metaLine = `${escapeHtml(item.categoryLabel)} · ${fmtVnBytes(item.size)} · ${escapeHtml(fmtVnDate(item.mtimeMs))}`;
         return `
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-3 hover:bg-[#F8FAFC] transition-colors">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-3 hover:bg-[#F9F8F6] transition-colors">
             <div class="min-w-0 flex-1">
-              <div class="text-xs font-semibold text-[#0F172A] truncate" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div>
-              <div class="mt-0.5 text-[11px] text-[#64748B] truncate">${metaLine} · <span class="font-mono text-[10px]">${escapeHtml(item.filename)}</span></div>
+              <div class="text-xs font-semibold text-[#18181B] truncate" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</div>
+              <div class="mt-0.5 text-[11px] text-[#71717A] truncate">${metaLine} · <span class="font-mono text-[10px]">${escapeHtml(item.filename)}</span></div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onclick="togglePlayVnCache('${safeIdAttr}', '${safeUrlAttr}')"
-                class="px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${isPlaying ? 'bg-[#0F172A] text-white border-[#0F172A]' : 'bg-white text-[#0F172A] border-[#E2E8F0] hover:bg-slate-50'}"
+                class="px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${isPlaying ? 'bg-[#0F766E] text-white border-[#0F766E]' : 'bg-white text-[#18181B] border-[#E4E2DC] hover:bg-[#F4F3EF]'}"
               >
                 ${isPlaying ? 'Berhenti' : 'Putar'}
               </button>
               <button
                 type="button"
                 onclick="deleteSingleVnCache('${safeIdAttr}')"
-                class="px-2.5 py-1.5 text-xs font-medium text-[#DC2626] bg-white border border-[#E2E8F0] hover:bg-red-50 rounded-lg transition-colors whitespace-nowrap"
+                class="px-3 py-1.5 text-xs font-medium text-[#B91C1C] bg-white border border-[#E4E2DC] hover:bg-red-50 rounded-lg transition-colors whitespace-nowrap"
               >
                 Hapus
               </button>
@@ -1787,7 +1853,7 @@
       } catch (err) {
         const container = document.getElementById('vnCacheListContainer');
         if (container) {
-          container.innerHTML = `<div class="py-8 text-center text-xs text-[#DC2626]">Gagal memuat daftar cache VN: ${escapeHtml(err?.message || 'Error')}</div>`;
+          container.innerHTML = `<div class="py-8 text-center text-xs text-[#B91C1C]">Gagal memuat daftar cache VN: ${escapeHtml(err?.message || 'Error')}</div>`;
         }
         if (!silent) showToast(err?.message || 'Gagal memuat daftar cache VN.', 'error');
       }
@@ -1957,7 +2023,7 @@
       const tbody = document.getElementById('groupsTableBody');
 
       if (!filtered.length) {
-        tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-[#64748B]">Tidak ada grup yang cocok.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-[#71717A]">Tidak ada grup yang cocok.</td></tr>`;
         return;
       }
 
@@ -1968,7 +2034,7 @@
           return `
             <td class="py-3 px-3 text-center">
               <button onclick="toggleGroupSetting('${escapeHtml(g.id)}', '${k}', ${!checked})"
-                class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${checked ? 'bg-[#16A34A]' : 'bg-slate-200'}"
+                class="w-10 h-5 rounded-full transition-colors relative inline-flex items-center px-0.5 ${checked ? 'bg-[#0F766E]' : 'bg-[#D4D2CC]'}"
                 title="${k === 'adzan' ? 'Adzan Jakarta (WIB)' : k}">
                 <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${checked ? 'translate-x-5' : 'translate-x-0'}"></span>
               </button>
@@ -1976,12 +2042,12 @@
           `;
         }).join('');
         return `
-          <tr class="hover:bg-slate-50/70">
+          <tr class="hover:bg-[#F9F8F6] transition-colors">
             <td class="py-3 px-4">
-              <div class="font-medium text-[#0F172A]">${escapeHtml(g.name || '(Tanpa Nama)')}</div>
-              <div class="text-xs font-mono text-[#64748B]">${escapeHtml(g.id)}</div>
+              <div class="font-medium text-[#18181B]">${escapeHtml(g.name || '(Tanpa Nama)')}</div>
+              <div class="text-xs font-mono text-[#71717A]">${escapeHtml(g.id)}</div>
             </td>
-            <td class="py-3 px-4 text-right font-mono tabular-nums text-[#0F172A]">${g.size}</td>
+            <td class="py-3 px-4 text-right font-mono tabular-nums text-[#18181B]">${g.size}</td>
             ${toggles}
           </tr>
         `;
@@ -2026,7 +2092,7 @@
 
       if (!message) {
         notice.textContent = 'Masukkan pesan broadcast terlebih dahulu.';
-        notice.className = 'text-xs text-[#D97706]';
+        notice.className = 'text-xs text-[#B45309]';
         return;
       }
 
@@ -2038,17 +2104,17 @@
         });
         if (data.ok) {
           notice.textContent = 'Broadcast dimulai!';
-          notice.className = 'text-xs text-[#16A34A]';
+          notice.className = 'text-xs text-[#15803D]';
           document.getElementById('bcMessage').value = '';
           showToast('Broadcast dimulai.');
           loadDashboard();
         } else {
           notice.textContent = data.error || 'Gagal mengirim broadcast.';
-          notice.className = 'text-xs text-[#DC2626]';
+          notice.className = 'text-xs text-[#B91C1C]';
         }
       } catch (err) {
         notice.textContent = err?.message || 'Gagal mengirim broadcast.';
-        notice.className = 'text-xs text-[#DC2626]';
+        notice.className = 'text-xs text-[#B91C1C]';
       }
     }
 
@@ -2058,7 +2124,7 @@
         const notice = document.getElementById('bcNotice');
         notice.classList.remove('hidden');
         notice.textContent = 'Broadcast dihentikan.';
-        notice.className = 'text-xs text-[#64748B]';
+        notice.className = 'text-xs text-[#71717A]';
         showToast('Broadcast dihentikan.');
         loadDashboard();
       } catch (err) {
@@ -2089,8 +2155,8 @@
       const bar = document.getElementById('logFilterBar');
       if (bar) {
         bar.innerHTML = filters.map(f => `
-          <button onclick="selectLogFilter('${f}')" class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-            selectedLogFilter === f ? 'bg-[#0F172A] text-white' : 'bg-white border border-[#E2E8F0] text-[#475569] hover:bg-slate-50'
+          <button onclick="selectLogFilter('${f}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+            selectedLogFilter === f ? 'bg-[#0F766E] text-white' : 'bg-white border border-[#E4E2DC] text-[#52525B] hover:bg-[#F9F8F6]'
           }">${f}</button>
         `).join('');
       }
@@ -2107,7 +2173,7 @@
       const box = document.getElementById('fullLogsBox');
       box.innerHTML = lines.length
         ? lines.map(l => `<div class="break-all">${escapeHtml(l)}</div>`).join('')
-        : '<div class="text-slate-400">Tidak ada log yang cocok.</div>';
+        : '<div class="text-zinc-400">Tidak ada log yang cocok.</div>';
       box.scrollTop = box.scrollHeight;
     }
 
@@ -2142,8 +2208,8 @@
     function renderCommands() {
       const cats = ['Semua', ...new Set(cachedCommands.map(c => c.cat))];
       document.getElementById('cmdCategoryTabs').innerHTML = cats.map(c => `
-        <button onclick="selectCmdCategory('${escapeHtml(c)}')" class="px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
-          selectedCmdCategory === c ? 'bg-[#0F172A] text-white' : 'bg-white border border-[#E2E8F0] text-[#475569] hover:bg-slate-50'
+        <button onclick="selectCmdCategory('${escapeHtml(c)}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+          selectedCmdCategory === c ? 'bg-[#0F766E] text-white' : 'bg-white border border-[#E4E2DC] text-[#52525B] hover:bg-[#F9F8F6]'
         }">${escapeHtml(c)}</button>
       `).join('');
 
@@ -2156,21 +2222,21 @@
 
       const grid = document.getElementById('commandsGrid');
       if (!filtered.length) {
-        grid.innerHTML = `<div class="col-span-full py-10 text-center text-sm text-[#64748B] bg-white border border-[#E2E8F0] rounded-xl">Perintah tidak ditemukan.</div>`;
+        grid.innerHTML = `<div class="col-span-full py-10 text-center text-sm text-[#71717A] bg-white border border-[#E4E2DC] rounded-2xl">Perintah tidak ditemukan.</div>`;
         return;
       }
 
       grid.innerHTML = filtered.map(c => `
-        <div class="bg-white border border-[#E2E8F0] rounded-xl p-4 flex flex-col justify-between gap-3">
+        <div class="bg-white border border-[#E4E2DC] rounded-2xl p-4 flex flex-col justify-between gap-3">
           <div>
             <div class="flex items-start justify-between gap-2">
-              <code class="font-mono text-sm font-semibold text-[#0F172A] break-words">${escapeHtml(c.cmd)}</code>
-              <span class="text-[11px] font-medium text-[#64748B] whitespace-nowrap shrink-0">${escapeHtml(c.cat)}</span>
+              <code class="font-mono text-sm font-semibold text-[#18181B] break-words">${escapeHtml(c.cmd)}</code>
+              <span class="text-[11px] font-medium text-[#71717A] whitespace-nowrap shrink-0">${escapeHtml(c.cat)}</span>
             </div>
-            <p class="mt-1.5 text-xs text-[#64748B] leading-relaxed">${escapeHtml(c.desc)}</p>
+            <p class="mt-1.5 text-xs text-[#52525B] leading-relaxed">${escapeHtml(c.desc)}</p>
           </div>
           <div class="flex justify-end">
-            <button onclick="copyCmd('${escapeHtml(c.cmd.split(' ')[0])}', this)" class="px-3 py-1 text-xs font-medium text-[#0F172A] bg-[#F8FAFC] border border-[#E2E8F0] rounded-md hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0">
+            <button onclick="copyCmd('${escapeHtml(c.cmd.split(' ')[0])}', this)" class="px-3 py-1 text-xs font-semibold text-[#18181B] bg-[#F4F3EF] border border-[#E4E2DC] rounded-lg hover:bg-[#ECEAE4] transition-colors whitespace-nowrap shrink-0">
               Salin
             </button>
           </div>
@@ -2182,15 +2248,15 @@
     // TAB: MULTI-BOT OWNER MANAGEMENT
     // ======================
     function formatSubBotStatus(bot) {
-      if (!bot) return { label: 'Offline', color: 'text-[#64748B]', group: 'offline' };
+      if (!bot) return { label: 'Offline', color: 'text-[#71717A]', group: 'offline' };
       if (bot.connected || bot.whatsappConnected || bot.status === 'connected') {
-        return { label: 'Terhubung', color: 'text-[#16A34A]', group: 'connected' };
+        return { label: 'Terhubung', color: 'text-[#15803D]', group: 'connected' };
       }
       if (bot.status === 'pairing' || bot.status === 'qr' || bot.status === 'starting' || bot.status === 'reconnecting') {
         const lbl = bot.status === 'pairing' ? 'Menunggu Pairing' : (bot.status === 'qr' ? 'Menunggu QR' : 'Menghubungkan');
-        return { label: lbl, color: 'text-[#D97706]', group: 'waiting' };
+        return { label: lbl, color: 'text-[#B45309]', group: 'waiting' };
       }
-      return { label: 'Offline', color: 'text-[#64748B]', group: 'offline' };
+      return { label: 'Offline', color: 'text-[#71717A]', group: 'offline' };
     }
 
     async function loadMultiBots(silent = false) {
@@ -2234,8 +2300,8 @@
       document.querySelectorAll('.mbfilter-btn').forEach(btn => {
         const active = btn.getAttribute('data-mbfilter') === multiBotFilter;
         btn.className = active
-          ? 'mbfilter-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-[#0F172A] text-white'
-          : 'mbfilter-btn px-2.5 py-1 text-xs font-medium rounded-lg bg-slate-100 text-[#475569] hover:bg-slate-200';
+          ? 'mbfilter-btn px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#0F766E] text-white'
+          : 'mbfilter-btn px-3 py-1.5 text-xs font-medium rounded-lg bg-[#ECEAE4] text-[#52525B] hover:text-[#18181B]';
       });
       renderMultiBotsTable();
     }
@@ -2254,7 +2320,7 @@
       });
 
       if (!filtered.length) {
-        tbody.innerHTML = `<tr><td colspan="5" class="py-10 text-center text-xs text-[#64748B]">Tidak ada sub-bot yang cocok.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5" class="py-10 text-center text-xs text-[#71717A]">Tidak ada sub-bot yang cocok.</td></tr>`;
         return;
       }
 
@@ -2264,16 +2330,16 @@
         const selected = b.id === selectedMultiBotId;
         const safeId = escapeHtml(b.id).replace(/'/g, '&#39;');
         return `
-          <tr class="${selected ? 'bg-slate-50' : 'hover:bg-slate-50/70'} cursor-pointer" onclick="selectMultiBot('${safeId}')">
+          <tr class="${selected ? 'bg-[#ECEAE4]/60' : 'hover:bg-[#F9F8F6]'} cursor-pointer transition-colors" onclick="selectMultiBot('${safeId}')">
             <td class="py-3 px-4 min-w-[170px]">
-              <div class="text-sm font-medium text-[#0F172A]">${escapeHtml(b.displayName || b.phone)}</div>
-              <div class="text-xs font-mono text-[#64748B]">+${escapeHtml(b.phone)}</div>
+              <div class="text-sm font-medium text-[#18181B]">${escapeHtml(b.displayName || b.phone)}</div>
+              <div class="text-xs font-mono text-[#71717A]">+${escapeHtml(b.phone)}</div>
             </td>
             <td class="py-3 px-3 text-xs font-semibold ${st.color} whitespace-nowrap">${escapeHtml(st.label)}</td>
-            <td class="py-3 px-3 text-right font-mono tabular-nums text-xs text-[#0F172A]">${Number(b.groupsCount || 0)}</td>
-            <td class="py-3 px-3 text-center text-xs font-semibold ${aiOn ? 'text-[#16A34A]' : 'text-[#64748B]'}">${aiOn ? 'Aktif' : 'Mati'}</td>
+            <td class="py-3 px-3 text-right font-mono tabular-nums text-xs text-[#18181B]">${Number(b.groupsCount || 0)}</td>
+            <td class="py-3 px-3 text-center text-xs font-semibold ${aiOn ? 'text-[#15803D]' : 'text-[#71717A]'}">${aiOn ? 'Aktif' : 'Mati'}</td>
             <td class="py-3 px-4 text-right">
-              <button type="button" onclick="event.stopPropagation(); selectMultiBot('${safeId}')" class="px-2.5 py-1 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] rounded-md hover:bg-slate-100 whitespace-nowrap">
+              <button type="button" onclick="event.stopPropagation(); selectMultiBot('${safeId}')" class="px-3 py-1 text-xs font-semibold text-[#18181B] bg-white border border-[#E4E2DC] rounded-lg hover:bg-[#F4F3EF] whitespace-nowrap">
                 Atur
               </button>
             </td>
@@ -2326,18 +2392,18 @@
       if (!isConn && bot.pairingCode) {
         authBox.classList.remove('hidden');
         authBox.innerHTML = `
-          <div class="text-xs font-medium text-[#64748B]">Kode Pairing WhatsApp</div>
-          <div class="inline-flex items-center gap-2 bg-white border border-[#E2E8F0] rounded-lg px-4 py-2">
-            <span class="font-mono text-lg font-bold tracking-widest text-[#0F172A]">${escapeHtml(bot.pairingCode)}</span>
-            <button type="button" onclick="copyTextValue('${escapeHtml(bot.pairingCode).replace(/'/g, '&#39;')}', 'Kode pairing disalin.')" class="px-2 py-1 text-[11px] font-medium bg-[#F8FAFC] border border-[#E2E8F0] rounded hover:bg-slate-100">Salin</button>
+          <div class="text-xs font-medium text-[#71717A]">Kode Pairing WhatsApp</div>
+          <div class="inline-flex items-center gap-2 bg-white border border-[#E4E2DC] rounded-lg px-4 py-2">
+            <span class="font-mono text-lg font-bold tracking-widest text-[#18181B]">${escapeHtml(bot.pairingCode)}</span>
+            <button type="button" onclick="copyTextValue('${escapeHtml(bot.pairingCode).replace(/'/g, '&#39;')}', 'Kode pairing disalin.')" class="px-2.5 py-1 text-[11px] font-semibold bg-[#F4F3EF] border border-[#E4E2DC] rounded hover:bg-[#ECEAE4]">Salin</button>
           </div>
-          <div class="text-[11px] text-[#64748B]">WhatsApp → Perangkat Tertaut → Tautkan dengan Nomor Telepon.</div>
+          <div class="text-[11px] text-[#71717A]">WhatsApp → Perangkat Tertaut → Tautkan dengan Nomor Telepon.</div>
         `;
       } else if (!isConn && bot.qrDataUrl) {
         authBox.classList.remove('hidden');
         authBox.innerHTML = `
-          <img src="${bot.qrDataUrl}" alt="QR Sub-Bot" class="w-40 h-40 mx-auto bg-white p-1.5 rounded-lg border border-[#E2E8F0]" />
-          <div class="text-[11px] text-[#64748B]">Pindai QR dengan nomor +${escapeHtml(bot.phone)}</div>
+          <img src="${bot.qrDataUrl}" alt="QR Sub-Bot" class="w-40 h-40 mx-auto bg-white p-1.5 rounded-lg border border-[#E4E2DC]" />
+          <div class="text-[11px] text-[#71717A]">Pindai QR dengan nomor +${escapeHtml(bot.phone)}</div>
         `;
       } else {
         authBox.classList.add('hidden');
@@ -2354,11 +2420,11 @@
         return `
           <div class="py-2.5 flex items-center justify-between gap-3">
             <div class="min-w-0">
-              <div class="text-xs font-semibold text-[#0F172A]">${escapeHtml(f.label)}</div>
-              <div class="text-[11px] text-[#64748B]">${escapeHtml(descText)}</div>
+              <div class="text-xs font-semibold text-[#18181B]">${escapeHtml(f.label)}</div>
+              <div class="text-[11px] text-[#71717A]">${escapeHtml(descText)}</div>
             </div>
             <button type="button" onclick="toggleSubBotFeature('${safeKey}', ${!on})"
-              class="w-10 h-5 shrink-0 rounded-full transition-colors relative inline-flex items-center px-0.5 ${on ? 'bg-[#16A34A]' : 'bg-slate-200'}"
+              class="w-10 h-5 shrink-0 rounded-full transition-colors relative inline-flex items-center px-0.5 ${on ? 'bg-[#0F766E]' : 'bg-[#D4D2CC]'}"
               title="${escapeHtml(f.label)}">
               <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5' : 'translate-x-0'}"></span>
             </button>
