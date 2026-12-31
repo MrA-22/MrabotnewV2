@@ -681,7 +681,7 @@ export default async function messageHandler(m, sock, botContext = null) {
 
     if (["promosaluran", "sharesaluran", "sharechannel"].includes(cmd)) {
         if (isSubBot || !isOwner(senderJid, msg.key?.participantAlt || '')) {
-            return await reply('❌ Perintah ini khusus Owner bot utama.');
+            return await reply('❌ Perintah ini khusus pemilik bot utama.');
         }
         const arg0 = String(args[0] || '').toLowerCase();
         const onlyHere = isGroup && ['here', 'sini', 'ini'].includes(arg0);
@@ -692,12 +692,12 @@ export default async function messageHandler(m, sock, botContext = null) {
             ignoreSlotGuard: true,
             targetGroupIds: onlyHere ? [from] : null
         });
-        return await reply(`📣 Promo saluran Stevia (*${period}*) terkirim ke *${res.sentCount}/${res.totalEligible}* grup.`);
+        return await reply(`📣 Promosi saluran Stevia (*${period}*) terkirim ke *${res.sentCount}/${res.totalEligible}* grup.`);
     }
 
     if (cmd === "postsaluran" || cmd === "updatesaluran" || cmd === "postchannel") {
         if (isSubBot || !isOwner(senderJid, msg.key?.participantAlt || '')) {
-            return await reply('❌ Perintah ini khusus Owner bot utama.');
+            return await reply('❌ Perintah ini khusus pemilik bot utama.');
         }
         const arg0 = String(args[0] || '').toLowerCase();
         if (!arg0 || arg0 === 'status') {
@@ -705,33 +705,33 @@ export default async function messageHandler(m, sock, botContext = null) {
             const quotedText = quotedCtx?.conversation || quotedCtx?.extendedTextMessage?.text || quotedCtx?.imageMessage?.caption || '';
             if (!arg0 && quotedText.trim()) {
                 const res = await postToSteviaChannel(sock, quotedText.trim());
-                return await reply(res.ok ? '📢 Isi pesan yang di-reply berhasil diposting ke saluran Stevia!' : `⚠️ ${res.error}`);
+                return await reply(res.ok ? '📢 Isi pesan yang dibalas berhasil dikirim ke saluran Stevia!' : `⚠️ ${res.error}`);
             }
             const statusText = await getSteviaChannelAutoPostStatusText(sock);
             return await reply(statusText);
         }
         if (arg0 === 'on' || arg0 === 'aktif') {
             setSteviaChannelAutoPostEnabled(true);
-            return await reply('✅ Auto-post konten ke saluran Stevia *diaktifkan*.');
+            return await reply('✅ Kiriman otomatis ke saluran Stevia *diaktifkan*.');
         }
         if (arg0 === 'off' || arg0 === 'mati') {
             setSteviaChannelAutoPostEnabled(false);
-            return await reply('⏸️ Auto-post konten ke saluran Stevia *dinonaktifkan*.');
+            return await reply('⏸️ Kiriman otomatis ke saluran Stevia *dinonaktifkan*.');
         }
         if (arg0 === 'update') {
             const res = await publishLatestChannelUpdate(sock, { force: true });
-            return await reply(res.ok ? '📢 Update terbaru berhasil diposting ke saluran Stevia!' : `⚠️ ${res.error}`);
+            return await reply(res.ok ? '📢 Pembaruan terbaru berhasil dikirim ke saluran Stevia!' : `⚠️ ${res.error}`);
         }
         if (arg0 === 'auto' || arg0 === 'harian') {
             const res = await publishDailyChannelContent(sock, { force: true });
-            return await reply(res.ok ? '📢 Konten harian berhasil diposting ke saluran Stevia!' : `⚠️ ${res.error}`);
+            return await reply(res.ok ? '📢 Kiriman harian berhasil dikirim ke saluran Stevia!' : `⚠️ ${res.error}`);
         }
         const customText = text.replace(/^[!.\/#]\s*(?:postsaluran|updatesaluran|postchannel)\b/i, '').trim();
         if (!customText) {
-            return await reply('Format: `.postsaluran <teks>`, atau reply pesan dengan `.postsaluran`.');
+            return await reply('Format: `.postsaluran <teks>`, atau balas pesan dengan `.postsaluran`.');
         }
         const res = await postToSteviaChannel(sock, customText);
-        return await reply(res.ok ? '📢 Pesan berhasil diposting ke saluran Stevia!' : `⚠️ ${res.error}`);
+        return await reply(res.ok ? '📢 Pesan berhasil dikirim ke saluran Stevia!' : `⚠️ ${res.error}`);
     }
 
     if (cmd === "gam") {
