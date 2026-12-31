@@ -41,6 +41,7 @@ import {
     getSteviaChannelAutoPostStatusText
 } from '../lib/steviaChannelAutoPost.js';
 import { getGroupConfig } from '../moduls/config.js';
+import { resolveSenderRealPhone } from '../lib/contactCache.js';
 import {
     ensureSubBotRecord,
     startSubBot,
@@ -48,6 +49,7 @@ import {
     deleteSubBot,
     resetSubBotPin,
     getBotRecordByPhone,
+    getBotRecordByOwnerJid,
     getSubBotDetail,
     normalizePhoneNumber,
     MULTIBOT_FEATURE_CATALOG
@@ -417,8 +419,9 @@ export default async function messageHandler(m, sock, botContext = null) {
         const userDashUrl = dashboardBase
             ? ((ownerBase && ownerBase.toLowerCase() === dashboardBase.toLowerCase()) ? `${dashboardBase}/user` : dashboardBase)
             : '/user';
-        const senderAltDigits = normalizePhoneNumber(String(msg.key?.participantAlt || '').split('@')[0]);
-        const defaultPhone = normalizePhoneNumber(sender) || senderAltDigits;
+
+        const detectedSender = await resolveSenderRealPhone({ sock, msg, from, senderJid });
+        const defaultPhone = detectedSender?.phone || '';
 
         if (['jadibot', 'pairing', 'codebot', 'connectbot', 'jadibotqr', 'resetpinbot'].includes(cmd) && isGroup) {
             return await reply('🔒 Demi keamanan kode pairing & PIN dashboard, silakan kirim perintah ini lewat *chat pribadi* ke nomor bot utama ya.');
@@ -430,10 +433,20 @@ export default async function messageHandler(m, sock, botContext = null) {
             return defaultPhone;
         };
 
+        const resolveExistingBotRecord = () => {
+            const explicitPhone = args.join('').trim() ? normalizePhoneNumber(args.join('').trim()) : '';
+            if (explicitPhone) return getBotRecordByPhone(explicitPhone);
+            if (defaultPhone) {
+                const byPhone = getBotRecordByPhone(defaultPhone);
+                if (byPhone) return byPhone;
+            }
+            return getBotRecordByOwnerJid([senderJid, from, msg.key?.remoteJidAlt, msg.key?.participantAlt, detectedSender?.phoneJid]);
+        };
+
         if (['jadibot', 'pairing', 'codebot', 'connectbot'].includes(cmd)) {
             const targetPhone = resolveRequesterPhone();
             if (!targetPhone) {
-                return await reply('Format nomor tidak valid. Contoh:\n`.jadibot 6281234567890`');
+                return await reply('Nomor WhatsApp kamu belum terlihat otomatis oleh WhatsApp (privacy ID aktif). Kirim sekali dengan format:\n`.jadibot 6281234567890`');
             }
             const ensured = ensureSubBotRecord({
                 phone: targetPhone,
@@ -471,7 +484,7 @@ export default async function messageHandler(m, sock, botContext = null) {
         if (cmd === 'jadibotqr') {
             const targetPhone = resolveRequesterPhone();
             if (!targetPhone) {
-                return await reply('Format nomor tidak valid. Contoh:\n`.jadibotqr 6281234567890`');
+                return await reply('Nomor WhatsApp kamu belum terlihat otomatis. Kirim dengan format:\n`.jadibotqr 6281234567890`');
             }
             const ensured = ensureSubBotRecord({
                 phone: targetPhone,
@@ -487,10 +500,9 @@ export default async function messageHandler(m, sock, botContext = null) {
         }
 
         if (cmd === 'resetpinbot') {
-            const targetPhone = resolveRequesterPhone();
-            const botRecord = targetPhone ? getBotRecordByPhone(targetPhone) : null;
-            if (!botRecord) return await reply('Belum ada bot terdaftar untuk nomor tersebut. Ketik `.jadibot` dulu.');
-            if (botRecord.ownerJid && !areJidsSameUser(botRecord.ownerJid, senderJid) && !isOwner(senderJid, msg.key?.participantAlt || '')) {
+            const botRecord = resolveExistingBotRecord();
+            if (!botRecord) return await reply('Belum ada bot terdaftar untuk nomor kamu. Ketik `.jadibot` dulu.');
+            if (botRecord.ownerJid && !areJidsSameUser(botRecord.ownerJid, senderJid) && !isOwner(senderJid, msg.key?.participantAlt || '') && botRecord.phone !== defaultPhone) {
                 return await reply('❌ Kamu hanya bisa mereset PIN milik bot kamu sendiri.');
             }
             const reset = resetSubBotPin(botRecord.id);
@@ -499,8 +511,7 @@ export default async function messageHandler(m, sock, botContext = null) {
         }
 
         if (['statusbot', 'cekbot'].includes(cmd)) {
-            const targetPhone = resolveRequesterPhone();
-            const botRecord = targetPhone ? getBotRecordByPhone(targetPhone) : null;
+            const botRecord = resolveExistingBotRecord();
             if (!botRecord) return await reply('Belum ada sub-bot terdaftar untuk nomor ini. Chat `.jadibot` di private bot utama untuk mulai.');
             const detail = await getSubBotDetail(botRecord.id, { includeQr: false, includeGroups: false });
             const featLines = MULTIBOT_FEATURE_CATALOG
@@ -511,10 +522,9 @@ export default async function messageHandler(m, sock, botContext = null) {
         }
 
         if (['stopbot', 'delbot'].includes(cmd)) {
-            const targetPhone = resolveRequesterPhone();
-            const botRecord = targetPhone ? getBotRecordByPhone(targetPhone) : null;
+            const botRecord = resolveExistingBotRecord();
             if (!botRecord) return await reply('Belum ada sub-bot terdaftar untuk nomor tersebut.');
-            if (botRecord.ownerJid && !areJidsSameUser(botRecord.ownerJid, senderJid) && !isOwner(senderJid, msg.key?.participantAlt || '')) {
+            if (botRecord.ownerJid && !areJidsSameUser(botRecord.ownerJid, senderJid) && !isOwner(senderJid, msg.key?.participantAlt || '') && botRecord.phone !== defaultPhone) {
                 return await reply('❌ Kamu hanya bisa mengatur bot milik kamu sendiri.');
             }
             if (cmd === 'delbot') {

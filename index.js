@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { makeWASocket, DisconnectReason, fetchLatestBaileysVersion, useMultiFileAuthState, extractMessageContent, areJidsSameUser } from "@whiskeysockets/baileys";
+import { makeWASocket, Browsers, DisconnectReason, fetchLatestBaileysVersion, useMultiFileAuthState, extractMessageContent, areJidsSameUser } from "@whiskeysockets/baileys";
 import pino from "pino";
 import chalk from "chalk";
 import figlet from "figlet";
@@ -13,7 +13,7 @@ import { getGroupConfig, saveGroupConfig, updateGroupConfig } from './moduls/con
 const logStream = fs.createWriteStream("bot.log", { flags: "a" })
 import antiStatusMention, { rememberStatusPermission } from './lib/AntiStatus.js'
 import { generateGroupEventCard } from './lib/profileCard.js'
-import { rememberContactsBatch, rememberMessagePushName, resolveMemberDisplayName } from './lib/contactCache.js'
+import { rememberContactsBatch, rememberMessagePushName, rememberLidPhonePair, resolveMemberDisplayName } from './lib/contactCache.js'
 import { isLocalAIOnline, getOllamaConfig, detectAvailableOllamaModel, resetLocalAIChat, prewarmLocalAI } from './lib/localAI.js'
 import { prewarmTtsEngines, getTtsStatusLabel, SUPERTONIC_SPEAKER_PRESETS, getPreferredTtsEngine, isF5TtsReady, getVnCacheStats, clearVnCache, listVnCacheItems, resolveVnCacheFilePath, deleteVnCacheItem } from './lib/tts.js'
 import { getSttStatus } from './lib/stt.js'
@@ -647,6 +647,9 @@ async function updateGroupCache(force = false) {
         for (const gid of groupIds) {
             const meta = groupsData[gid]
             if (!meta) continue
+            try {
+                if (Array.isArray(meta.participants)) rememberContactsBatch(meta.participants)
+            } catch {}
             userCount += meta.participants?.length || 0
             groupList.push({
                 id: gid,
@@ -2012,7 +2015,7 @@ async function startBot() {
             logger: customLogger,
             auth: state,
 
-            browser: ['Windows', 'Chrome', '120.0'],
+            browser: Browsers.ubuntu('Chrome'),
 
             // koneksi stabil (jaga koneksi tetap hidup di VPS & hindari trigger spam online terus)
             connectTimeoutMs: 60000,
@@ -2077,7 +2080,7 @@ async function startBot() {
             }
 
             global.qrResetTimeout = setTimeout(() => {
-                if (sock && !sock.user) {
+                if (sock && !sock.user && (!mainPairingCode || (Date.now() - mainPairingAt) > 120000)) {
                     console.log("🔄 QR kedaluwarsa, meminta QR baru...");
                     sock.end(new Error("QR Expired Timeout"));
                 }
@@ -2434,6 +2437,12 @@ async function startBot() {
 
     sock.ev.on('contacts.update', (contacts) => {
         try { rememberContactsBatch(contacts) } catch {}
+    })
+
+    sock.ev.on('lid-mapping.update', (pair) => {
+        try {
+            if (pair?.lid && pair?.pn) rememberLidPhonePair(pair.lid, pair.pn)
+        } catch {}
     })
 
     sock.ev.on('messages.upsert', async ({ messages }) => {
