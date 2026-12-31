@@ -37,6 +37,7 @@ import {
 import {
     MULTIBOT_FEATURE_CATALOG,
     normalizePhoneNumber,
+    setMainBotPhoneResolver,
     getBotRecord,
     getEffectiveFeatures,
     listSubBots,
@@ -46,6 +47,7 @@ import {
     resetSubBotPin,
     updateSubBotFeaturesByOwner,
     updateSubBotFeaturesByUser,
+    refreshSubBotGroupsById,
     startSubBot,
     stopSubBot,
     resetSubBotSession,
@@ -262,6 +264,7 @@ let lastDisconnectReason = "";
 let cachedBaileysVersion = null;
 let broadcastQueue = []
 let isBroadcasting = false
+setMainBotPhoneResolver(() => [sock?.user?.id, mainPairingPhone].filter(Boolean));
 
 function getJakartaNow() {
     const parts = new Intl.DateTimeFormat("en-CA", {
@@ -912,7 +915,8 @@ const OWNER_DASH_HOST = extractHostnameSafe(PUBLIC_OWNER_DASH_URL);
 function isUserDomainRequest(req) {
     if (!USER_DASH_HOST) return false;
     if (OWNER_DASH_HOST && USER_DASH_HOST === OWNER_DASH_HOST) return false;
-    const reqHost = String(req.hostname || "").toLowerCase();
+    const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || req.hostname || "");
+    const reqHost = rawHost.split(",")[0].split(":")[0].trim().toLowerCase();
     return reqHost === USER_DASH_HOST;
 }
 
@@ -1217,6 +1221,18 @@ app.post("/api/user/bot/features", requireUserAuth, (req, res) => {
         return res.status(403).json({ ok: false, error: result.error });
     }
     return res.json(result);
+});
+
+app.post("/api/user/bot/refresh-groups", requireUserAuth, async (req, res) => {
+    try {
+        const result = await refreshSubBotGroupsById(req.userSession.botId);
+        if (!result.ok) {
+            return res.status(400).json({ ok: false, error: result.error || "Gagal menyegarkan grup sub-bot." });
+        }
+        return res.json(result);
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal menyegarkan grup sub-bot." });
+    }
 });
 
 // Protect all remaining /api/* endpoints for Owner only
@@ -1834,7 +1850,11 @@ app.post("/api/owner/multibots/:botId/action", async (req, res) => {
 
 app.post("/api/owner/multibots/:botId/features", (req, res) => {
     const botId = String(req.params.botId || "");
-    const result = updateSubBotFeaturesByOwner(botId, req.body?.features || {});
+    const result = updateSubBotFeaturesByOwner(
+        botId,
+        req.body?.features || {},
+        req.body?.userEditableFeatures || {}
+    );
     if (!result.ok) {
         return res.status(404).json({ ok: false, error: result.error });
     }

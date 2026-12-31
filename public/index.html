@@ -2183,7 +2183,9 @@
     // ======================
     function formatSubBotStatus(bot) {
       if (!bot) return { label: 'Offline', color: 'text-[#64748B]', group: 'offline' };
-      if (bot.connected) return { label: 'Terhubung', color: 'text-[#16A34A]', group: 'connected' };
+      if (bot.connected || bot.whatsappConnected || bot.status === 'connected') {
+        return { label: 'Terhubung', color: 'text-[#16A34A]', group: 'connected' };
+      }
       if (bot.status === 'pairing' || bot.status === 'qr' || bot.status === 'starting' || bot.status === 'reconnecting') {
         const lbl = bot.status === 'pairing' ? 'Menunggu Pairing' : (bot.status === 'qr' ? 'Menunggu QR' : 'Menghubungkan');
         return { label: lbl, color: 'text-[#D97706]', group: 'waiting' };
@@ -2199,9 +2201,9 @@
           cachedFeatureCatalog = res.featureCatalog;
         }
         const sum = res.summary || {};
-        const maxBots = Number(sum.maxBots || 10);
+        const maxBots = Number(sum.maxBots || sum.max || 10);
         const total = Number(sum.total || cachedMultiBots.length);
-        const connected = Number(sum.connected || cachedMultiBots.filter(b => b.connected).length);
+        const connected = Number(sum.connected || cachedMultiBots.filter(b => b.connected || b.whatsappConnected).length);
         const aiOn = cachedMultiBots.filter(b => b.features?.localAI !== false).length;
         const slots = Math.max(0, maxBots - total);
 
@@ -2319,8 +2321,9 @@
       stEl.textContent = st.label;
       stEl.className = `text-xs font-semibold whitespace-nowrap shrink-0 ${st.color}`;
 
+      const isConn = Boolean(bot.connected || bot.whatsappConnected || bot.status === 'connected');
       const authBox = document.getElementById('mbDetailAuthBox');
-      if (!bot.connected && bot.pairingCode) {
+      if (!isConn && bot.pairingCode) {
         authBox.classList.remove('hidden');
         authBox.innerHTML = `
           <div class="text-xs font-medium text-[#64748B]">Kode Pairing WhatsApp</div>
@@ -2330,7 +2333,7 @@
           </div>
           <div class="text-[11px] text-[#64748B]">WhatsApp → Perangkat Tertaut → Tautkan dengan Nomor Telepon.</div>
         `;
-      } else if (!bot.connected && bot.qrDataUrl) {
+      } else if (!isConn && bot.qrDataUrl) {
         authBox.classList.remove('hidden');
         authBox.innerHTML = `
           <img src="${bot.qrDataUrl}" alt="QR Sub-Bot" class="w-40 h-40 mx-auto bg-white p-1.5 rounded-lg border border-[#E2E8F0]" />
@@ -2343,21 +2346,44 @@
 
       const togglesEl = document.getElementById('mbFeatureToggles');
       const catalog = cachedFeatureCatalog || [];
+      const userCanToggleAny = bot.features?.allowUserFeatureToggle === true;
+      const portalMetaKeys = new Set(['allowUserDashboard', 'allowUserFeatureToggle']);
       togglesEl.innerHTML = catalog.map(f => {
         const key = f.key;
         const on = bot.features?.[key] !== false;
         const safeKey = escapeHtml(key).replace(/'/g, '&#39;');
+        const descText = f.desc || f.description || '';
+        const isPortalKey = portalMetaKeys.has(key);
+        const userEditable = bot.userEditableFeatures?.[key] !== undefined
+          ? bot.userEditableFeatures[key] === true
+          : (f.userEditableDefault !== false);
+
+        const editableBtnHtml = (!isPortalKey && on && userCanToggleAny) ? `
+          <button type="button" onclick="toggleSubBotUserEditable('${safeKey}', ${!userEditable})"
+            class="px-2 py-1 text-[11px] font-medium rounded-md border whitespace-nowrap transition-colors ${
+              userEditable
+                ? 'bg-emerald-50 text-[#15803D] border-emerald-200 hover:bg-emerald-100'
+                : 'bg-slate-50 text-[#64748B] border-[#E2E8F0] hover:bg-slate-100'
+            }"
+            title="Atur apakah user boleh nyala/matiin fitur ini sendiri di dashboard user">
+            ${userEditable ? 'User Boleh Atur' : 'Dikunci Owner'}
+          </button>
+        ` : (!isPortalKey ? `<span class="text-[11px] text-[#94A3B8] whitespace-nowrap">${!on ? 'Nonaktif' : 'Dikunci Owner'}</span>` : '');
+
         return `
           <div class="py-2.5 flex items-center justify-between gap-3">
             <div class="min-w-0">
               <div class="text-xs font-semibold text-[#0F172A]">${escapeHtml(f.label)}</div>
-              <div class="text-[11px] text-[#64748B]">${escapeHtml(f.description)}</div>
+              <div class="text-[11px] text-[#64748B]">${escapeHtml(descText)}</div>
             </div>
-            <button type="button" onclick="toggleSubBotFeature('${safeKey}', ${!on})"
-              class="w-10 h-5 shrink-0 rounded-full transition-colors relative inline-flex items-center px-0.5 ${on ? 'bg-[#16A34A]' : 'bg-slate-200'}"
-              title="${escapeHtml(f.label)}">
-              <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5' : 'translate-x-0'}"></span>
-            </button>
+            <div class="flex items-center gap-2 shrink-0">
+              ${editableBtnHtml}
+              <button type="button" onclick="toggleSubBotFeature('${safeKey}', ${!on})"
+                class="w-10 h-5 shrink-0 rounded-full transition-colors relative inline-flex items-center px-0.5 ${on ? 'bg-[#16A34A]' : 'bg-slate-200'}"
+                title="${escapeHtml(f.label)}">
+                <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-5' : 'translate-x-0'}"></span>
+              </button>
+            </div>
           </div>
         `;
       }).join('');
@@ -2458,6 +2484,7 @@
         });
         if (selectedMultiBotDetail && res.bot) {
           selectedMultiBotDetail.features = res.bot.features;
+          selectedMultiBotDetail.userEditableFeatures = res.bot.userEditableFeatures;
           selectedMultiBotDetail.effectiveFeatures = res.bot.effectiveFeatures;
         }
         renderSelectedMultiBot();
@@ -2465,6 +2492,26 @@
         showToast('Izin fitur sub-bot disimpan.');
       } catch (err) {
         showToast(err?.message || 'Gagal mengubah fitur sub-bot.', 'error');
+      }
+    }
+
+    async function toggleSubBotUserEditable(featureKey, editable) {
+      if (!selectedMultiBotId) return;
+      try {
+        const res = await fetchJson(`/api/owner/multibots/${encodeURIComponent(selectedMultiBotId)}/features`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userEditableFeatures: { [featureKey]: Boolean(editable) } })
+        });
+        if (selectedMultiBotDetail && res.bot) {
+          selectedMultiBotDetail.features = res.bot.features;
+          selectedMultiBotDetail.userEditableFeatures = res.bot.userEditableFeatures;
+          selectedMultiBotDetail.effectiveFeatures = res.bot.effectiveFeatures;
+        }
+        renderSelectedMultiBot();
+        showToast(editable ? 'User diizinkan mengatur fitur ini.' : 'Fitur ini sekarang dikunci Owner.');
+      } catch (err) {
+        showToast(err?.message || 'Gagal mengubah izin edit user.', 'error');
       }
     }
 

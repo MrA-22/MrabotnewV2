@@ -163,7 +163,7 @@
               <div id="ukpiStatusSub" class="mt-1 text-xs text-[#64748B] truncate">-</div>
             </div>
             <div class="p-5">
-              <div class="text-xs font-medium text-[#64748B]">Grup Terhubung</div>
+              <div class="text-xs font-medium text-[#64748B]">Grup Sub-Bot</div>
               <div id="ukpiGroups" class="mt-2 text-xl font-bold text-[#0F172A] tabular-nums">0</div>
               <div id="ukpiUsers" class="mt-1 text-xs text-[#64748B] tabular-nums">0 anggota</div>
             </div>
@@ -175,7 +175,7 @@
             <div class="p-5">
               <div class="text-xs font-medium text-[#64748B]">Kontrol Fitur</div>
               <div id="ukpiTogglePerm" class="mt-2 text-xl font-bold text-[#0F172A]">Lihat Saja</div>
-              <div class="mt-1 text-xs text-[#64748B]">Izin ubah mandiri</div>
+              <div id="ukpiTogglePermSub" class="mt-1 text-xs text-[#64748B]">Sebagian fitur dikunci Owner</div>
             </div>
           </div>
 
@@ -188,9 +188,24 @@
               <button type="button" onclick="switchUserTab('tautkan')" class="px-3.5 py-2 text-xs font-semibold text-white bg-[#0F172A] hover:bg-slate-800 rounded-lg whitespace-nowrap">
                 Tautkan WhatsApp
               </button>
-              <button type="button" onclick="switchUserTab('fitur')" class="px-3.5 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] hover:bg-slate-50 rounded-lg whitespace-nowrap">
-                Lihat Fitur
+              <button type="button" onclick="switchUserTab('grup')" class="px-3.5 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] hover:bg-slate-50 rounded-lg whitespace-nowrap">
+                Lihat Grup Sub-Bot
               </button>
+            </div>
+          </div>
+
+          <div class="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-semibold text-[#0F172A]">Daftar Fitur Sub-Bot</h2>
+                <p id="userSummaryFeatureHint" class="mt-0.5 text-xs text-[#64748B]">Fitur yang bisa Anda atur memiliki tombol aktif/nonaktif; fitur lain dikelola oleh Owner.</p>
+              </div>
+              <button type="button" onclick="switchUserTab('fitur')" class="text-xs font-semibold text-[#0F172A] hover:underline self-start sm:self-auto whitespace-nowrap">
+                Buka Tab Fitur →
+              </button>
+            </div>
+            <div id="userSummaryFeatureList" class="divide-y divide-[#F1F5F9]">
+              <div class="p-6 text-center text-xs text-[#64748B]">Memuat daftar fitur...</div>
             </div>
           </div>
         </section>
@@ -279,9 +294,14 @@
 
         <!-- TAB: GRUP SAYA -->
         <section id="utab-grup" class="hidden space-y-5">
-          <div>
-            <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Grup Saya</h1>
-            <p class="mt-1 text-sm text-[#64748B]">Daftar grup WhatsApp yang saat ini diikuti oleh sub-bot Anda.</p>
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h1 class="text-2xl font-bold tracking-tight text-[#0F172A]">Grup Sub-Bot Saya</h1>
+              <p id="userGroupsSubtitle" class="mt-1 text-sm text-[#64748B]">Hanya menampilkan grup WhatsApp yang diikuti oleh nomor sub-bot Anda.</p>
+            </div>
+            <button type="button" id="refreshUserGroupsBtn" onclick="refreshUserGroups()" class="px-3.5 py-2 text-xs font-medium text-[#0F172A] bg-white border border-[#E2E8F0] hover:bg-slate-50 rounded-lg self-start sm:self-auto whitespace-nowrap">
+              Segarkan Grup
+            </button>
           </div>
 
           <div class="bg-white border border-[#E2E8F0] rounded-xl overflow-hidden">
@@ -489,15 +509,30 @@
       }
     }
 
+    function isUserBotConnected(bot) {
+      return Boolean(bot && (bot.connected || bot.whatsappConnected || bot.status === 'connected'));
+    }
+
+    function isFeatureEditableByUser(bot, f) {
+      if (!bot || !f) return false;
+      const canToggle = bot.features?.allowUserFeatureToggle === true;
+      const ownerAllowed = bot.features?.[f.key] !== false;
+      const userEditable = bot.userEditableFeatures?.[f.key] !== undefined
+        ? bot.userEditableFeatures[f.key] === true
+        : (f.userEditableDefault !== false);
+      return Boolean(canToggle && ownerAllowed && userEditable);
+    }
+
     function renderAllUserSections() {
       const bot = cachedUserBot;
       if (!bot) return;
 
+      const isConn = isUserBotConnected(bot);
       document.getElementById('sidebarDisplayName').textContent = bot.displayName || bot.phone;
       document.getElementById('sidebarPhone').textContent = `+${bot.phone}`;
 
       const headerBtn = document.getElementById('headerToggleBtn');
-      if (bot.connected || bot.active) {
+      if (isConn || bot.active) {
         headerBtn.textContent = 'Hentikan Bot';
         headerBtn.className = 'px-3.5 py-2 text-xs font-semibold text-white bg-[#DC2626] hover:bg-[#B91C1C] rounded-lg whitespace-nowrap';
       } else {
@@ -507,10 +542,10 @@
 
       const stEl = document.getElementById('ukpiStatus');
       const stSub = document.getElementById('ukpiStatusSub');
-      if (bot.connected) {
+      if (isConn) {
         stEl.textContent = 'Terhubung';
         stEl.className = 'mt-2 text-xl font-bold text-[#16A34A]';
-        stSub.textContent = `Nomor +${bot.phone}`;
+        stSub.textContent = bot.accountName ? `+${bot.phone} · ${bot.accountName}` : `Nomor +${bot.phone}`;
       } else if (bot.status === 'pairing' || bot.status === 'qr' || bot.status === 'starting' || bot.status === 'reconnecting') {
         stEl.textContent = bot.status === 'pairing' ? 'Menunggu Pairing' : (bot.status === 'qr' ? 'Menunggu QR' : 'Menghubungkan');
         stEl.className = 'mt-2 text-xl font-bold text-[#D97706]';
@@ -528,10 +563,24 @@
       const aiEl = document.getElementById('ukpiAi');
       aiEl.textContent = aiOn ? 'Aktif' : 'Nonaktif';
       aiEl.className = `mt-2 text-xl font-bold ${aiOn ? 'text-[#16A34A]' : 'text-[#64748B]'}`;
-      document.getElementById('ukpiAiSub').textContent = bot.features?.localAI === false ? 'Dimatikan oleh Owner' : (aiOn ? 'Siap digunakan' : 'Dimatikan oleh Anda');
+      document.getElementById('ukpiAiSub').textContent = bot.features?.localAI === false
+        ? 'Dimatikan oleh Owner'
+        : (isFeatureEditableByUser(bot, { key: 'localAI', userEditableDefault: true })
+          ? (aiOn ? 'Aktif · Bisa Anda atur' : 'Dimatikan oleh Anda')
+          : 'Diatur oleh Owner');
 
-      const canToggle = bot.features?.allowUserFeatureToggle === true;
-      document.getElementById('ukpiTogglePerm').textContent = canToggle ? 'Bisa Diatur' : 'Lihat Saja';
+      const hiddenMetaKeys = new Set(['allowUserDashboard', 'allowUserFeatureToggle']);
+      const featureItems = (cachedCatalog || []).filter(f => !hiddenMetaKeys.has(f.key));
+      const editableCount = featureItems.filter(f => isFeatureEditableByUser(bot, f)).length;
+      if (editableCount > 0) {
+        document.getElementById('ukpiTogglePerm').textContent = `${editableCount} / ${featureItems.length} Fitur`;
+        document.getElementById('ukpiTogglePermSub').textContent = editableCount < featureItems.length
+          ? 'Sebagian fitur dikunci Owner'
+          : 'Semua fitur aktif bisa diatur';
+      } else {
+        document.getElementById('ukpiTogglePerm').textContent = 'Lihat Saja';
+        document.getElementById('ukpiTogglePermSub').textContent = 'Seluruh fitur dikunci Owner';
+      }
 
       renderUserLinkSection();
       renderUserFeatures();
@@ -541,11 +590,12 @@
     function renderUserLinkSection() {
       const bot = cachedUserBot;
       if (!bot) return;
+      const isConn = isUserBotConnected(bot);
       const connBox = document.getElementById('userLinkConnectedBox');
       const pairPanel = document.getElementById('userPairingPanel');
       const qrPanel = document.getElementById('userQrPanel');
 
-      if (bot.connected) {
+      if (isConn) {
         connBox.classList.remove('hidden');
         pairPanel.classList.add('hidden');
         qrPanel.classList.add('hidden');
@@ -573,48 +623,37 @@
       }
     }
 
-    function renderUserFeatures() {
-      const bot = cachedUserBot;
-      const listEl = document.getElementById('userFeatureList');
-      if (!bot || !listEl) return;
-
-      const canToggle = bot.features?.allowUserFeatureToggle === true;
-      document.getElementById('userFeatureSubtitle').textContent = canToggle
-        ? 'Anda dapat menyalakan atau mematikan fitur yang sudah diizinkan oleh Owner.'
-        : 'Saat ini fitur dikelola penuh oleh Owner. Hubungi Owner jika ingin mengubah izin fitur.';
-
-      const hiddenMetaKeys = new Set(['allowUserDashboard', 'allowUserFeatureToggle']);
-      const items = (cachedCatalog || []).filter(f => !hiddenMetaKeys.has(f.key));
-
-      if (!items.length) {
-        listEl.innerHTML = `<div class="p-8 text-center text-xs text-[#64748B]">Daftar fitur belum tersedia.</div>`;
-        return;
-      }
-
-      listEl.innerHTML = items.map(f => {
+    function buildUserFeatureRowsHtml(bot, items) {
+      return items.map(f => {
         const ownerAllowed = bot.features?.[f.key] !== false;
         const effectiveOn = bot.effectiveFeatures?.[f.key] !== false;
+        const editable = isFeatureEditableByUser(bot, f);
         const safeKey = escapeHtml(f.key).replace(/'/g, '&#39;');
+        const descText = f.desc || f.description || '';
+
         let controlHtml = '';
         if (!ownerAllowed) {
-          controlHtml = `<span class="text-xs font-medium text-[#64748B] whitespace-nowrap">Dinonaktifkan Owner</span>`;
-        } else if (canToggle) {
+          controlHtml = `<span class="text-xs font-medium text-[#64748B] whitespace-nowrap">Mati · Dikunci Owner</span>`;
+        } else if (editable) {
           controlHtml = `
-            <button type="button" onclick="toggleUserSelfFeature('${safeKey}', ${!effectiveOn})"
-              class="w-10 h-5 shrink-0 rounded-full transition-colors relative inline-flex items-center px-0.5 ${effectiveOn ? 'bg-[#16A34A]' : 'bg-slate-200'}"
-              title="${escapeHtml(f.label)}">
-              <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${effectiveOn ? 'translate-x-5' : 'translate-x-0'}"></span>
-            </button>
+            <div class="flex items-center gap-2.5 shrink-0">
+              <span class="text-xs font-medium ${effectiveOn ? 'text-[#16A34A]' : 'text-[#64748B]'} whitespace-nowrap">${effectiveOn ? 'Aktif' : 'Nonaktif'}</span>
+              <button type="button" onclick="toggleUserSelfFeature('${safeKey}', ${!effectiveOn})"
+                class="w-10 h-5 shrink-0 rounded-full transition-colors relative inline-flex items-center px-0.5 ${effectiveOn ? 'bg-[#16A34A]' : 'bg-slate-200'}"
+                title="${escapeHtml(f.label)}">
+                <span class="w-4 h-4 rounded-full bg-white shadow transition-transform ${effectiveOn ? 'translate-x-5' : 'translate-x-0'}"></span>
+              </button>
+            </div>
           `;
         } else {
-          controlHtml = `<span class="text-xs font-semibold whitespace-nowrap ${effectiveOn ? 'text-[#16A34A]' : 'text-[#64748B]'}">${effectiveOn ? 'Aktif' : 'Mati'}</span>`;
+          controlHtml = `<span class="text-xs font-semibold text-[#16A34A] whitespace-nowrap">Aktif · Diatur Owner</span>`;
         }
 
         return `
           <div class="p-4 flex items-center justify-between gap-4">
             <div class="min-w-0">
               <div class="text-sm font-semibold text-[#0F172A]">${escapeHtml(f.label)}</div>
-              <div class="mt-0.5 text-xs text-[#64748B]">${escapeHtml(f.description)}</div>
+              <div class="mt-0.5 text-xs text-[#64748B]">${escapeHtml(descText)}</div>
             </div>
             ${controlHtml}
           </div>
@@ -622,12 +661,47 @@
       }).join('');
     }
 
+    function renderUserFeatures() {
+      const bot = cachedUserBot;
+      const listEl = document.getElementById('userFeatureList');
+      const sumListEl = document.getElementById('userSummaryFeatureList');
+      if (!bot) return;
+
+      const hiddenMetaKeys = new Set(['allowUserDashboard', 'allowUserFeatureToggle']);
+      const items = (cachedCatalog || []).filter(f => !hiddenMetaKeys.has(f.key));
+      const editableCount = items.filter(f => isFeatureEditableByUser(bot, f)).length;
+
+      const subtitleText = editableCount > 0
+        ? `Anda dapat mengatur ${editableCount} dari ${items.length} fitur bot; fitur lainnya dikunci oleh Owner.`
+        : 'Seluruh fitur dikelola oleh Owner. Anda dapat memantau status aktif tiap fitur di bawah.';
+
+      const subEl = document.getElementById('userFeatureSubtitle');
+      if (subEl) subEl.textContent = subtitleText;
+      const sumHintEl = document.getElementById('userSummaryFeatureHint');
+      if (sumHintEl) sumHintEl.textContent = subtitleText;
+
+      const html = items.length
+        ? buildUserFeatureRowsHtml(bot, items)
+        : `<div class="p-8 text-center text-xs text-[#64748B]">Daftar fitur belum tersedia.</div>`;
+
+      if (listEl) listEl.innerHTML = html;
+      if (sumListEl) sumListEl.innerHTML = html;
+    }
+
     function renderUserGroups() {
+      const bot = cachedUserBot;
       const tbody = document.getElementById('userGroupsBody');
+      const sub = document.getElementById('userGroupsSubtitle');
       if (!tbody) return;
-      const groups = Array.isArray(cachedUserBot?.groups) ? cachedUserBot.groups : [];
+      if (sub && bot?.phone) {
+        sub.textContent = `Hanya menampilkan grup WhatsApp yang diikuti oleh nomor sub-bot +${bot.phone} (terpisah dari bot utama).`;
+      }
+      const groups = Array.isArray(bot?.groups) ? bot.groups : [];
       if (!groups.length) {
-        tbody.innerHTML = `<tr><td colspan="2" class="py-8 text-center text-xs text-[#64748B]">Belum ada grup terhubung atau bot masih offline.</td></tr>`;
+        const emptyText = isUserBotConnected(bot)
+          ? `Sub-bot +${bot?.phone || ''} belum bergabung ke grup WhatsApp mana pun.`
+          : 'Sub-bot masih offline atau belum terhubung ke WhatsApp.';
+        tbody.innerHTML = `<tr><td colspan="2" class="py-8 text-center text-xs text-[#64748B]">${escapeHtml(emptyText)}</td></tr>`;
         return;
       }
       tbody.innerHTML = groups.map(g => `
@@ -641,9 +715,32 @@
       `).join('');
     }
 
+    async function refreshUserGroups() {
+      const btn = document.getElementById('refreshUserGroupsBtn');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Menyegarkan...';
+      }
+      try {
+        const res = await apiUser('/api/user/bot/refresh-groups', { method: 'POST' });
+        if (res.bot) {
+          cachedUserBot = res.bot;
+          renderAllUserSections();
+        }
+        showToast('Daftar grup sub-bot diperbarui.');
+      } catch (err) {
+        showToast(err?.message || 'Gagal menyegarkan grup sub-bot.', 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Segarkan Grup';
+        }
+      }
+    }
+
     async function toggleUserBotPower() {
       if (!cachedUserBot) return;
-      const shouldStop = Boolean(cachedUserBot.connected || cachedUserBot.active);
+      const shouldStop = Boolean(isUserBotConnected(cachedUserBot) || cachedUserBot.active);
       try {
         await apiUser(shouldStop ? '/api/user/bot/stop' : '/api/user/bot/start', {
           method: 'POST',
@@ -722,6 +819,7 @@
         if (res.bot && cachedUserBot) {
           cachedUserBot.effectiveFeatures = res.bot.effectiveFeatures;
           cachedUserBot.userDisabled = res.bot.userDisabled;
+          cachedUserBot.userEditableFeatures = res.bot.userEditableFeatures;
         }
         renderAllUserSections();
         showToast('Pengaturan fitur diperbarui.');
