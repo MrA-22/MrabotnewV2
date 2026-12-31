@@ -28,6 +28,7 @@ direct_url = None
 fallback_title = ""
 expected_duration = 0
 query = ""
+allow_soundcloud = True
 
 i = 0
 while i < len(args):
@@ -43,6 +44,9 @@ while i < len(args):
         except Exception:
             expected_duration = 0
         i += 2
+    elif args[i] == "--no-soundcloud":
+        allow_soundcloud = False
+        i += 1
     else:
         query = (query + " " + args[i]).strip()
         i += 1
@@ -76,10 +80,12 @@ def clean_search_title(raw_title):
 
 
 def get_cookie_file():
-    for candidate in ("cookiesyt.txt", "ytcookies.txt"):
-        p = os.path.abspath(candidate)
-        if os.path.isfile(p) and os.path.getsize(p) > 0:
-            return p
+    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for base in (os.getcwd(), project_root):
+        for candidate in ("cookiesyt.txt", "ytcookies.txt"):
+            p = os.path.abspath(os.path.join(base, candidate))
+            if os.path.isfile(p) and os.path.getsize(p) > 0:
+                return p
     return None
 
 
@@ -343,8 +349,8 @@ try:
                 sys.stderr.write(f"[downloader_lagu] {label} gagal: {short_err}\n")
                 errors.append(f"{label}: {short_err}")
 
-    # Attempt 5: SoundCloud full-track fallback (rejects Go+ 30s preview snippets)
-    if not filepath:
+    # Attempt 5: SoundCloud full-track fallback (skipped when --no-soundcloud is set)
+    if allow_soundcloud and not filepath:
         search_term = clean_search_title(fallback_title or title or query)
         if search_term:
             try:
