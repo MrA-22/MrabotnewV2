@@ -3,7 +3,8 @@ import axios from "axios";
 import { generateWAMessageFromContent, prepareWAMessageMedia, WAProto, jidNormalizedUser } from "@whiskeysockets/baileys";
 import { makeUniqueThumbnail } from "../moduls/unik.js";
 import { getGroupConfig } from "../moduls/config.js";
-import { getOrCreateMenuGreetingVn, isMenuGreetingVnCached } from "../lib/tts.js";
+import { getOrCreateMenuGreetingVn, isMenuGreetingVnCached, normalizeVoiceProfile } from "../lib/tts.js";
+import { getChatAiPrefs } from "./ai.js";
 
 let cachedBotPp = { buffer: null, fetchedAt: 0 };
 const BOT_PP_TTL_MS = 10 * 60 * 1000;
@@ -39,9 +40,20 @@ async function getMenuThumbnail(sock) {
         return null;
 }
 
-async function sendMenuGreetingVn({ sock, msg, from }) {
+function resolveMenuPersona(sock = null, from = '', botNameOverride = null, voiceProfileOverride = null) {
+        const prefs = from ? getChatAiPrefs(from) : {};
+        const rawName = botNameOverride || sock?._botContext?.getBotName?.() || prefs.botName || 'Stevia';
+        const botName = String(rawName).trim().slice(0, 32) || 'Stevia';
+        const rawVoice = voiceProfileOverride || sock?._botContext?.getVoiceProfile?.() || prefs.voiceProfile || 'stevia';
+        const voiceProfile = normalizeVoiceProfile(rawVoice);
+        const slug = botName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'stevia';
+        return { botName, voiceProfile, slug };
+}
+
+async function sendMenuGreetingVn({ sock, msg, from, botName = 'Stevia', voiceProfile = 'stevia' }) {
         let stopRecording = null;
-        if (!isMenuGreetingVnCached() && sock?.sendPresenceUpdate && from) {
+        const isDefault = botName.toLowerCase() === 'stevia' && voiceProfile === 'stevia';
+        if ((!isDefault || !isMenuGreetingVnCached()) && sock?.sendPresenceUpdate && from) {
                 let stopped = false;
                 let timer = null;
                 stopRecording = () => {
@@ -55,7 +67,7 @@ async function sendMenuGreetingVn({ sock, msg, from }) {
                 if (typeof timer.unref === 'function') timer.unref();
         }
         try {
-                const vn = await getOrCreateMenuGreetingVn();
+                const vn = await getOrCreateMenuGreetingVn({ botName, voiceProfile });
                 stopRecording?.();
                 await sock.sendMessage(from, {
                         audio: vn.buffer,
@@ -86,7 +98,7 @@ function getJakartaDateTime() {
         return { tanggal, waktu };
 }
 
-export async function menuCommand({ sock, msg, from, senderName, mentionJid }) {
+export async function menuCommand({ sock, msg, from, senderName, mentionJid, botName: botNameArg = null, voiceProfile: voiceArg = null }) {
         await sock.sendMessage(from, {
                 react: {
                         text: "🌸",
@@ -94,21 +106,22 @@ export async function menuCommand({ sock, msg, from, senderName, mentionJid }) {
                 }
         }).catch(() => {});
 
+        const { botName, voiceProfile, slug } = resolveMenuPersona(sock, from, botNameArg, voiceArg);
         const { tanggal, waktu } = getJakartaDateTime();
         const safeName = String(senderName || 'Kamu').trim() || 'Kamu';
 
         const menuText = `
-🌸 *Stevia Menu*
+🌸 *${botName} Menu*
 Hai, *${safeName}* ✨
 
 > ${tanggal} · ${waktu} WIB
 > Tekan tombol *Pilih Menu* di bawah untuk langsung menjalankan perintah.
 
-> _Stevia · Mr.A Dev_
+> _${botName} · Mr.A Dev_
 `.trim();
 
         const fallbackText = `
-🌸 *Stevia Menu*
+🌸 *${botName} Menu*
 Hai, *${safeName}* ✨
 
 > ${tanggal} · ${waktu} WIB
@@ -119,11 +132,11 @@ Hai, *${safeName}* ✨
 > \`.tutorial\` panduan penggunaan
 > \`.profil\` kartu profil & XP
 > \`.lmclaim\` klaim limit harian
-> \`.stevia\` panduan & status AI
+> \`.${slug}\` panduan & status AI
 > \`.adminmenu\` kontrol grup
 > \`.owner\` kontak developer
 
-> _Stevia · Mr.A Dev_
+> _${botName} · Mr.A Dev_
 `.trim();
 
         const groupConfig = getGroupConfig();
@@ -145,17 +158,17 @@ Hai, *${safeName}* ✨
                                                 rows: [
                                                         { title: "📜 All Menu", description: "Lihat semua perintah lengkap", id: ".allmenu" },
                                                         { title: "🎨 Menu Stiker", description: "Stiker foto, teks, emoji & audio", id: ".menustiker" },
-                                                        { title: "📖 Panduan", description: "Tutorial cara pakai fitur Stevia", id: ".tutorial" },
+                                                        { title: "📖 Panduan", description: `Tutorial cara pakai fitur ${botName}`, id: ".tutorial" },
                                                         { title: "🪪 Profil Saya", description: "Kartu profil, saldo & XP", id: ".profil" },
                                                         { title: "🎁 Klaim Limit", description: "Ambil +10 limit & +15 XP harian", id: ".lmclaim" }
                                                 ]
                                         },
                                         {
-                                                title: "✨ Stevia AI & Pencarian",
+                                                title: `✨ ${botName} AI & Pencarian`,
                                                 rows: [
-                                                        { title: "🌸 Panduan AI", description: "Cara ngobrol & fitur pintar Stevia", id: ".stevia" },
-                                                        { title: "💫 Status Stevia", description: "Cek mode, gaya & suara VN", id: ".stevia status" },
-                                                        { title: "🎀 Gaya Bicara", description: "Pilih gaya obrolan Stevia", id: ".stevia gaya" },
+                                                        { title: "🌸 Panduan AI", description: `Cara ngobrol & fitur pintar ${botName}`, id: `.${slug}` },
+                                                        { title: `💫 Status ${botName}`, description: "Cek mode, gaya & suara VN", id: `.${slug} status` },
+                                                        { title: "🎀 Gaya Bicara", description: `Pilih gaya obrolan ${botName}`, id: `.${slug} gaya` },
                                                         { title: "🎵 Cari Lagu (.play)", description: "Format putar & unduh lagu", id: ".play" },
                                                         { title: "📥 Unduh Media (.media)", description: "Download IG, TikTok, YT & FB", id: ".media" },
                                                         { title: "🖼️ Cari Gambar (.gam)", description: "Format pencarian gambar", id: ".gam" },
@@ -199,7 +212,7 @@ Hai, *${safeName}* ✨
                                                 },
                                                 interactiveMessage: WAProto.Message.InteractiveMessage.fromObject({
                                                         header: WAProto.Message.InteractiveMessage.Header.fromObject({
-                                                                title: "🌸 Stevia",
+                                                                title: `🌸 ${botName}`,
                                                                 subtitle: "AI · Media · Stiker · Hiburan",
                                                                 ...headerMedia
                                                         }),
@@ -238,7 +251,7 @@ Hai, *${safeName}* ✨
                                 }
                         ]
                 });
-                sendMenuGreetingVn({ sock, msg, from }).catch(() => {});
+                sendMenuGreetingVn({ sock, msg, from, botName, voiceProfile }).catch(() => {});
                 return;
         } catch (err) {
                 console.warn("⚠️ Interactive button menu fallback:", err.message);
@@ -251,7 +264,7 @@ Hai, *${safeName}* ✨
 
         if (allowImage && thumbnail) {
                 fallbackMessage.contextInfo.externalAdReply = {
-                        title: "🌸 Stevia",
+                        title: `🌸 ${botName}`,
                         body: "AI · Media · Stiker · Hiburan",
                         thumbnail,
                         mediaType: 1,
@@ -264,14 +277,16 @@ Hai, *${safeName}* ✨
         } catch {
                 await sock.sendMessage(from, { text: fallbackText }, { quoted: msg });
         }
-        sendMenuGreetingVn({ sock, msg, from }).catch(() => {});
+        sendMenuGreetingVn({ sock, msg, from, botName, voiceProfile }).catch(() => {});
 }
 
 // MENU LENGKAP (Command: .allmenu / !allmenu)
-export function allMenu({ senderName }) {
+export function allMenu({ senderName, botName = 'Stevia' }) {
         const safeName = String(senderName || 'Kamu').trim() || 'Kamu';
+        const safeBot = String(botName || 'Stevia').trim().slice(0, 32) || 'Stevia';
+        const botCall = safeBot.toLowerCase();
         return `
-🌸 *Stevia All Menu*
+🌸 *${safeBot} All Menu*
 Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
 
 *Utama*
@@ -281,16 +296,16 @@ Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
 > \`.adminmenu\` kontrol grup
 > \`.owner\` kontak developer
 
-*Stevia AI & Asisten*
-> \`stevia <pesan>\` ngobrol santai
-> \`stevia vn <pesan>\` balas voice note
-> \`stevia mode\` · \`gaya\` · \`speaker\` · \`speed\`
-> \`stevia status\` · \`reset\` cek & reset chat
-> \`stevia inget <info>\` · \`memori\`
-> \`stevia ingetin <waktu> <pesan>\` pengingat
-> \`stevia catat todo <tugas>\` · \`todo\`
-> \`stevia nyalakan notif / antibot / antistatus\`
-> \`stevia tutup / buka grup\` · kontrol grup natural
+*${safeBot} AI & Asisten*
+> \`${botCall} <pesan>\` ngobrol santai
+> \`${botCall} vn <pesan>\` balas voice note
+> \`${botCall} mode\` · \`gaya\` · \`speaker\` · \`speed\`
+> \`${botCall} status\` · \`reset\` cek & reset chat
+> \`${botCall} inget <info>\` · \`memori\`
+> \`${botCall} ingetin <waktu> <pesan>\` pengingat
+> \`${botCall} catat todo <tugas>\` · \`todo\`
+> \`${botCall} nyalakan notif / antibot / antistatus\`
+> \`${botCall} tutup / buka grup\` · kontrol grup natural
 
 *Pencarian & Media*
 > \`.play <judul>\` cari & unduh lagu MP3
@@ -300,12 +315,12 @@ Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
 > \`.cuaca <kota>\` info cuaca real-time
 > \`!lirik <judul>\` cari lirik lagu
 > \`!apk <nama>\` unduh file APK
-> \`stevia cariin buku <judul>\` cari buku PDF
-> \`stevia cariin artikel <topik>\` cari artikel PDF
-> \`stevia cariin film <judul>\` info & streaming
-> \`.short <link>\` · \`stevia short link ini\`
-> \`.ceklink <link>\` · auto cek link grup (\`stevia matikan ceklink\`)
-> \`.img2pdf\` · \`stevia jadiin pdf\` gabung foto → PDF
+> \`${botCall} cariin buku <judul>\` cari buku PDF
+> \`${botCall} cariin artikel <topik>\` cari artikel PDF
+> \`${botCall} cariin film <judul>\` info & streaming
+> \`.short <link>\` · \`${botCall} short link ini\`
+> \`.ceklink <link>\` · auto cek link grup (\`${botCall} matikan ceklink\`)
+> \`.img2pdf\` · \`${botCall} jadiin pdf\` gabung foto → PDF
 
 *Stiker*
 > \`.stkr\` · \`.toimg\` gambar ↔ stiker
@@ -331,13 +346,15 @@ Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
 > \`!tampar\` · \`!pukul\` · \`!cium\` · \`!peluk\`
 
 > 📋 Perintah bot: \`.menu\`
-> Prefix didukung: \`!\` \`.\` \`/\` \`#\` · _Stevia · Mr.A Dev_
+> Prefix didukung: \`!\` \`.\` \`/\` \`#\` · _${safeBot} · Mr.A Dev_
 `.trim();
 }
 
-export function tutorialMenu() {
+export function tutorialMenu(botName = 'Stevia') {
+        const safeBot = String(botName || 'Stevia').trim().slice(0, 32) || 'Stevia';
+        const botCall = safeBot.toLowerCase();
         return `
-📖 *Panduan Stevia*
+📖 *Panduan ${safeBot}*
 Cara singkat pakai semua fitur ✨
 
 *Menu & Navigasi*
@@ -345,23 +362,23 @@ Cara singkat pakai semua fitur ✨
 > \`.allmenu\` lihat semua perintah
 > \`.owner\` hubungi developer bot
 
-*Ngobrol dengan Stevia AI*
-> \`stevia <pesan>\` ngobrol santai tanpa titik
-> \`stevia vn <pesan>\` balas dengan voice note
-> \`stevia chat <pesan>\` balas dengan teks
-> \`stevia gaya <santai/kalem/ceria/serius/humoris>\`
-> \`stevia mode <auto/1:2/chat/vn>\`
-> \`stevia auto on/off\` · \`nimbrung on/off\`
-> \`stevia speaker 0-9\` · \`speed 1.0\`
-> \`stevia status\` · \`reset\`
-> Sebut *"Stevia"* di voice note untuk dibalas VN
+*Ngobrol dengan ${safeBot} AI*
+> \`${botCall} <pesan>\` ngobrol santai tanpa titik
+> \`${botCall} vn <pesan>\` balas dengan voice note
+> \`${botCall} chat <pesan>\` balas dengan teks
+> \`${botCall} gaya <santai/kalem/ceria/serius/humoris>\`
+> \`${botCall} mode <auto/1:2/chat/vn>\`
+> \`${botCall} auto on/off\` · \`nimbrung on/off\`
+> \`${botCall} speaker 0-9\` · \`speed 1.0\`
+> \`${botCall} status\` · \`reset\`
+> Sebut *"${safeBot}"* di voice note untuk dibalas VN
 
 *Memori, Pengingat & To-Do*
-> \`stevia inget <info>\` · \`memori\` · \`lupa memori\`
-> \`stevia ingetin 30 menit lagi <pesan>\`
-> \`stevia tiap jam 8 pagi ingetin kerja\` · \`reminder\`
-> \`stevia catat todo <tugas>\` · \`todo\`
-> \`stevia selesai todo 1\` · \`hapus todo 1\`
+> \`${botCall} inget <info>\` · \`memori\` · \`lupa memori\`
+> \`${botCall} ingetin 30 menit lagi <pesan>\`
+> \`${botCall} tiap jam 8 pagi ingetin kerja\` · \`reminder\`
+> \`${botCall} catat todo <tugas>\` · \`todo\`
+> \`${botCall} selesai todo 1\` · \`hapus todo 1\`
 
 *Download & Pencarian*
 > \`.media <link>\` IG, TikTok, YT, FB (bisa reply link)
@@ -369,12 +386,12 @@ Cara singkat pakai semua fitur ✨
 > \`.vid <kata kunci>\` cari video YouTube
 > \`.gam <kata kunci>\` cari gambar
 > \`.cuaca <kota>\` · \`!lirik <judul>\`
-> \`stevia cariin buku <judul>\` balas angka → PDF
-> \`stevia cariin artikel <topik>\` balas angka → PDF
-> \`stevia cariin film <judul>\` info & streaming
-> \`stevia short link ini\` · \`.short <link>\`
+> \`${botCall} cariin buku <judul>\` balas angka → PDF
+> \`${botCall} cariin artikel <topik>\` balas angka → PDF
+> \`${botCall} cariin film <judul>\` info & streaming
+> \`${botCall} short link ini\` · \`.short <link>\`
 > \`.ceklink <link>\` + auto-cek link random di grup
-> \`stevia jadiin pdf\` · \`.img2pdf\` gabung foto → PDF
+> \`${botCall} jadiin pdf\` · \`.img2pdf\` gabung foto → PDF
 
 *Stiker & Audio*
 > \`.stkr\` reply foto/video → stiker · \`.toimg\` → PNG

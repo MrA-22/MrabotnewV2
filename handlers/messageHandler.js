@@ -4,7 +4,7 @@ import { extractMessageContent, areJidsSameUser } from '@whiskeysockets/baileys'
 import { menuCommand, allMenu, menuStiker, tutorialMenu } from '../commands/menu.js';
 import { ownerCommand } from '../commands/owner.js';
 import { adminMenuCommand } from '../commands/admin.js';
-import { steviaCommand, handleIncomingVoiceNote, gambarCommand, cuacaCommand, vidCommand, handleAutoAIChat, handleSteviaSearchSelection, resolveSpeakerUsername, sendTemperReply, maybeSendFirstPrivateIntroVn, resolveTemperUserKey, handleSteviaApology } from '../commands/ai.js';
+import { steviaCommand, handleIncomingVoiceNote, gambarCommand, cuacaCommand, vidCommand, handleAutoAIChat, handleSteviaSearchSelection, resolveSpeakerUsername, sendTemperReply, maybeSendFirstPrivateIntroVn, resolveTemperUserKey, handleSteviaApology, resolveBotIdentity } from '../commands/ai.js';
 import { recordCommandBurst, getUserActiveTask, pickBusyScold, isApologyMessage, isUserInAngryMode } from '../lib/steviaTemper.js';
 import { downloaderCommand, play, handlePlaySelection, Apk } from '../commands/downloader.js';
 import { lirik } from '../commands/lirik_ai.js';
@@ -327,15 +327,26 @@ export default async function messageHandler(m, sock, botContext = null) {
         }
     }
 
-    // RESPON MINTA MAAF (Jika user mengirim kata maaf/sori saat mode marah atau ke Stevia)
+    const botIdentity = resolveBotIdentity(sock, from);
+    const customBotSlug = (botIdentity.isCustomName && botIdentity.triggerSlug && !['menu', 'allmenu', 'tutorial', 'owner', 'adminmenu', 'play', 'media', 'gam', 'vid', 'vids', 'apk', 'lirik', 'cuaca', 'stkr', 's', 'sticker', 'toimg', 'profil', 'daftar', 'slot', 'bom', 'mancing', 'jadibot', 'stopbot', 'delbot', 'statusbot', 'cekbot'].includes(botIdentity.triggerSlug))
+        ? botIdentity.triggerSlug
+        : '';
+    const isCustomBotCmd = Boolean(customBotSlug && (cmd === customBotSlug || cmd === `${customBotSlug}vn`));
+    const isSteviaCmd = ["stevia", "stevi", "steviavn", "stevivn"].includes(cmd) || isCustomBotCmd;
+    const isSteviaVnCmd = ["steviavn", "stevivn"].includes(cmd) || Boolean(customBotSlug && cmd === `${customBotSlug}vn`);
+    const customNameRe = botIdentity.isCustomName
+        ? new RegExp(`^(!|\\.|\\/|#)?(?:stevia|stevi|${botIdentity.botName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})\\b`, 'i')
+        : /^(!|\.|\/|#)?stevia\b/i;
+
+    // RESPON MINTA MAAF (Jika user mengirim kata maaf/sori saat mode marah atau ke bot)
     const temperKey = resolveTemperUserKey(msg, senderJid);
-    if (isFeatOn('localAI') && isApologyMessage(text) && (isUserInAngryMode(from, temperKey) || !isGroup || /^(!|\.|\/|#)?stevia\b/i.test(text))) {
+    if (isFeatOn('localAI') && isApologyMessage(text) && (isUserInAngryMode(from, temperKey) || !isGroup || customNameRe.test(text))) {
         await handleSteviaApology({ sock, msg, from, senderJid, senderName, text });
         return;
     }
 
-    // CEK SPAM / COMMAND BERTUMPUK (4x+ marah pakai VN + sebut username; stevia command punya tracker sendiri)
-    if (isCommand && !["stevia", "stevi", "steviavn", "stevivn", "setlimit", "addlimit", "remlimit"].includes(cmd)) {
+    // CEK SPAM / COMMAND BERTUMPUK (4x+ marah pakai VN + sebut username; ai command punya tracker sendiri)
+    if (isCommand && !isSteviaCmd && !["setlimit", "addlimit", "remlimit"].includes(cmd)) {
         const temperKey = resolveTemperUserKey(msg, senderJid);
         const burst = recordCommandBurst(from, temperKey, senderName);
         if (burst.silent) return;
@@ -362,13 +373,15 @@ export default async function messageHandler(m, sock, botContext = null) {
             msg,
             from,
             senderName,
-            mentionJid
+            mentionJid,
+            botName: botIdentity.botName,
+            voiceProfile: botIdentity.voiceProfile
         });
     }
 
     if (cmd === "allmenu") {
         const senderName = msg.pushName || "Kamu"; // fallback jika tidak ada nama
-        const menuText = allMenu({ senderName });
+        const menuText = allMenu({ senderName, botName: botIdentity.botName });
         await sock.sendMessage(from, {
             react: {
                 text: "📜",
@@ -384,7 +397,7 @@ export default async function messageHandler(m, sock, botContext = null) {
 
         return sock.sendMessage(
             from,
-            { text: tutorialMenu() },
+            { text: tutorialMenu(botIdentity.botName) },
             { quoted: msg }
         );
 
@@ -527,7 +540,7 @@ export default async function messageHandler(m, sock, botContext = null) {
 
         if (['statusbot', 'cekbot'].includes(cmd)) {
             const botRecord = resolveExistingBotRecord();
-            if (!botRecord) return await reply('Belum ada sub-bot terdaftar untuk nomor ini. Chat `.jadibot` di private bot utama untuk mulai.');
+            if (!botRecord) return await reply('Belum ada bot terdaftar untuk nomor ini. Chat `.jadibot` di private bot utama untuk mulai.');
             const detail = await getSubBotDetail(botRecord.id, { includeQr: false, includeGroups: false });
             const featLines = MULTIBOT_FEATURE_CATALOG
                 .filter(f => !['allowUserDashboard', 'allowUserFeatureToggle'].includes(f.key))
@@ -538,16 +551,16 @@ export default async function messageHandler(m, sock, botContext = null) {
 
         if (['stopbot', 'delbot'].includes(cmd)) {
             const botRecord = resolveExistingBotRecord();
-            if (!botRecord) return await reply('Belum ada sub-bot terdaftar untuk nomor tersebut.');
+            if (!botRecord) return await reply('Belum ada bot terdaftar untuk nomor tersebut.');
             if (botRecord.ownerJid && !areJidsSameUser(botRecord.ownerJid, senderJid) && !isOwner(senderJid, msg.key?.participantAlt || '') && botRecord.phone !== defaultPhone) {
                 return await reply('❌ Kamu hanya bisa mengatur bot milik kamu sendiri.');
             }
             if (cmd === 'delbot') {
                 deleteSubBot(botRecord.id);
-                return await reply(`🗑️ Sub-bot *${botRecord.phone}* berhasil dihapus & sesi dibersihkan.`);
+                return await reply(`🗑️ Bot *${botRecord.phone}* berhasil dihapus & sesi dibersihkan.`);
             }
             stopSubBot(botRecord.id);
-            return await reply(`⏸️ Sub-bot *${botRecord.phone}* berhasil dihentikan.`);
+            return await reply(`⏸️ Bot *${botRecord.phone}* berhasil dihentikan.`);
         }
     }
 
@@ -659,10 +672,10 @@ export default async function messageHandler(m, sock, botContext = null) {
         return await imgToPdfCommand({ sock, msg, from, sender, text, unwrappedMsg });
     }
 
-    // COMMAND AI (STEVIA)
-    if (["stevia", "stevi", "steviavn", "stevivn"].includes(cmd)) {
+    // COMMAND AI (STEVIA / CUSTOM BOT NAME)
+    if (isSteviaCmd) {
         if (!isFeatOn('localAI')) return await notifyFeatOff('AI Lokal (Ollama)');
-        if (["steviavn", "stevivn"].includes(cmd) && !isFeatOn('voiceNote')) return await notifyFeatOff('Voice Note (TTS)');
+        if (isSteviaVnCmd && !isFeatOn('voiceNote')) return await notifyFeatOff('Voice Note (TTS)');
         return await steviaCommand({ sock, msg, from, isGroup, senderName, text, unwrappedMsg });
     }
 
@@ -896,9 +909,9 @@ export default async function messageHandler(m, sock, botContext = null) {
             })
             : false;
 
-        // AUTO CEK LINK AMAN DI GRUP (jika link tidak dihapus antilink & bukan panggilan/perintah ke Stevia)
+        // AUTO CEK LINK AMAN DI GRUP (jika link tidak dihapus antilink & bukan panggilan/perintah ke Bot)
         const liveCfg = getGroupConfig();
-        const isDirectSteviaCall = /^\s*(?:[!./#])?(?:stevia|stevi)\b/i.test(String(text || ''));
+        const isDirectSteviaCall = customNameRe.test(String(text || '').trim());
         const detectedUrls = (isFeatOn('searchTools') && isGroup && !msg.key.fromMe && liveCfg[from]?.ceklink !== false && text && !isDirectSteviaCall)
             ? extractUrlsFromText(text)
             : [];

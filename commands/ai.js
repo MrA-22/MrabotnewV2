@@ -23,7 +23,7 @@ import {
     detectAvailableOllamaModel,
     getOllamaConfig
 } from '../lib/localAI.js';
-import { synthesizeVoiceNoteOpus, isVoiceNoteCached, getCachedContextVn, queueBackgroundVoiceNote, registerContextTextReply, pickCachedContextTextReply, getTtsStatusLabel, getSpeakerPresetLabel, formatSpeakerPresetList, getOrCreateGreetingVn, isGreetingVnCached, getGreetingVnText, getOrCreateGroupJoinIntroVn, isGroupJoinIntroVnCached, getGroupJoinIntroText, getOrCreateAngryVn, detectVoiceEmotionProfile } from '../lib/tts.js';
+import { synthesizeVoiceNoteOpus, isVoiceNoteCached, getCachedContextVn, queueBackgroundVoiceNote, registerContextTextReply, pickCachedContextTextReply, getTtsStatusLabel, getSpeakerPresetLabel, formatSpeakerPresetList, getOrCreateGreetingVn, isGreetingVnCached, getGreetingVnText, getOrCreateGroupJoinIntroVn, isGroupJoinIntroVnCached, getGroupJoinIntroText, getOrCreateAngryVn, detectVoiceEmotionProfile, normalizeVoiceProfile, getVoiceProfileLabel } from '../lib/tts.js';
 import { transcribeVoiceNote, getSttStatus } from '../lib/stt.js';
 import {
     getUserMemory,
@@ -418,14 +418,55 @@ export function resolveSpeakerUsername(msg, fallbackName = '') {
     return '';
 }
 
-export function sanitizeSteviaUserReply(reply = '', username = '', { isLongForm = false, ensureName = false } = {}) {
+export function normalizeBotName(raw = '') {
+    const cleaned = String(raw || '')
+        .replace(/[\r\n\t]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 32);
+    return cleaned || 'Stevia';
+}
+
+function escapeRegexChars(str = '') {
+    return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildBotNameRegexSource(botName = 'Stevia') {
+    const clean = normalizeBotName(botName);
+    const names = new Set(['stevia', 'stevi']);
+    const lowerClean = clean.toLowerCase();
+    if (lowerClean && lowerClean !== 'stevia') {
+        names.add(escapeRegexChars(lowerClean));
+    }
+    return `(?:${Array.from(names).join('|')})`;
+}
+
+export function resolveBotIdentity(sock = null, from = '') {
+    const prefs = from ? getChatAiPrefs(from) : { botName: 'Stevia', voiceProfile: 'stevia' };
+    const ctxBotName = sock?._botContext?.getBotName?.();
+    const ctxVoice = sock?._botContext?.getVoiceProfile?.();
+    const botName = normalizeBotName(ctxBotName !== undefined && ctxBotName !== '' ? ctxBotName : prefs.botName);
+    const voiceProfile = normalizeVoiceProfile(ctxVoice || prefs.voiceProfile || 'stevia');
+    const isMale = voiceProfile === 'male';
+    const isCustomName = botName.toLowerCase() !== 'stevia';
+    const triggerSlug = botName.toLowerCase().replace(/[^a-z0-9]/g, '');
+    return { botName, voiceProfile, isMale, isCustomName, triggerSlug };
+}
+
+export function sanitizeSteviaUserReply(reply = '', username = '', { isLongForm = false, ensureName = false, botName = 'Stevia' } = {}) {
     let text = String(reply || '').trim();
     if (!text) return '';
     const cleanName = cleanDisplayUsername(username);
+    const safeBotName = normalizeBotName(botName);
+    const isCustomBot = safeBotName.toLowerCase() !== 'stevia';
+    const botPatternSrc = isCustomBot
+        ? `(?:${escapeRegexChars(safeBotName)}|stevia|stevi)`
+        : '(?:stevia|stevi)';
+    const botPrefixRe = new RegExp(`^(?:\\[?\\s*(?:~\\s*)?(?:dari\\s+[^\\]]+|${botPatternSrc}|assistant|ai|bot)\\s*\\]?\\s*:\\s*)+`, 'i');
 
     // -1. Bersihkan bocoran awalan nama pengirim ("joey: ...") atau ID numerik mention ("@98321163149341" / "98321163149341")
     text = text
-        .replace(/^(?:\[?\s*(?:~\s*)?(?:dari\s+[^\]]+|stevia|stevi|assistant|ai|bot)\s*\]?\s*:\s*)+/i, '')
+        .replace(botPrefixRe, '')
         .replace(/^\[?\s*(?:~\s*)?([a-zA-Z][a-zA-Z0-9_.\s]{0,22})\s*\]?\s*:\s+(?=\S)/, (full, prefix) => {
             const p = String(prefix || '').trim().toLowerCase();
             if (/^(?:catatan|contoh|tips|info|note|penting|hasil|langkah|jawab|jawaban|artinya|maksudnya|misal|misalnya|alasannya|solusi|saran|opsi|step|poin|bagian|bab|judul|tema|pesan)$/.test(p)) {
@@ -438,52 +479,50 @@ export function sanitizeSteviaUserReply(reply = '', username = '', { isLongForm 
         .trim();
 
     if (cleanName) {
-        const escPrefix = cleanName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const escPrefix = escapeRegexChars(cleanName);
         text = text.replace(new RegExp(`^\\[?\\s*~?\\s*${escPrefix}\\s*\\]?\\s*:\\s*`, 'i'), '').trim();
     }
 
     // 0. Cegah model kecil mengaku bernama seperti lawan bicara (mis. "Aku PJG" padahal nama user pjg)
-    if (cleanName && !/^(?:stevia|stevi)$/i.test(cleanName)) {
-        const escapedName = cleanName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        text = text.replace(new RegExp(`\\b(aku|namaku|nama\\s+aku)\\s+${escapedName}\\b`, 'gi'), '$1 Stevia');
+    const selfCheckRe = new RegExp(`^(?:${botPatternSrc})$`, 'i');
+    if (cleanName && !selfCheckRe.test(cleanName)) {
+        const escapedName = escapeRegexChars(cleanName);
+        text = text.replace(new RegExp(`\\b(aku|namaku|nama\\s+aku)\\s+${escapedName}\\b`, 'gi'), `$1 ${safeBotName}`);
     }
 
-    // 1. Lindungi penyebutan diri sendiri yang sah ("aku Stevia", "namaku Stevi", "panggil Stevi", dll.)
+    // 1. Lindungi penyebutan diri sendiri yang sah ("aku Stevia/Yuji", "namaku Stevi/Yuji", dll.)
     const savedSelf = [];
-    const protectPattern = /\b(aku|namaku|namanya|namamu|nama\s+aku|nama\s+kamu|panggil(?:\s+aku)?|manggil|sebut(?:\s+aku)?|kenalin(?:\s+aku)?|memang|beneran|asli|dibilang|dikira|bukan)\s+(?:memang\s+|aja\s+|juga\s+)?(stevia|stevi)\b/gi;
+    const protectPattern = new RegExp(`\\b(aku|namaku|namanya|namamu|nama\\s+aku|nama\\s+kamu|panggil(?:\\s+aku)?|manggil|sebut(?:\\s+aku)?|kenalin(?:\\s+aku)?|memang|beneran|asli|dibilang|dikira|bukan)\\s+(?:memang\\s+|aja\\s+|juga\\s+)?${botPatternSrc}\\b`, 'gi');
     text = text.replace(protectPattern, (match) => {
         const idx = savedSelf.length;
         savedSelf.push(match);
         return `__SELFREF_${idx}__`;
     });
 
-    // 2. Ganti setiap panggilan keliru "Stevia"/"Stevi" yang ditujukan ke lawan bicara menjadi username asli
+    // 2. Ganti setiap panggilan keliru nama bot yang ditujukan ke lawan bicara menjadi username asli
     const replaceVocative = (replacement) => (cleanName ? replacement : '');
-    // Awal kalimat: "Hai Stevi, ...", "Maaf Stevia, ...", "Stevi, ..."
+    const vocStartRe = new RegExp(`^((?:hai+|halo+|hallo+|hei+|hey+|eh+|oh+|maaf|sorry|makasih|terima\\s+kasih|iya+|ya+|wah+|duh+|aduh+|oke+|ok|hmm+|haha+|hehe+|wkwk+|nah+|sip|baik)\\s*,?\\s*)?\\b${botPatternSrc}\\b(?=\\s*[,!?]|\\s+(?:kamu|kalian|jangan|mau|bisa|lagi|udah|gimana|kenapa|tadi|tapi|kok|ya|nih)\\b)`, 'i');
     text = text.replace(
-        /^((?:hai+|halo+|hallo+|hei+|hey+|eh+|oh+|maaf|sorry|makasih|terima\s+kasih|iya+|ya+|wah+|duh+|aduh+|oke+|ok|hmm+|haha+|hehe+|wkwk+|nah+|sip|baik)\s*,?\s*)?\b(?:stevia|stevi)\b(?=\s*[,!?]|\s+(?:kamu|kalian|jangan|mau|bisa|lagi|udah|gimana|kenapa|tadi|tapi|kok|ya|nih)\b)/i,
+        vocStartRe,
         (_, lead = '') => {
             if (!cleanName) return lead ? lead.replace(/,\s*$/, ', ') : '';
             return `${lead || ''}${cleanName}`;
         }
     );
-    // Setelah partikel/koma/sapaan di tengah/akhir: ", Stevi", "ya Stevi", "nih Stevia?", "sama Stevi" -> hati-hati hanya vocative
     text = text.replace(
-        /,\s*(?:stevia|stevi)\b(?=\s*[,!?.]|$)/gi,
+        new RegExp(`,\\s*${botPatternSrc}\\b(?=\\s*[,!?.]|$)`, 'gi'),
         () => (cleanName ? `, ${cleanName}` : '')
     );
     text = text.replace(
-        /\b(hai+|halo+|hallo+|hei+|hey+|maaf|sorry|makasih|iya+|ya|dong|deh|nih|sih|kok|kan|lho|lo)\s+(?:stevia|stevi)\b(?=\s*[,!?.]|$)/gi,
+        new RegExp(`\\b(hai+|halo+|hallo+|hei+|hey+|maaf|sorry|makasih|iya+|ya|dong|deh|nih|sih|kok|kan|lho|lo)\\s+${botPatternSrc}\\b(?=\\s*[,!?.]|$)`, 'gi'),
         (_, w) => (cleanName ? `${w} ${cleanName}` : w)
     );
-    // Jika masih ada "Stevi"/"Stevia" tersisa yang berposisi panggilan setelah tanda baca (. ! ?), ganti juga
     text = text.replace(
-        /([.!?]\s+)(?:stevia|stevi)\b(?=\s*[,!?]|\s+(?:kamu|udah|lagi|mau|bisa|gimana|jangan)\b)/gi,
+        new RegExp(`([.!?]\\s+)${botPatternSrc}\\b(?=\\s*[,!?]|\\s+(?:kamu|udah|lagi|mau|bisa|gimana|jangan)\\b)`, 'gi'),
         (_, p) => (cleanName ? `${p}${cleanName}` : p)
     );
-    // Jika model memakai nama diri di kata terakhir tanpa self-ref (mis. "Apa kabar Stevi?"), ganti ke username
     text = text.replace(
-        /\s+\b(?:stevia|stevi)\b([?!.]*)$/i,
+        new RegExp(`\\s+\\b${botPatternSrc}\\b([?!.]*)$`, 'i'),
         (_, end) => replaceVocative(` ${cleanName}${end}`) || end
     );
 
@@ -661,6 +700,7 @@ export async function sendTemperReply({ sock, msg, from, temper }) {
     if (!fallbackText) return true;
 
     const prefs = getChatAiPrefs(from);
+    const botIdentity = resolveBotIdentity(sock, from);
     const isGroup = from.endsWith('@g.us');
     const triggerNgambekExpressive = () => {
         if (prefs.expressiveMode === false) return;
@@ -681,7 +721,7 @@ export async function sendTemperReply({ sock, msg, from, temper }) {
         const useSpeed = prefs.speechSpeed
             ? (isAngry ? Math.min(1.28, prefs.speechSpeed * 1.08) : prefs.speechSpeed)
             : variantSpeed;
-        console.log(`😡 Stevia Angry VN [varian ${(temper.variantIdx >= 0 ? temper.variantIdx : 0) + 1}/10 · call #${temper.count || '-'}] ke ${from}`);
+        console.log(`😡 ${botIdentity.botName} Angry VN [varian ${(temper.variantIdx >= 0 ? temper.variantIdx : 0) + 1}/10 · call #${temper.count || '-'} · ${botIdentity.voiceProfile}] ke ${from}`);
         try {
             const vn = isAngry && temper.poolType && temper.variantIdx >= 0
                 ? await getOrCreateAngryVn({
@@ -690,11 +730,13 @@ export async function sendTemperReply({ sock, msg, from, temper }) {
                     text: temper.rawReply || fallbackText,
                     speed: variantSpeed,
                     sid: prefs.speakerId,
+                    voiceProfile: botIdentity.voiceProfile,
                     priority: 'high',
                     allowAnyCached: true
                 })
                 : await synthesizeVoiceNoteOpus(fallbackText, {
                     sid: prefs.speakerId,
+                    voiceProfile: botIdentity.voiceProfile,
                     speed: useSpeed,
                     emotion: isAngry ? 'angry' : 'neutral',
                     cfgStrength: isAngry ? 2.10 : null,
@@ -710,7 +752,7 @@ export async function sendTemperReply({ sock, msg, from, temper }) {
             return true;
         } catch (err) {
             stopRecording?.();
-            console.warn('⚠️ Gagal kirim VN marah Stevia, fallback teks:', err.message);
+            console.warn(`⚠️ Gagal kirim VN marah ${botIdentity.botName}, fallback teks:`, err.message);
         }
     }
 
@@ -721,7 +763,8 @@ export async function sendTemperReply({ sock, msg, from, temper }) {
         prompt: level >= 2
             ? `User ini sudah spam/manggil kamu berulang kali (${callCount}x) tanpa jeda jelas. Balas dengan marah kesal yang natural, agak ketus dan tegas menyuruh berhenti spam, 1-2 kalimat singkat. Jangan sebut nama siapa pun, pakai "aku" dan "kamu", dan jangan terdengar seperti robot.`
             : `User ini mulai manggil/spam kamu berturut-turut (${callCount}x). Balas dengan nada agak kesal atau nyindir santai biar nggak spam, 1-2 kalimat singkat. Jangan sebut nama siapa pun, pakai "aku" dan "kamu".`,
-        system: buildSteviaSystemPrompt(STEVIA_CHAT_SYSTEM, { mood: prefs.mood, isGroup, chatId: from }),
+        system: buildSteviaSystemPrompt(STEVIA_CHAT_SYSTEM, { mood: prefs.mood, isGroup, chatId: from, botName: botIdentity.botName, voiceProfile: botIdentity.voiceProfile }),
+        botName: botIdentity.botName,
         maxTokens: 85,
         temperature: 0.9,
         maxSentences: 2,
@@ -729,7 +772,7 @@ export async function sendTemperReply({ sock, msg, from, temper }) {
         skipIfBusy: true
     });
     const finalText = dynamicAngry || fallbackText;
-    console.log(`💬 Stevia Angry Chat [${dynamicAngry ? 'AI lokal' : 'template'} · call #${temper.count || '-'}] ke ${from}`);
+    console.log(`💬 ${botIdentity.botName} Angry Chat [${dynamicAngry ? 'AI lokal' : 'template'} · call #${temper.count || '-'}] ke ${from}`);
     await sock.sendMessage(from, { text: finalText }, { quoted: msg });
     triggerNgambekExpressive();
     return true;
@@ -743,14 +786,16 @@ export async function handleSteviaApology({ sock, msg, from, senderJid, senderNa
     resetUserTemper(from, temperKey);
     const fallbackReply = pickForgivenessReply(senderName, from);
     const prefs = getChatAiPrefs(from);
+    const botIdentity = resolveBotIdentity(sock, from);
     const isGroup = from.endsWith('@g.us');
     const cleanName = cleanDisplayUsername(senderName);
 
     const dynamicForgive = await generateDynamicLocalChatReply({
         from,
         prompt: `Lawan bicaramu baru minta maaf: "${String(text || 'maaf').slice(0, 120)}". Balas dengan nada mulai luluh, sedikit ngambek manis (tsundere santai), tapi tetap memaafkan dengan hangat dalam 1-2 kalimat singkat. Jangan kaku dan jangan pakai Saya/Anda.`,
-        system: buildSteviaSystemPrompt(STEVIA_CHAT_SYSTEM, { mood: prefs.mood, senderJid, senderName: cleanName, isGroup, chatId: from, promptText: text }),
+        system: buildSteviaSystemPrompt(STEVIA_CHAT_SYSTEM, { mood: prefs.mood, senderJid, senderName: cleanName, isGroup, chatId: from, promptText: text, botName: botIdentity.botName, voiceProfile: botIdentity.voiceProfile }),
         senderName: cleanName,
+        botName: botIdentity.botName,
         maxTokens: 85,
         temperature: 0.88,
         maxSentences: 2,
@@ -772,6 +817,7 @@ export async function handleSteviaApology({ sock, msg, from, senderJid, senderNa
         try {
             const vn = await synthesizeVoiceNoteOpus(replyText, {
                 sid: prefs.speakerId,
+                voiceProfile: botIdentity.voiceProfile,
                 speed: 1.02,
                 emotion: 'relieved',
                 maxChars: 320
@@ -783,15 +829,15 @@ export async function handleSteviaApology({ sock, msg, from, senderJid, senderNa
                 ptt: true
             }, { quoted: msg });
             triggerLuluhExpressive();
-            console.log(`🌸 Stevia luluh & memaafkan ${senderName} (${from}) via VN.`);
+            console.log(`🌸 ${botIdentity.botName} luluh & memaafkan ${senderName} (${from}) via VN.`);
             return true;
         } catch (err) {
             stopRecording?.();
-            console.warn('⚠️ Gagal kirim VN maaf Stevia, fallback teks:', err.message);
+            console.warn(`⚠️ Gagal kirim VN maaf ${botIdentity.botName}, fallback teks:`, err.message);
         }
     }
 
-    console.log(`🌸 Stevia luluh & memaafkan ${senderName} (${from}) via Chat (${dynamicForgive ? 'AI lokal' : 'template'}).`);
+    console.log(`🌸 ${botIdentity.botName} luluh & memaafkan ${senderName} (${from}) via Chat (${dynamicForgive ? 'AI lokal' : 'template'}).`);
     await sock.sendMessage(from, { text: replyText }, { quoted: msg });
     triggerLuluhExpressive();
     return true;
@@ -819,9 +865,11 @@ export async function handleIncomingCallReject({ sock, call }) {
     const result = recordIncomingCallSpam(callerJid, isVideo, callerName);
     console.log(`📵 Penolakan panggilan ${isVideo ? 'Video' : 'Suara'} ke ${callerJid} (call spam #${result.count}).`);
 
+    const botIdentity = resolveBotIdentity(sock, callerJid);
     // Kirim pesan VN penolakan ke chat pemanggil
     try {
         const vn = await synthesizeVoiceNoteOpus(result.text, {
+            voiceProfile: botIdentity.voiceProfile,
             speed: result.speed,
             emotion: result.emotion,
             maxChars: 400
@@ -857,7 +905,26 @@ export async function handleIncomingCallReject({ sock, call }) {
     }
 }
 
-function buildSteviaSystemPrompt(baseSystem, { mood = 'santai', senderJid = '', senderName = '', isGroup = false, chatId = '', promptText = '', includeGroupTopics = true } = {}) {
+function buildSteviaSystemPrompt(baseSystem, { mood = 'santai', senderJid = '', senderName = '', isGroup = false, chatId = '', promptText = '', includeGroupTopics = true, botName = 'Stevia', voiceProfile = 'stevia' } = {}) {
+    const safeBotName = normalizeBotName(botName);
+    const safeVoiceProfile = normalizeVoiceProfile(voiceProfile);
+    const isMale = safeVoiceProfile === 'male';
+    const isCustomBot = safeBotName.toLowerCase() !== 'stevia';
+
+    let adaptedBase = String(baseSystem || '');
+    if (isCustomBot) {
+        adaptedBase = adaptedBase
+            .replace(/\bStevia\b/g, safeBotName)
+            .replace(/\bStevi\b/g, safeBotName);
+    }
+    if (isMale) {
+        adaptedBase = adaptedBase
+            .replace(/temen cewek 21 tahun/gi, 'temen cowok 21 tahun')
+            .replace(/cewek 21 tahun/gi, 'cowok 21 tahun')
+            .replace(/cewek muda/gi, 'cowok muda')
+            .replace(/suara cewek/gi, 'suara cowok');
+    }
+
     const lifeHint = buildSteviaFictionalLifeHint();
     const timeHint = buildJakartaTimePromptHint();
     const moodHint = STEVIA_MOOD_PRESETS[mood]?.hint || STEVIA_MOOD_PRESETS.santai.hint;
@@ -867,10 +934,13 @@ function buildSteviaSystemPrompt(baseSystem, { mood = 'santai', senderJid = '', 
     const groupFaqHint = buildGroupKnowledgePromptHint(chatId, promptText);
     const groupDiscussionHint = (isGroup && chatId && includeGroupTopics) ? buildGroupDiscussionPromptHint(chatId, promptText) : '';
     const cleanSender = cleanDisplayUsername(senderName);
+    const personaNote = isMale
+        ? `Kamu adalah ${safeBotName}, cowok 21 tahun yang ramah, santai, asik diajak ngobrol.`
+        : `Kamu adalah ${safeBotName}, cewek 21 tahun yang ramah, santai, asik diajak ngobrol.`;
     const userHint = (isGroup && cleanSender)
-        ? `Namamu Stevia. Yang lagi chat sama kamu sekarang namanya "${cleanSender}" (jangan pernah ngaku bernama "${cleanSender}" dan jangan panggil dia Stevia/Stevi). Pakai "aku" dan "kamu" aja yang santai.`
-        : 'Namamu Stevia. Jawab langsung ke dia pakai "aku" dan "kamu" yang akrab dan wajar, nggak usah sebut namanya di tiap kalimat.';
-    return [baseSystem, lifeHint, userHint, timeHint, moodHint, memHint, todoHint, learnedHint, groupFaqHint, groupDiscussionHint].filter(Boolean).join('\n');
+        ? `Namamu ${safeBotName}. ${personaNote} Yang lagi chat sama kamu sekarang namanya "${cleanSender}" (jangan pernah ngaku bernama "${cleanSender}" dan jangan panggil dia ${safeBotName}). Pakai "aku" dan "kamu" aja yang santai.`
+        : `Namamu ${safeBotName}. ${personaNote} Jawab langsung ke dia pakai "aku" dan "kamu" yang akrab dan wajar, nggak usah sebut namanya di tiap kalimat.`;
+    return [adaptedBase, lifeHint, userHint, timeHint, moodHint, memHint, todoHint, learnedHint, groupFaqHint, groupDiscussionHint].filter(Boolean).join('\n');
 }
 
 async function generateDynamicLocalChatReply({
@@ -878,6 +948,7 @@ async function generateDynamicLocalChatReply({
     prompt = '',
     system = '',
     senderName = '',
+    botName = 'Stevia',
     maxTokens = 85,
     temperature = 0.85,
     maxSentences = 2,
@@ -886,7 +957,7 @@ async function generateDynamicLocalChatReply({
 } = {}) {
     if (!prompt || (skipIfBusy && isLocalAIBusy())) return '';
     const cleanName = cleanDisplayUsername(senderName);
-    const applySanitizer = (raw) => sanitizeSteviaUserReply(raw, cleanName, { ensureName: false });
+    const applySanitizer = (raw) => sanitizeSteviaUserReply(raw, cleanName, { ensureName: false, botName });
     try {
         const { reply } = await askLocalAI({
             chatId: from || 'stevia_dyn',
@@ -906,7 +977,7 @@ async function generateDynamicLocalChatReply({
     }
 }
 
-async function resolveDynamicQuickReply({ from, prompt, senderName = '', isGroup = false, senderJid = '', mood = 'santai', fallbackReply = '' }) {
+async function resolveDynamicQuickReply({ from, prompt, senderName = '', isGroup = false, senderJid = '', mood = 'santai', fallbackReply = '', botName = 'Stevia', voiceProfile = 'stevia' }) {
     if (!fallbackReply) return '';
     const cleanName = cleanDisplayUsername(senderName);
     const recentCtx = isGroup ? getRecentGroupContextLines(from, 5).join('\n') : '';
@@ -923,8 +994,9 @@ async function resolveDynamicQuickReply({ from, prompt, senderName = '', isGroup
     const dynamic = await generateDynamicLocalChatReply({
         from,
         prompt: fullPrompt,
-        system: buildSteviaSystemPrompt(STEVIA_CHAT_SYSTEM, { mood, senderJid, senderName: cleanName, isGroup, chatId: from, promptText: prompt }),
+        system: buildSteviaSystemPrompt(STEVIA_CHAT_SYSTEM, { mood, senderJid, senderName: cleanName, isGroup, chatId: from, promptText: prompt, botName, voiceProfile }),
         senderName: cleanName,
+        botName,
         maxTokens: 75,
         temperature: 0.88,
         maxSentences: 2,
@@ -934,15 +1006,16 @@ async function resolveDynamicQuickReply({ from, prompt, senderName = '', isGroup
     return dynamic || fallbackReply;
 }
 
-async function resolveDynamicBusyScold({ from, senderJid = '', label = 'tugas', activeName = '' }) {
+async function resolveDynamicBusyScold({ from, senderJid = '', label = 'tugas', activeName = '', botName = 'Stevia', voiceProfile = 'stevia' }) {
     const fallback = pickBusyScold(label, `${from}:${senderJid}`, activeName);
     const prefs = getChatAiPrefs(from);
     const isGroup = from.endsWith('@g.us');
     const dynamic = await generateDynamicLocalChatReply({
         from,
         prompt: `User ini masih nyuruh/ngechat terus padahal kamu lagi sibuk ${label}. Balas ngomel singkat 1 kalimat santai nyuruh sabar tunggu selesai. Jangan sebut nama siapa pun, pakai "aku" dan "kamu".`,
-        system: buildSteviaSystemPrompt(STEVIA_CHAT_SYSTEM, { mood: prefs.mood, senderJid, senderName: activeName, isGroup, chatId: from }),
+        system: buildSteviaSystemPrompt(STEVIA_CHAT_SYSTEM, { mood: prefs.mood, senderJid, senderName: activeName, isGroup, chatId: from, botName, voiceProfile }),
         senderName: activeName,
+        botName,
         maxTokens: 65,
         temperature: 0.9,
         maxSentences: 1,
@@ -970,6 +1043,8 @@ export function getChatAiPrefs(from) {
     const speakerId = Number.isFinite(rawSid) ? Math.max(0, Math.min(9, Math.round(rawSid))) : null;
     const rawSpeed = Number(entry.speechSpeed);
     const speechSpeed = Number.isFinite(rawSpeed) ? Math.max(0.5, Math.min(2.0, rawSpeed)) : null;
+    const botName = normalizeBotName(entry.botName);
+    const voiceProfile = normalizeVoiceProfile(entry.voiceProfile);
     return {
         autoReply: entry.autoReply !== false,               // default ON (PC & reply/mention di grup)
         nimbrung: entry.nimbrung !== false,                 // default ON (nimbrung di grup)
@@ -978,14 +1053,23 @@ export function getChatAiPrefs(from) {
         replyMode: mode,                                    // 'auto' (1 VN : 4 Chat) | 'auto_1_2' (1 VN : 2 Chat) | 'chat' | 'vn'
         mood,                                               // 'santai' | 'kalem' | 'ceria' | 'serius' | 'humoris'
         speakerId,                                          // null = pakai default SUPERTONIC_SID (4)
-        speechSpeed                                         // null = pakai default (1.05x)
+        speechSpeed,                                        // null = pakai default (1.05x)
+        botName,                                            // default 'Stevia'
+        voiceProfile                                        // 'stevia' (cewek) | 'male' (cowo)
     };
 }
 
 export function updateChatAiPrefs(from, patch) {
     const cfg = loadAiChatConfig();
     const key = resolveAiConfigKey(from);
-    cfg[key] = { ...(cfg[key] || {}), ...patch };
+    const nextPatch = { ...(patch || {}) };
+    if (nextPatch.botName !== undefined) {
+        nextPatch.botName = normalizeBotName(nextPatch.botName);
+    }
+    if (nextPatch.voiceProfile !== undefined) {
+        nextPatch.voiceProfile = normalizeVoiceProfile(nextPatch.voiceProfile);
+    }
+    cfg[key] = { ...(cfg[key] || {}), ...nextPatch };
     saveAiChatConfig(cfg);
     return getChatAiPrefs(key);
 }
@@ -1377,11 +1461,13 @@ function buildAntiBotVoiceVariation(chatId = 'global', baseSpeed = null) {
 
 async function sendCachedIntroReply({ sock, msg, from, cleanPrompt, channel, fromIncomingVn = false, senderName = '' }) {
     const prefs = getChatAiPrefs(from);
+    const botIdentity = resolveBotIdentity(sock, from);
     const activeName = cleanDisplayUsername(senderName);
-    const cachedReady = isGroupJoinIntroVnCached();
+    const isDefaultPersona = !botIdentity.isCustomName && botIdentity.voiceProfile === 'stevia';
+    const cachedReady = isDefaultPersona ? isGroupJoinIntroVnCached() : false;
     const forceChatOnly = channel === 'chat' || (channel === 'default' && !fromIncomingVn && prefs.replyMode === 'chat');
     const sendAsVn = !forceChatOnly;
-    const fallbackText = sanitizeSteviaUserReply(getGroupJoinIntroText(), activeName, { ensureName: false });
+    const fallbackText = sanitizeSteviaUserReply(getGroupJoinIntroText(botIdentity.botName, botIdentity.voiceProfile), activeName, { ensureName: false, botName: botIdentity.botName });
 
     recordLocalAIExchange(from, activeName ? `${activeName}: ${cleanPrompt}` : cleanPrompt, fallbackText);
     const state = groupNimbrungState.get(from) || { lastAiAt: 0, msgCount: 0 };
@@ -1394,7 +1480,7 @@ async function sendCachedIntroReply({ sock, msg, from, cleanPrompt, channel, fro
             ? startBriefRecordingPresence(sock, from)
             : null;
         try {
-            const vn = await getOrCreateGroupJoinIntroVn();
+            const vn = await getOrCreateGroupJoinIntroVn({ botName: botIdentity.botName, voiceProfile: botIdentity.voiceProfile });
             stopRecording?.();
             await sock.sendMessage(from, {
                 audio: vn.buffer,
@@ -1406,8 +1492,8 @@ async function sendCachedIntroReply({ sock, msg, from, cleanPrompt, channel, fro
             stopRecording?.();
             console.warn('⚠️ Gagal kirim cache VN perkenalan:', err.message);
         }
-    } else if (!cachedReady) {
-        getOrCreateGroupJoinIntroVn().catch(() => {});
+    } else if (!cachedReady && isDefaultPersona) {
+        getOrCreateGroupJoinIntroVn({ botName: botIdentity.botName, voiceProfile: botIdentity.voiceProfile }).catch(() => {});
     }
 
     await sock.sendPresenceUpdate?.('composing', from)?.catch?.(() => {});
@@ -1417,22 +1503,24 @@ async function sendCachedIntroReply({ sock, msg, from, cleanPrompt, channel, fro
     return true;
 }
 
-function isSimpleGreetingPrompt(prompt = '') {
+function isSimpleGreetingPrompt(prompt = '', botName = 'Stevia') {
     const normalized = String(prompt || '')
         .toLowerCase()
         .replace(/[!?,.;:~"'`]+/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
     if (!normalized) return true;
-    return /^(?:hai+|halo+|hallo+|hi+|hey+|hei+|hello+|hy+|oi+|p+)(?:\s+(?:stevia|stevi))?$/.test(normalized);
+    const nameSrc = buildBotNameRegexSource(botName);
+    return new RegExp(`^(?:hai+|halo+|hallo+|hi+|hey+|hei+|hello+|hy+|oi+|p+)(?:\\s+${nameSrc})?$`).test(normalized);
 }
 
 async function sendCachedGreetingReply({ sock, msg, from, cleanPrompt = 'hai stevia', channel = 'default', fromIncomingVn = false, senderName = '' }) {
     const prefs = getChatAiPrefs(from);
+    const botIdentity = resolveBotIdentity(sock, from);
     const activeName = cleanDisplayUsername(senderName);
     const forceVn = channel === 'vn' || fromIncomingVn || (channel !== 'chat' && prefs.replyMode === 'vn');
     const allowAutoVn = channel === 'default' && !fromIncomingVn && (prefs.replyMode === 'auto' || prefs.replyMode === 'auto_1_2');
-    const cachedReady = isGreetingVnCached();
+    const cachedReady = botIdentity.voiceProfile === 'stevia' ? isGreetingVnCached() : false;
     const sendAsVn = forceVn || (allowAutoVn && cachedReady && pickAutoReplyIsVn(from, prefs.replyMode));
 
     const state = groupNimbrungState.get(from) || { lastAiAt: 0, msgCount: 0 };
@@ -1445,9 +1533,9 @@ async function sendCachedGreetingReply({ sock, msg, from, cleanPrompt = 'hai ste
             ? startBriefRecordingPresence(sock, from)
             : null;
         try {
-            const vn = await getOrCreateGreetingVn(from);
+            const vn = await getOrCreateGreetingVn(from, { voiceProfile: botIdentity.voiceProfile });
             stopRecording?.();
-            recordLocalAIExchange(from, activeName ? `${activeName}: ${cleanPrompt || 'stevia'}` : (cleanPrompt || 'stevia'), vn.text);
+            recordLocalAIExchange(from, activeName ? `${activeName}: ${cleanPrompt || botIdentity.botName}` : (cleanPrompt || botIdentity.botName), vn.text);
             await sock.sendMessage(from, {
                 audio: vn.buffer,
                 mimetype: vn.mimetype,
@@ -1458,8 +1546,8 @@ async function sendCachedGreetingReply({ sock, msg, from, cleanPrompt = 'hai ste
             stopRecording?.();
             console.warn('⚠️ Gagal kirim cache VN sapaan:', err.message);
         }
-    } else if (allowAutoVn && !cachedReady) {
-        getOrCreateGreetingVn(from).catch(() => {});
+    } else if (allowAutoVn && !cachedReady && botIdentity.voiceProfile === 'stevia') {
+        getOrCreateGreetingVn(from, { voiceProfile: botIdentity.voiceProfile }).catch(() => {});
     }
 
     const isGroup = from.endsWith('@g.us');
@@ -1470,15 +1558,16 @@ async function sendCachedGreetingReply({ sock, msg, from, cleanPrompt = 'hai ste
         : 'Buat sapaan yang segar dan berbeda-beda.';
     const greetPrompt = [
         recentCtx ? `Obrolan grup barusan:\n${recentCtx}` : '',
-        `User barusan nyapa kamu singkat: "${cleanPrompt || 'hai stevia'}".`,
+        `User barusan nyapa kamu singkat: "${cleanPrompt || `hai ${botIdentity.botName}`}".`,
         `Balas sapaan santai 1 kalimat sesuai suasana sekarang${isGroup && recentCtx ? ' (boleh nyambung dikit sama topik grup kalau pas)' : ''}. ${antiRepeat}`
     ].filter(Boolean).join('\n');
 
     const dynamicGreeting = await generateDynamicLocalChatReply({
         from,
         prompt: greetPrompt,
-        system: buildSteviaSystemPrompt(STEVIA_CHAT_SYSTEM, { mood: prefs.mood, senderName: activeName, isGroup, chatId: from, promptText: cleanPrompt }),
+        system: buildSteviaSystemPrompt(STEVIA_CHAT_SYSTEM, { mood: prefs.mood, senderName: activeName, isGroup, chatId: from, promptText: cleanPrompt, botName: botIdentity.botName, voiceProfile: botIdentity.voiceProfile }),
         senderName: activeName,
+        botName: botIdentity.botName,
         maxTokens: 70,
         temperature: 0.92,
         maxSentences: 2,
@@ -1487,8 +1576,8 @@ async function sendCachedGreetingReply({ sock, msg, from, cleanPrompt = 'hai ste
     });
 
     const rawGreeting = getGreetingVnText(from);
-    const finalText = dynamicGreeting || sanitizeSteviaUserReply(rawGreeting, activeName, { ensureName: false });
-    recordLocalAIExchange(from, activeName ? `${activeName}: ${cleanPrompt || 'stevia'}` : (cleanPrompt || 'stevia'), finalText);
+    const finalText = dynamicGreeting || sanitizeSteviaUserReply(rawGreeting, activeName, { ensureName: false, botName: botIdentity.botName });
+    recordLocalAIExchange(from, activeName ? `${activeName}: ${cleanPrompt || botIdentity.botName}` : (cleanPrompt || botIdentity.botName), finalText);
     await sock.sendPresenceUpdate?.('composing', from)?.catch?.(() => {});
     await new Promise(r => setTimeout(r, 550));
     await sock.sendPresenceUpdate?.('paused', from)?.catch?.(() => {});
@@ -1731,26 +1820,39 @@ function getQuickNaturalReply(prompt = '', chatId = '', senderName = '') {
     return null;
 }
 
-export function extractSteviaCall(text = '') {
+export function extractSteviaCall(text = '', botName = 'Stevia') {
     const raw = String(text || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
     if (!raw) return null;
 
-    // 1. With command prefix: .stevia / !stevia / /stevi / #stevia / .steviavn
-    const prefixedVn = raw.match(/^[!.\/#]stevi?a?vn\b[\s,:;\-]*(.*)$/is);
+    const cleanBotName = normalizeBotName(botName);
+    const customLower = cleanBotName.toLowerCase();
+    const customSlug = customLower.replace(/[^a-z0-9]/g, '');
+    const nameAlts = ['stevia', 'stevi'];
+    const slugAlts = ['stevi?a?'];
+    if (customLower && customLower !== 'stevia') {
+        nameAlts.unshift(escapeRegexChars(customLower));
+    }
+    if (customSlug && customSlug !== 'stevia' && customSlug !== 'stevi') {
+        slugAlts.unshift(escapeRegexChars(customSlug));
+    }
+    const nameGroup = `(?:${nameAlts.join('|')})`;
+    const vnGroup = `(?:${slugAlts.join('|')})vn`;
+
+    // 1. With command prefix: .stevia / .steviavn / .yuji / .yujivn
+    const prefixedVn = raw.match(new RegExp(`^[!.\\/#]${vnGroup}\\b[\\s,:;\\-]*(.*)$`, 'is'));
     if (prefixedVn) {
         return { hasPrefix: true, body: prefixedVn[1].trim(), forcedChannel: 'vn' };
     }
-    const prefixed = raw.match(/^[!.\/#](?:stevia|stevi)\b[\s,:;\-]*(.*)$/is);
+    const prefixed = raw.match(new RegExp(`^[!.\\/#]${nameGroup}\\b[\\s,:;\\-]*(.*)$`, 'is'));
     if (prefixed) {
         return { hasPrefix: true, body: prefixed[1].trim(), forcedChannel: null };
     }
 
     // 2. Prefixless call at start of message (optional casual greeting before name)
-    const direct = raw.match(/^(?:((?:hai+|halo+|hallo+|hi+|hey+|hei+|hello+|hy+|eh+|nah+|oi+|woy+|p+|yah|ok(?:e|ey)?|permisi+|met\s+(?:pagi|siang|sore|malam)|selamat\s+(?:pagi|siang|sore|malam)|pagi|siang|sore|malam))\s+)?(?:stevia|stevi)\b[\s,:;!?.~-]*(.*)$/is);
+    const direct = raw.match(new RegExp(`^(?:((?:hai+|halo+|hallo+|hi+|hey+|hei+|hello+|hy+|eh+|nah+|oi+|woy+|p+|yah|ok(?:e|ey)?|permisi+|met\\s+(?:pagi|siang|sore|malam)|selamat\\s+(?:pagi|siang|sore|malam)|pagi|siang|sore|malam))\\s+)?${nameGroup}\\b[\\s,:;!?.~-]*(.*)$`, 'is'));
     if (direct) {
         const leadingGreeting = String(direct[1] || '').trim();
         const rest = String(direct[2] || '').trim();
-        // Keep meaningful time-of-day greetings like "selamat malam stevia"
         const preservedGreeting = /^(?:(?:selamat|met)\s+)?(?:pagi|siang|sore|malam)$/i.test(leadingGreeting)
             ? leadingGreeting
             : '';
@@ -1761,9 +1863,8 @@ export function extractSteviaCall(text = '') {
         };
     }
 
-    // 3. Prefixless call at the END of a short direct message (e.g. "apa kabar stevia", "makasih ya stevi")
-    // Keep full message intact if "stevia/stevi" is the actual subject/predicate (e.g. "oi namamu itu stevi")
-    const trailing = raw.match(/^([\s\S]{1,160}?)[,\s]+(stevia|stevi)[\s!?.,~]*$/is);
+    // 3. Prefixless call at the END of a short direct message (e.g. "apa kabar yuji", "makasih ya stevi")
+    const trailing = raw.match(new RegExp(`^([\\s\\S]{1,160}?)[,\\s]+(${nameAlts.join('|')})[\\s!?.,~]*$`, 'is'));
     if (trailing) {
         const before = trailing[1].trim();
         const calledName = trailing[2];
@@ -2523,17 +2624,20 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
 > Verifikasi · *${flag(modCfg.verification?.enabled)}*`;
         }
 
+        const botIdentity = resolveBotIdentity(sock, from);
         await sock.sendMessage(from, {
-            text: `🌸 *Status Stevia*
+            text: `🌸 *Status ${botIdentity.botName}*
 > AI Lokal · ${online ? '🟢 Online' : '🔴 Offline'}
 > Model · \`${activeModel}\`
+> Nama Bot · *${botIdentity.botName}*
+> Profil Suara · *${getVoiceProfileLabel(botIdentity.voiceProfile)}*
 > Auto Balas · *${prefs.autoReply ? 'Aktif' : 'Nonaktif'}*
 > Nimbrung · *${nimbrungLabel}*
 > Ekspresi · *${prefs.expressiveMode ? 'Aktif' : 'Nonaktif'}*
 > Sapaan Pribadi · *${pcPrefs.proactiveGreeting ? 'Aktif' : 'Nonaktif'}*
 > Mode Balas · *${modeLabel}*
 > Gaya · *${moodLabel}*
-> Suara VN · ${getTtsStatusLabel(prefs.speakerId)}
+> Suara VN · ${getTtsStatusLabel(prefs.speakerId, botIdentity.voiceProfile)}
 > Pengingat · *${remCount} aktif*
 > To-Do · *${todoPending} aktif*
 > Belajar · *${learnedStats.aliasesCount} kontak · ${learnedStats.termsCount} istilah*
@@ -2545,9 +2649,10 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
     }
 
     if (control.type === 'help') {
+        const botIdentity = resolveBotIdentity(sock, from);
         await sock.sendMessage(from, {
             text:
-`🌸 *Stevia AI*
+`🌸 *${botIdentity.botName} AI*
 Panggil langsung tanpa titik di awal pesan ✨
 
 *Obrolan*
@@ -2593,6 +2698,7 @@ async function generateSteviaText({
     historyPrompt = null,
     system,
     senderName = '',
+    botName = 'Stevia',
     isLongForm = false,
     ensureName = false,
     maxTokens = 200,
@@ -2602,7 +2708,7 @@ async function generateSteviaText({
 }) {
     const cleanName = cleanDisplayUsername(senderName);
     const applySanitizer = (raw) => {
-        const sanitized = sanitizeSteviaUserReply(raw, cleanName, { isLongForm, ensureName });
+        const sanitized = sanitizeSteviaUserReply(raw, cleanName, { isLongForm, ensureName, botName });
         return isLongForm ? sanitized : repairRoboticSteviaReply(sanitized, historyPrompt || prompt, from);
     };
 
@@ -2747,6 +2853,7 @@ async function sendSteviaReply({
     overrideVoiceProfile = null
 }) {
     const prefs = getChatAiPrefs(from);
+    const botIdentity = resolveBotIdentity(sock, from);
     const ctxInfo = (!isLongForm && !disableContextVnPool) ? classifySteviaContext(prompt) : { contextKey: '', maxVariants: 1, suspicious: false };
     if (!skipTextPoolSave && !disableContextVnPool && ctxInfo.suspicious && replyText && replyText.length <= 400) {
         registerContextTextReply(ctxInfo.contextKey, replyText, ctxInfo.maxVariants);
@@ -2756,6 +2863,7 @@ async function sendSteviaReply({
         : { emotion: 'neutral', speed: prefs.speechSpeed, cfgStrength: null });
     const ttsOpts = {
         sid: prefs.speakerId,
+        voiceProfile: botIdentity.voiceProfile,
         speed: voiceEmo.speed ?? prefs.speechSpeed,
         emotion: voiceEmo.emotion,
         cfgStrength: voiceEmo.cfgStrength,
@@ -3149,8 +3257,10 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
                     }, { quoted: msg }).catch(() => {});
                     return;
                 }
+                const botIdentity = resolveBotIdentity(sock, from);
                 const vn = await synthesizeVoiceNoteOpus(song.reff, {
                     sid: prefs.speakerId,
+                    voiceProfile: botIdentity.voiceProfile,
                     speed: 0.88,
                     emotion: 'singing',
                     pauseMs: 280,
@@ -3235,12 +3345,14 @@ export async function steviaCommand({
     rawBodyOverride = null,
     hasPrefixOverride = null
 }) {
-    const call = extractSteviaCall(text);
+    const botIdentity = resolveBotIdentity(sock, from);
+    const call = extractSteviaCall(text, botIdentity.botName);
     const hasPrefix = hasPrefixOverride !== null ? Boolean(hasPrefixOverride) : Boolean(call?.hasPrefix);
     let body = rawBodyOverride;
     let detectedForced = forcedChannel;
     if (body === null || body === undefined) {
-        body = call ? call.body : String(text || '').replace(/^[!.\/#](?:stevia|stevi)\b/i, '').trim();
+        const stripRe = new RegExp(`^[!.\\/#]${buildBotNameRegexSource(botIdentity.botName)}\\b`, 'i');
+        body = call ? call.body : String(text || '').replace(stripRe, '').trim();
         if (!detectedForced && call?.forcedChannel) detectedForced = call.forcedChannel;
     }
 
@@ -3261,9 +3373,9 @@ export async function steviaCommand({
         return handleSteviaControlAction({ sock, msg, from, control, senderName: activeName || senderName });
     }
 
-    // Bare "stevia" / "stevi" -> instant greeting OR scold only when strictly single-phrase stevia is spammed
+    // Bare "stevia" / "stevi" / custom botName -> instant greeting OR scold only when strictly single-phrase is spammed
     if (!body) {
-        const isStrictBareStevia = /^(?:[!./#])?(?:stevia|stevi)[\s!?.,~]*$/i.test(String(text || '').trim());
+        const isStrictBareStevia = new RegExp(`^(?:[!./#])?${buildBotNameRegexSource(botIdentity.botName)}[\\s!?.,~]*$`, 'i').test(String(text || '').trim());
         const callTemper = isStrictBareStevia ? recordSteviaCall(from, temperKey, activeName) : { level: 0, silent: false, reply: null };
         if (callTemper.silent) return true;
         if (hasPrefix && detectedForced !== 'vn') {
@@ -3568,9 +3680,10 @@ export async function steviaCommand({
                 historyPrompt: (isGroup && activeName) ? `${activeName}: ${cleanPromptResolved}` : cleanPromptResolved,
                 system: buildSteviaSystemPrompt(
                     baseSystemForCmd,
-                    { mood: prefs.mood, senderJid, senderName: activeName, isGroup, chatId: from, promptText: cleanPrompt, includeGroupTopics: useGroupTopics }
+                    { mood: prefs.mood, senderJid, senderName: activeName, isGroup, chatId: from, promptText: cleanPrompt, includeGroupTopics: useGroupTopics, botName: botIdentity.botName, voiceProfile: botIdentity.voiceProfile }
                 ),
                 senderName: activeName,
+                botName: botIdentity.botName,
                 isLongForm: Boolean(longReq),
                 ensureName: false,
                 maxTokens: longReq ? longReq.maxTokens : (expectVoice ? (isQuestionPrompt ? 130 : 95) : (isQuestionPrompt ? 240 : 120)),
@@ -3856,13 +3969,15 @@ export async function handleIncomingVoiceNote({ sock, msg, from, isGroup, sender
     const transcript = await transcribeVoiceNote(audioBuf);
     if (!transcript) return false;
 
+    const botIdentity = resolveBotIdentity(sock, from);
     const activeName = resolveSpeakerUsername(msg, senderName);
-    const steviaNameRe = /\b(?:stevia|stevi|stefia|stevya|stepia|setevia|stefi)\b/i;
+    const extraName = botIdentity.isCustomName ? `|${escapeRegexChars(botIdentity.botName.toLowerCase())}` : '';
+    const steviaNameRe = new RegExp(`\\b(?:stevia|stevi|stefia|stevya|stepia|setevia|stefi${extraName})\\b`, 'i');
     const mentionsStevia = steviaNameRe.test(transcript);
     if (isGroup && !mentionsStevia && !isReplyToBot && !isMentionBot) return false;
 
     const stripped = transcript
-        .replace(/^(?:(?:hai+|halo+|hi+|hey+|hei+|eh|oi+)\s+)?(?:stevia|stevi|stefia|stevya|stepia|setevia|stefi)\b[\s,:;!?.~-]*/i, '')
+        .replace(new RegExp(`^(?:(?:hai+|halo+|hi+|hey+|hei+|eh|oi+)\\s+)?(?:stevia|stevi|stefia|stevya|stepia|setevia|stefi${extraName})\\b[\\s,:;!?.~-]*`, 'i'), '')
         .trim() || transcript;
 
     if (isGroup) {
@@ -3893,8 +4008,9 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
 
     const activeName = resolveSpeakerUsername(msg, senderName);
 
-    // 1. Always intercept prefixless "stevia ..." / "stevi ..." FIRST (even if autoReply is OFF!)
-    const steviaCall = extractSteviaCall(cleanText);
+    const botIdentity = resolveBotIdentity(sock, from);
+    // 1. Always intercept prefixless "<botName> ..." / "stevia ..." FIRST (even if autoReply is OFF!)
+    const steviaCall = extractSteviaCall(cleanText, botIdentity.botName);
     if (steviaCall) {
         if (isGroup) {
             recordGroupContextLine(from, activeName || senderName, cleanText);
@@ -4082,7 +4198,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         }
         const expectVoice = effectiveChannel === 'vn' || (effectiveChannel === 'default' && prefs.replyMode === 'vn');
         const applySanitizer = (raw) => {
-            const sanitized = sanitizeSteviaUserReply(raw, activeName, { isLongForm: Boolean(longReq), ensureName: false });
+            const sanitized = sanitizeSteviaUserReply(raw, activeName, { isLongForm: Boolean(longReq), ensureName: false, botName: botIdentity.botName });
             return longReq ? sanitized : repairRoboticSteviaReply(sanitized, cleanPrompt, from);
         };
         (async () => {
@@ -4106,7 +4222,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                     historyPrompt: cleanPrompt,
                     system: buildSteviaSystemPrompt(
                         baseSystemPc,
-                        { mood: prefs.mood, senderJid, senderName: '', isGroup: false, chatId: from, promptText: cleanPrompt }
+                        { mood: prefs.mood, senderJid, senderName: '', isGroup: false, chatId: from, promptText: cleanPrompt, botName: botIdentity.botName, voiceProfile: botIdentity.voiceProfile }
                     ),
                     maxTokens: longReq ? longReq.maxTokens : (expectVoice ? (isQuestionPrompt ? 130 : 95) : (isQuestionPrompt ? 240 : 120)),
                     temperature: longReq ? longReq.temperature : (botQuestion ? 0.90 : (identityQuestion ? 0.58 : (isQuestionPrompt ? 0.35 : 0.45))),
@@ -4278,7 +4394,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
         groupNimbrungState.set(from, state);
 
         const applySanitizer = (raw) => {
-            const sanitized = sanitizeSteviaUserReply(raw, activeName, { isLongForm: Boolean(longReq), ensureName: false });
+            const sanitized = sanitizeSteviaUserReply(raw, activeName, { isLongForm: Boolean(longReq), ensureName: false, botName: botIdentity.botName });
             return longReq ? sanitized : repairRoboticSteviaReply(sanitized, cleanPromptResolved, from);
         };
         (async () => {
@@ -4302,7 +4418,7 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
                     historyPrompt: activeName ? `${activeName}: ${cleanPromptResolved}` : cleanPromptResolved,
                     system: buildSteviaSystemPrompt(
                         baseSystemGrp,
-                        { mood: prefs.mood, senderJid, senderName: activeName, isGroup: true, chatId: from, promptText: cleanPrompt, includeGroupTopics: useGroupTopics }
+                        { mood: prefs.mood, senderJid, senderName: activeName, isGroup: true, chatId: from, promptText: cleanPrompt, includeGroupTopics: useGroupTopics, botName: botIdentity.botName, voiceProfile: botIdentity.voiceProfile }
                     ),
                     maxTokens: longReq ? longReq.maxTokens : (expectVoice ? (isQuestionPrompt ? 130 : 95) : (isQuestionPrompt ? 240 : 120)),
                     temperature: longReq ? longReq.temperature : (botQuestion ? 0.90 : (identityQuestion ? 0.58 : (isQuestionPrompt ? 0.35 : 0.45))),
@@ -4376,18 +4492,19 @@ export async function handleAutoAIChat({ sock, msg, from, isGroup, senderName, t
     state.msgCount = Math.floor(NIMBRUNG_MIN_MESSAGES / 2);
     groupNimbrungState.set(from, state);
 
-    const applyNimbrungSanitizer = (raw) => sanitizeSteviaUserReply(raw, activeName, { ensureName: false });
+    const applyNimbrungSanitizer = (raw) => sanitizeSteviaUserReply(raw, activeName, { ensureName: false, botName: botIdentity.botName });
     (async () => {
         try {
             const topicLine = topTopics.length ? `\nTopik yang sering dibahas di grup ini: ${topTopics.join(', ')}.` : '';
             const bgBlock = backgroundCtx ? `\n\nKonteks singkat sebelumnya (opsional, jangan ditiru formatnya):\n${backgroundCtx}` : '';
             const senderLabel = cleanDisplayUsername(activeName) || 'salah satu member';
+            const nimbrungGender = botIdentity.isMale ? 'cowok 21 tahun' : 'cewek 21 tahun';
             const { reply } = await askLocalAI({
                 chatId: from,
                 prompt: `${senderLabel} chat: "${cleanTextForCtx}"${bgBlock}${topicLine}\n\nKalau pesan ini cuma bercandaan internal, ejekan, atau nggak jelas topiknya buat kamu tanggepin, bales persis satu kata: SKIP\nKalau cocok ditanggepin, tulis 1 kalimat pendek yang santai dan nyambung langsung sama chat barusan (jangan ulang kata-kata pengirim, jangan pakai awalan "nama:", dan jangan tulis angka ID).`,
                 system: buildSteviaSystemPrompt(
-                    'Kamu Stevia (cewek 21 tahun) yang sesekali ikut nimbrung santai di grup WhatsApp. Kalau chat nggak cocok ditanggepin, bales persis SKIP. Kalau cocok, bales 1 kalimat pendek yang nyambung dan santai kayak temen cewek 21 tahun (maksimal 16 kata), nggak baku dan nggak ngelantur. DILARANG niru ucapan pengirim, DILARANG nulis awalan "nama:", DILARANG manggil member Stevia/Stevi, dan DILARANG pakai bahasa baku/Saya/Anda.',
-                    { mood: prefs.mood, senderName: activeName, isGroup: true, chatId: from, promptText: cleanTextForCtx }
+                    `Kamu ${botIdentity.botName} (${nimbrungGender}) yang sesekali ikut nimbrung santai di grup WhatsApp. Kalau chat nggak cocok ditanggepin, bales persis SKIP. Kalau cocok, bales 1 kalimat pendek yang nyambung dan santai kayak temen ${nimbrungGender} (maksimal 16 kata), nggak baku dan nggak ngelantur. DILARANG niru ucapan pengirim, DILARANG nulis awalan "nama:", DILARANG manggil member ${botIdentity.botName}, dan DILARANG pakai bahasa baku/Saya/Anda.`,
+                    { mood: prefs.mood, senderName: activeName, isGroup: true, chatId: from, promptText: cleanTextForCtx, botName: botIdentity.botName, voiceProfile: botIdentity.voiceProfile }
                 ),
                 maxTokens: 60,
                 temperature: 0.35,
@@ -4763,9 +4880,11 @@ export async function maybeSendFirstPrivateIntroVn({ sock, msg, from, isGroup = 
     }
 
     privateIntroInFlight.add(userKey);
+    const botIdentity = resolveBotIdentity(sock, from);
+    const isDefaultPersona = !botIdentity.isCustomName && botIdentity.voiceProfile === 'stevia';
     const activeName = resolveSpeakerUsername(msg, senderName);
-    const introText = sanitizeSteviaUserReply(getGroupJoinIntroText(), activeName, { ensureName: false });
-    const stopRecording = !isGroupJoinIntroVnCached()
+    const introText = sanitizeSteviaUserReply(getGroupJoinIntroText(botIdentity.botName, botIdentity.voiceProfile), activeName, { ensureName: false, botName: botIdentity.botName });
+    const stopRecording = (!isDefaultPersona || !isGroupJoinIntroVnCached())
         ? startBriefRecordingPresence(sock, from)
         : null;
 
@@ -4774,7 +4893,7 @@ export async function maybeSendFirstPrivateIntroVn({ sock, msg, from, isGroup = 
         sentMap[from] = sentMap[userKey];
         savePrivateIntroSentMap();
 
-        const vn = await getOrCreateGroupJoinIntroVn();
+        const vn = await getOrCreateGroupJoinIntroVn({ botName: botIdentity.botName, voiceProfile: botIdentity.voiceProfile });
         stopRecording?.();
 
         await sock.sendMessage(from, {
@@ -4813,11 +4932,13 @@ export async function sendGroupJoinIntroVn({ sock, groupId }) {
         if (oldest !== undefined) groupJoinIntroSentAt.delete(oldest);
     }
 
-    const stopRecording = !isGroupJoinIntroVnCached()
+    const botIdentity = resolveBotIdentity(sock, groupId);
+    const isDefaultPersona = !botIdentity.isCustomName && botIdentity.voiceProfile === 'stevia';
+    const stopRecording = (!isDefaultPersona || !isGroupJoinIntroVnCached())
         ? startBriefRecordingPresence(sock, groupId)
         : null;
     try {
-        const vn = await getOrCreateGroupJoinIntroVn();
+        const vn = await getOrCreateGroupJoinIntroVn({ botName: botIdentity.botName, voiceProfile: botIdentity.voiceProfile });
         stopRecording?.();
         await sock.sendMessage(groupId, {
             audio: vn.buffer,
@@ -4828,7 +4949,7 @@ export async function sendGroupJoinIntroVn({ sock, groupId }) {
     } catch (err) {
         stopRecording?.();
         console.warn(`⚠️ Gagal kirim VN perkenalan join grup ${groupId}:`, err.message);
-        await sock.sendMessage(groupId, { text: getGroupJoinIntroText() }).catch(() => {});
+        await sock.sendMessage(groupId, { text: getGroupJoinIntroText(botIdentity.botName, botIdentity.voiceProfile) }).catch(() => {});
         return false;
     }
 }

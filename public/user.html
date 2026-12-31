@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bot Saya · Panel Kontrol Sub-Bot</title>
-  <meta name="description" content="Portal pengguna untuk menautkan WhatsApp, mengatur kontrol Stevia AI, proteksi grup sub-bot, dan melihat daftar perintah aktif." />
+  <title>Bot Saya · Panel Kontrol WhatsApp</title>
+  <meta name="description" content="Portal pengguna untuk menautkan WhatsApp, mengatur nama dan suara bot, kontrol AI, proteksi grup, dan melihat daftar perintah aktif." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -56,7 +56,7 @@
 
       <div class="max-w-xl space-y-8">
         <div class="space-y-4">
-          <p class="text-xs font-medium tracking-wide text-[#5EEAD4]">Portal Pengguna Sub-Bot WhatsApp</p>
+          <p class="text-xs font-medium tracking-wide text-[#5EEAD4]">Portal Pengguna Bot WhatsApp</p>
           <h2 class="font-display text-4xl xl:text-5xl font-bold tracking-tight text-white leading-[1.1]" style="text-wrap: balance;">
             Kendalikan asisten WhatsApp Anda dari satu tempat.
           </h2>
@@ -73,7 +73,7 @@
           </div>
           <div>
             <div class="font-mono text-xs text-[#5EEAD4] mb-1.5">02. Grup Terpisah</div>
-            <div class="text-sm font-semibold text-white">Khusus Sub-Bot</div>
+            <div class="text-sm font-semibold text-white">Grup Terkelola</div>
             <p class="mt-1 text-xs text-[#A1A1AA] leading-relaxed">Hanya menampilkan grup yang diikuti nomor Anda tanpa bercampur bot utama.</p>
           </div>
           <div>
@@ -102,7 +102,7 @@
         <div class="bg-white border border-[#E4E2DC] rounded-2xl p-6 sm:p-8 space-y-6">
           <div>
             <h1 class="font-display text-2xl font-bold tracking-tight text-[#18181B]">Masuk Dashboard</h1>
-            <p class="mt-1 text-xs text-[#64748B]">Gunakan nomor WhatsApp sub-bot dan 6 digit PIN akses Anda.</p>
+            <p class="mt-1 text-xs text-[#64748B]">Gunakan nomor WhatsApp bot dan 6 digit PIN akses Anda.</p>
           </div>
 
           <form onsubmit="submitUserLogin(event)" class="space-y-4">
@@ -145,8 +145,8 @@
       <div class="overflow-y-auto">
         <div class="h-16 px-5 flex items-center justify-between border-b border-[#272A2E]">
           <div class="flex items-center gap-2.5 min-w-0">
-            <div class="w-8 h-8 rounded-lg bg-[#0F766E] text-white flex items-center justify-center font-display text-sm font-bold shrink-0">S</div>
-            <span class="font-display text-base font-bold tracking-tight text-white whitespace-nowrap">Bot Saya</span>
+            <div id="sidebarBrandInitial" class="w-8 h-8 rounded-lg bg-[#0F766E] text-white flex items-center justify-center font-display text-sm font-bold shrink-0">S</div>
+            <span id="sidebarBrandName" class="font-display text-base font-bold tracking-tight text-white whitespace-nowrap truncate">Bot Saya</span>
           </div>
           <button onclick="toggleMobileSidebar(false)" class="lg:hidden p-1.5 text-zinc-400 hover:text-white" aria-label="Tutup menu">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -167,7 +167,7 @@
           <div class="px-3 pt-4 pb-1 text-[11px] font-semibold text-zinc-500">Pengaturan &amp; Info</div>
           <button id="navUserStevia" data-tab="stevia" onclick="switchUserTab('stevia')" class="user-nav hidden w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-zinc-400 hover:bg-white/5 hover:text-white">
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/></svg>
-            <span>Kontrol AI Stevia</span>
+            <span>Kontrol AI &amp; Suara</span>
           </button>
           <button data-tab="grup" onclick="switchUserTab('grup')" class="user-nav w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-zinc-400 hover:bg-white/5 hover:text-white">
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
@@ -226,7 +226,7 @@
           <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
               <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">Ringkasan Bot Anda</h1>
-              <p class="mt-1 text-sm text-[#52525B]">Pantau status koneksi WhatsApp, grup yang diikuti sub-bot, serta izin modul yang diatur Owner.</p>
+              <p class="mt-1 text-sm text-[#52525B]">Pantau status koneksi WhatsApp, atur nama &amp; suara bot Anda, serta kelola grup dan modul aktif.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2 shrink-0">
               <button type="button" onclick="switchUserTab('tautkan')" class="px-4 py-2 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg transition-colors whitespace-nowrap">
@@ -246,12 +246,12 @@
               <div id="ukpiStatusSub" class="mt-1 text-xs text-[#71717A] truncate">-</div>
             </div>
             <div class="p-5">
-              <div class="text-xs font-medium text-[#71717A]">Grup Sub-Bot</div>
+              <div class="text-xs font-medium text-[#71717A]">Grup Bot</div>
               <div id="ukpiGroups" class="mt-2 font-display text-2xl font-bold text-[#18181B] tabular-nums">0</div>
               <div id="ukpiUsers" class="mt-1 text-xs text-[#71717A] tabular-nums">0 anggota</div>
             </div>
             <div class="p-5">
-              <div class="text-xs font-medium text-[#71717A]">AI Lokal Stevia</div>
+              <div class="text-xs font-medium text-[#71717A]">Asisten AI</div>
               <div id="ukpiAi" class="mt-2 font-display text-2xl font-bold text-[#18181B]">-</div>
               <div id="ukpiAiSub" class="mt-1 text-xs text-[#71717A]">Diatur oleh Owner</div>
             </div>
@@ -262,12 +262,55 @@
             </div>
           </div>
 
+          <!-- Identitas & Suara Bot Card -->
+          <div class="bg-white border border-[#E4E2DC] rounded-2xl p-6 space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#F0EEE9] pb-4">
+              <div>
+                <h2 class="font-display text-base font-bold text-[#18181B]">Identitas &amp; Suara Bot</h2>
+                <p class="mt-0.5 text-xs text-[#71717A]">Ubah nama panggilan bot sesuka Anda (contoh: Yuji) dan pilih karakter suara VN (Stevia atau Steve).</p>
+              </div>
+              <button type="button" id="saveBotProfileBtn" onclick="saveUserBotProfile()" class="px-4 py-2 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg transition-colors whitespace-nowrap self-start sm:self-auto">
+                Simpan Perubahan
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div class="lg:col-span-5 space-y-2">
+                <label for="userBotNameInput" class="block text-xs font-semibold text-[#3F3F46]">Nama Bot</label>
+                <input id="userBotNameInput" type="text" maxlength="32" oninput="updateUserBotNamePreview()" placeholder="Contoh: Yuji, Rina, Asistenku..." class="w-full px-3.5 py-2.5 text-sm bg-[#F9F8F6] border border-[#E4E2DC] rounded-xl text-[#18181B] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 focus:border-[#0F766E]" />
+                <p id="userBotNameHint" class="text-[11px] text-[#71717A]">
+                  Panggil di WhatsApp dengan <span class="font-mono font-semibold text-[#18181B]">Stevia halo</span> atau <span class="font-mono font-semibold text-[#18181B]">.stevia halo</span>.
+                </p>
+              </div>
+
+              <div class="lg:col-span-7 space-y-2">
+                <div class="text-xs font-semibold text-[#3F3F46]">Pilihan Suara VN Bot</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button type="button" id="voiceOptStevia" onclick="selectUserVoiceProfile('stevia')" class="text-left p-3.5 rounded-xl border border-[#0F766E] bg-[#0F766E]/5 transition-colors">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-sm font-semibold text-[#18181B]">Stevia (Cewek)</span>
+                      <span id="voiceDotStevia" class="w-4 h-4 rounded-full border-4 border-[#0F766E] bg-white shrink-0"></span>
+                    </div>
+                    <p class="mt-1 text-[11px] text-[#52525B]">Suara perempuan lembut &amp; ceria (default saat ini).</p>
+                  </button>
+                  <button type="button" id="voiceOptMale" onclick="selectUserVoiceProfile('male')" class="text-left p-3.5 rounded-xl border border-[#E4E2DC] bg-[#F9F8F6] hover:bg-white transition-colors">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-sm font-semibold text-[#18181B]">Steve (Cowo)</span>
+                      <span id="voiceDotMale" class="w-4 h-4 rounded-full border-2 border-[#D4D2CC] bg-white shrink-0"></span>
+                    </div>
+                    <p class="mt-1 text-[11px] text-[#52525B]">Suara laki-laki Indonesia yang santai &amp; natural.</p>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- Read-Only Module Matrix -->
           <div class="bg-white border border-[#E4E2DC] rounded-2xl overflow-hidden">
             <div class="px-6 py-4 border-b border-[#E4E2DC] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h2 class="font-display text-base font-bold text-[#18181B]">Status Modul Sub-Bot</h2>
-                <p id="userSummaryFeatureHint" class="mt-0.5 text-xs text-[#71717A]">Daftar fitur yang diaktifkan atau dinonaktifkan oleh Owner untuk sub-bot ini.</p>
+                <h2 class="font-display text-base font-bold text-[#18181B]">Status Modul Bot</h2>
+                <p id="userSummaryFeatureHint" class="mt-0.5 text-xs text-[#71717A]">Daftar fitur yang diaktifkan atau dinonaktifkan oleh Owner untuk bot ini.</p>
               </div>
               <button type="button" onclick="switchUserTab('perintah')" class="text-xs font-semibold text-[#0F766E] hover:underline self-start sm:self-auto whitespace-nowrap">
                 Lihat Daftar Perintah →
@@ -298,7 +341,7 @@
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>
               </div>
               <div class="font-display text-lg font-bold text-[#18181B]">WhatsApp Terhubung</div>
-              <p class="text-xs text-[#52525B]">Sub-bot aktif melayani pesan pada nomor <span id="connectedPhoneText" class="font-mono font-semibold text-[#18181B]">-</span>.</p>
+              <p class="text-xs text-[#52525B]">Bot aktif melayani pesan pada nomor <span id="connectedPhoneText" class="font-mono font-semibold text-[#18181B]">-</span>.</p>
             </div>
 
             <div id="userPairingPanel" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
@@ -356,11 +399,11 @@
         <section id="utab-stevia" class="hidden space-y-6">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">Kontrol AI Stevia &amp; Suara</h1>
-              <p class="mt-1 text-sm text-[#52525B]">Atur auto-balas, nimbrung, mode teks/VN, gaya bicara, speaker, dan kecepatan suara per grup sub-bot.</p>
+              <h1 id="userSteviaTitle" class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">Kontrol AI &amp; Suara</h1>
+              <p class="mt-1 text-sm text-[#52525B]">Atur auto-balas, nimbrung, mode teks/VN, gaya bicara, speaker, dan kecepatan suara per grup bot.</p>
             </div>
             <div class="flex items-center gap-2.5">
-              <input id="userSteviaSearch" type="text" oninput="renderUserSteviaChats()" placeholder="Cari grup sub-bot..." class="px-3.5 py-2 text-sm bg-white border border-[#E4E2DC] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 w-full sm:w-56" />
+              <input id="userSteviaSearch" type="text" oninput="renderUserSteviaChats()" placeholder="Cari grup bot..." class="px-3.5 py-2 text-sm bg-white border border-[#E4E2DC] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 w-full sm:w-56" />
               <button type="button" onclick="loadUserStevia()" class="px-3.5 py-2 text-xs font-medium text-[#18181B] bg-white border border-[#E4E2DC] rounded-lg hover:bg-[#F9F8F6] whitespace-nowrap shrink-0">
                 Segarkan
               </button>
@@ -390,7 +433,7 @@
               <table class="w-full text-left border-collapse">
                 <thead>
                   <tr class="border-b border-[#E4E2DC] bg-[#F9F8F6] text-xs font-semibold text-[#71717A]">
-                    <th class="py-3 px-4">Grup Sub-Bot</th>
+                    <th class="py-3 px-4">Grup Bot</th>
                     <th class="py-3 px-3 text-center">Auto Balas</th>
                     <th class="py-3 px-3 text-center">Nimbrung</th>
                     <th class="py-3 px-3 text-center">Ekspresi</th>
@@ -402,7 +445,7 @@
                   </tr>
                 </thead>
                 <tbody id="userSteviaTableBody" class="divide-y divide-[#F0EEE9] text-sm">
-                  <tr><td colspan="9" class="py-8 text-center text-xs text-[#71717A]">Memuat kontrol AI Stevia...</td></tr>
+                  <tr><td colspan="9" class="py-8 text-center text-xs text-[#71717A]">Memuat kontrol AI...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -414,10 +457,10 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">Grup &amp; Proteksi</h1>
-              <p id="userGroupsSubtitle" class="mt-1 text-sm text-[#52525B]">Hanya menampilkan grup WhatsApp yang diikuti oleh nomor sub-bot Anda.</p>
+              <p id="userGroupsSubtitle" class="mt-1 text-sm text-[#52525B]">Hanya menampilkan grup WhatsApp yang diikuti oleh nomor bot Anda.</p>
             </div>
             <div class="flex items-center gap-2.5">
-              <input id="userGroupSearch" type="text" oninput="renderUserGroups()" placeholder="Cari grup sub-bot..." class="px-3.5 py-2 text-sm bg-white border border-[#E4E2DC] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 w-full sm:w-56" />
+              <input id="userGroupSearch" type="text" oninput="renderUserGroups()" placeholder="Cari grup bot..." class="px-3.5 py-2 text-sm bg-white border border-[#E4E2DC] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 w-full sm:w-56" />
               <button type="button" id="refreshUserGroupsBtn" onclick="refreshUserGroups()" class="px-3.5 py-2 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg transition-colors whitespace-nowrap shrink-0">
                 Segarkan Grup
               </button>
@@ -425,7 +468,7 @@
           </div>
 
           <div id="userGroupModNotice" class="hidden p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-[#92400E]">
-            Fitur Moderasi Grup (Notif, Antilink, Anti-Status, Badword, Antibot) sedang dinonaktifkan oleh Owner untuk sub-bot ini.
+            Fitur Moderasi Grup (Notif, Antilink, Anti-Status, Badword, Antibot) sedang dinonaktifkan oleh Owner untuk bot ini.
           </div>
 
           <div class="bg-white border border-[#E4E2DC] rounded-2xl overflow-hidden">
@@ -445,7 +488,7 @@
                   </tr>
                 </thead>
                 <tbody id="userGroupsBody" class="divide-y divide-[#F0EEE9] text-sm">
-                  <tr><td colspan="9" class="py-8 text-center text-xs text-[#71717A]">Memuat grup sub-bot...</td></tr>
+                  <tr><td colspan="9" class="py-8 text-center text-xs text-[#71717A]">Memuat grup bot...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -471,9 +514,9 @@
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#18181B]">Daftar Perintah Bot</h1>
-              <p class="mt-1 text-sm text-[#52525B]">Perintah aktif yang tersedia sesuai izin modul pada sub-bot Anda.</p>
+              <p class="mt-1 text-sm text-[#52525B]">Perintah aktif yang tersedia sesuai izin modul pada bot Anda.</p>
             </div>
-            <input id="userCmdSearch" type="text" oninput="renderUserCommands()" placeholder="Cari perintah (.menu, stevia, stiker)..." class="px-3.5 py-2 text-sm bg-white border border-[#E4E2DC] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 w-full sm:w-72" />
+            <input id="userCmdSearch" type="text" oninput="renderUserCommands()" placeholder="Cari perintah (.menu, nama bot, stiker)..." class="px-3.5 py-2 text-sm bg-white border border-[#E4E2DC] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 w-full sm:w-72" />
           </div>
 
           <div id="userCmdCategoryTabs" class="flex flex-wrap gap-1.5"></div>
@@ -718,8 +761,24 @@
         switchUserTab('ringkasan');
       }
 
+      const activeBotName = String(bot.botName || 'Stevia').trim() || 'Stevia';
+      const activeVoice = bot.voiceProfile === 'male' ? 'male' : 'stevia';
+      const brandInitialEl = document.getElementById('sidebarBrandInitial');
+      const brandNameEl = document.getElementById('sidebarBrandName');
+      if (brandInitialEl) brandInitialEl.textContent = activeBotName.charAt(0).toUpperCase() || 'B';
+      if (brandNameEl) brandNameEl.textContent = activeBotName;
+      const steviaTitleEl = document.getElementById('userSteviaTitle');
+      if (steviaTitleEl) steviaTitleEl.textContent = `Kontrol AI ${activeBotName} & Suara`;
       document.getElementById('sidebarDisplayName').textContent = bot.displayName || bot.phone;
       document.getElementById('sidebarPhone').textContent = `+${bot.phone}`;
+
+      const nameInput = document.getElementById('userBotNameInput');
+      if (nameInput && document.activeElement !== nameInput) {
+        nameInput.value = activeBotName;
+      }
+      userSelectedVoiceProfile = activeVoice;
+      renderUserVoiceSelection();
+      updateUserBotNamePreview();
 
       const headerBtn = document.getElementById('headerToggleBtn');
       if (isConn || bot.active) {
@@ -754,7 +813,7 @@
       aiEl.textContent = aiOn ? 'Aktif' : 'Nonaktif';
       aiEl.className = `mt-2 font-display text-2xl font-bold ${aiOn ? 'text-[#15803D]' : 'text-[#71717A]'}`;
       document.getElementById('ukpiAiSub').textContent = aiOn
-        ? (showStevia ? 'Menu Kontrol Stevia tersedia' : 'VN/Nyanyi dinonaktifkan Owner')
+        ? (showStevia ? `Suara: ${activeVoice === 'male' ? 'Steve (Cowo)' : 'Stevia (Cewek)'}` : 'VN/Nyanyi dinonaktifkan Owner')
         : 'Dimatikan oleh Owner';
 
       const hiddenMetaKeys = new Set(['allowUserDashboard', 'allowUserFeatureToggle']);
@@ -836,7 +895,7 @@
       const hiddenMetaKeys = new Set(['allowUserDashboard', 'allowUserFeatureToggle']);
       const items = (cachedCatalog || []).filter(f => !hiddenMetaKeys.has(f.key));
 
-      const subtitleText = 'Status modul utama dikelola penuh oleh Owner (hanya lihat). Gunakan Kontrol AI Stevia & Grup Proteksi untuk mengatur grup Anda.';
+      const subtitleText = 'Status modul utama dikelola penuh oleh Owner (hanya lihat). Gunakan Identitas & Suara, Kontrol AI, serta Grup & Proteksi untuk mengatur bot Anda.';
       const subEl = document.getElementById('userFeatureSubtitle');
       if (subEl) subEl.textContent = subtitleText;
       const sumHintEl = document.getElementById('userSummaryFeatureHint');
@@ -850,8 +909,74 @@
       if (sumListEl) sumListEl.innerHTML = html;
     }
 
+    let userSelectedVoiceProfile = 'stevia';
+
+    function updateUserBotNamePreview() {
+      const raw = String(document.getElementById('userBotNameInput')?.value || '').trim();
+      const name = raw || 'Stevia';
+      const slug = name.toLowerCase().replace(/[^a-z0-9]/g, '') || 'stevia';
+      const hint = document.getElementById('userBotNameHint');
+      if (hint) {
+        hint.innerHTML = `Panggil di WhatsApp dengan <span class="font-mono font-semibold text-[#18181B]">${escapeHtml(name)} halo</span> atau <span class="font-mono font-semibold text-[#18181B]">.${escapeHtml(slug)} halo</span>.`;
+      }
+    }
+
+    function selectUserVoiceProfile(profile) {
+      userSelectedVoiceProfile = profile === 'male' ? 'male' : 'stevia';
+      renderUserVoiceSelection();
+    }
+
+    function renderUserVoiceSelection() {
+      const isMale = userSelectedVoiceProfile === 'male';
+      const btnStevia = document.getElementById('voiceOptStevia');
+      const btnMale = document.getElementById('voiceOptMale');
+      const dotStevia = document.getElementById('voiceDotStevia');
+      const dotMale = document.getElementById('voiceDotMale');
+      if (btnStevia && dotStevia) {
+        btnStevia.className = `text-left p-3.5 rounded-xl border transition-colors ${!isMale ? 'border-[#0F766E] bg-[#0F766E]/5' : 'border-[#E4E2DC] bg-[#F9F8F6] hover:bg-white'}`;
+        dotStevia.className = `w-4 h-4 rounded-full bg-white shrink-0 ${!isMale ? 'border-4 border-[#0F766E]' : 'border-2 border-[#D4D2CC]'}`;
+      }
+      if (btnMale && dotMale) {
+        btnMale.className = `text-left p-3.5 rounded-xl border transition-colors ${isMale ? 'border-[#0F766E] bg-[#0F766E]/5' : 'border-[#E4E2DC] bg-[#F9F8F6] hover:bg-white'}`;
+        dotMale.className = `w-4 h-4 rounded-full bg-white shrink-0 ${isMale ? 'border-4 border-[#0F766E]' : 'border-2 border-[#D4D2CC]'}`;
+      }
+    }
+
+    async function saveUserBotProfile() {
+      const btn = document.getElementById('saveBotProfileBtn');
+      const rawName = String(document.getElementById('userBotNameInput')?.value || '').trim();
+      const botName = rawName || 'Stevia';
+      const voiceProfile = userSelectedVoiceProfile === 'male' ? 'male' : 'stevia';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Menyimpan...';
+      }
+      try {
+        const res = await apiUser('/api/user/bot/profile', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ botName, voiceProfile })
+        });
+        if (res.bot) {
+          cachedUserBot = { ...cachedUserBot, ...res.bot };
+        }
+        renderAllUserSections();
+        if (currentUserTab === 'stevia' && isSteviaControlVisible(cachedUserBot)) {
+          loadUserStevia(true);
+        }
+        showToast(`Identitas disimpan: ${botName} (${voiceProfile === 'male' ? 'Suara Steve' : 'Suara Stevia'}).`);
+      } catch (err) {
+        showToast(err?.message || 'Gagal menyimpan identitas & suara bot.', 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Simpan Perubahan';
+        }
+      }
+    }
+
     // ======================
-    // TAB: KONTROL AI STEVIA (SUB-BOT)
+    // TAB: KONTROL AI & SUARA
     // ======================
     async function loadUserStevia(silent = false) {
       if (cachedUserBot && !isSteviaControlVisible(cachedUserBot)) return;
@@ -908,8 +1033,8 @@
 
       if (!chats.length) {
         const msg = isUserBotConnected(cachedUserBot)
-          ? (cachedUserBot?.groupsLastError ? `Sinkron grup bermasalah: ${cachedUserBot.groupsLastError}` : 'Belum ada grup sub-bot. Klik "Segarkan Grup" di menu Grup & Proteksi.')
-          : 'Sub-bot masih offline. Tautkan WhatsApp terlebih dahulu.';
+          ? (cachedUserBot?.groupsLastError ? `Sinkron grup bermasalah: ${cachedUserBot.groupsLastError}` : 'Belum ada grup bot. Klik "Segarkan Grup" di menu Grup & Proteksi.')
+          : 'Bot masih offline. Tautkan WhatsApp terlebih dahulu.';
         tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-xs text-[#71717A]">${escapeHtml(msg)}</td></tr>`;
         return;
       }
@@ -1041,7 +1166,7 @@
     }
 
     // ======================
-    // TAB: GRUP & PROTEKSI (SUB-BOT)
+    // TAB: GRUP & PROTEKSI
     // ======================
     async function loadUserGroups(silent = false) {
       try {
@@ -1050,7 +1175,7 @@
         userGroupModerationEnabled = res.groupModerationEnabled !== false;
         renderUserGroups();
       } catch (err) {
-        if (!silent) showToast(err?.message || 'Gagal memuat grup sub-bot.', 'error');
+        if (!silent) showToast(err?.message || 'Gagal memuat grup bot.', 'error');
       }
     }
 
@@ -1061,7 +1186,7 @@
       const modNotice = document.getElementById('userGroupModNotice');
       if (!tbody) return;
       if (sub && bot?.phone) {
-        sub.textContent = `Menampilkan grup WhatsApp yang diikuti oleh nomor sub-bot +${bot.phone} (terpisah dari bot utama).`;
+        sub.textContent = `Menampilkan grup WhatsApp yang diikuti oleh nomor bot +${bot.phone}.`;
       }
       if (modNotice) {
         modNotice.classList.toggle('hidden', userGroupModerationEnabled);
@@ -1077,9 +1202,9 @@
           ? (q
               ? 'Tidak ada grup yang cocok dengan pencarian.'
               : (bot?.groupsLastError
-                  ? `Gagal sinkronisasi grup (${bot.groupsLastError}). Coba klik Segarkan Grup atau kirim satu pesan di grup sub-bot.`
-                  : `Sub-bot +${bot?.phone || ''} belum mendeteksi grup. Klik Segarkan Grup atau kirim satu pesan di grup tersebut.`))
-          : 'Sub-bot masih offline atau belum terhubung ke WhatsApp.';
+                  ? `Gagal sinkronisasi grup (${bot.groupsLastError}). Coba klik Segarkan Grup atau kirim satu pesan di grup bot.`
+                  : `Bot +${bot?.phone || ''} belum mendeteksi grup. Klik Segarkan Grup atau kirim satu pesan di grup tersebut.`))
+          : 'Bot masih offline atau belum terhubung ke WhatsApp.';
         tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-xs text-[#71717A]">${escapeHtml(emptyText)}</td></tr>`;
         return;
       }
@@ -1156,7 +1281,7 @@
           showToast(`Daftar grup diperbarui (${cachedUserGroups.length} grup).`);
         }
       } catch (err) {
-        showToast(err?.message || 'Gagal menyegarkan grup sub-bot.', 'error');
+        showToast(err?.message || 'Gagal menyegarkan grup bot.', 'error');
       } finally {
         if (btn) {
           btn.disabled = false;
@@ -1166,7 +1291,7 @@
     }
 
     // ======================
-    // TAB: DAFTAR PERINTAH (SUB-BOT)
+    // TAB: DAFTAR PERINTAH
     // ======================
     async function loadUserCommands(silent = false) {
       try {

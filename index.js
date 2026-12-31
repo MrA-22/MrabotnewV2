@@ -15,7 +15,7 @@ import antiStatusMention, { rememberStatusPermission } from './lib/AntiStatus.js
 import { generateGroupEventCard } from './lib/profileCard.js'
 import { rememberContactsBatch, rememberMessagePushName, rememberLidPhonePair, resolveMemberDisplayName } from './lib/contactCache.js'
 import { isLocalAIOnline, getOllamaConfig, detectAvailableOllamaModel, resetLocalAIChat, prewarmLocalAI } from './lib/localAI.js'
-import { prewarmTtsEngines, getTtsStatusLabel, SUPERTONIC_SPEAKER_PRESETS, getPreferredTtsEngine, isF5TtsReady, getVnCacheStats, clearVnCache, listVnCacheItems, resolveVnCacheFilePath, deleteVnCacheItem } from './lib/tts.js'
+import { prewarmTtsEngines, getTtsStatusLabel, SUPERTONIC_SPEAKER_PRESETS, VOICE_PROFILE_PRESETS, normalizeVoiceProfile, getPreferredTtsEngine, isF5TtsReady, getVnCacheStats, clearVnCache, listVnCacheItems, resolveVnCacheFilePath, deleteVnCacheItem } from './lib/tts.js'
 import { getSttStatus } from './lib/stt.js'
 import { startSteviaReminderScheduler } from './lib/steviaReminder.js'
 import { listBlockedCallers, removeBlockedCaller, isUserInAngryMode } from './lib/steviaTemper.js'
@@ -46,6 +46,8 @@ import {
     verifyUserCredentials,
     ensureSubBotRecord,
     resetSubBotPin,
+    updateSubBotProfile,
+    normalizeBotName,
     updateSubBotFeaturesByOwner,
     updateSubBotFeaturesByUser,
     refreshSubBotGroupsById,
@@ -1008,10 +1010,10 @@ const BOT_COMMANDS_CATALOG = [
     { cmd: "!setrules / !rules / !setcatatan / !catatan", cat: "Admin Grup", desc: "Aturan & catatan resmi grup yang otomatis dipahami Stevia" },
     { cmd: "!lapor / !tagadmin", cat: "Admin Grup", desc: "Laporkan pesan atau panggil semua admin grup otomatis" },
     { cmd: ".jadibot <nomor>", cat: "Multi-Bot", desc: "Daftar & terima kode pairing WhatsApp + PIN dashboard user (khusus chat pribadi)" },
-    { cmd: ".jadibotqr <nomor>", cat: "Multi-Bot", desc: "Daftar sub-bot baru lalu tautkan lewat QR di dashboard /user" },
-    { cmd: ".statusbot", cat: "Multi-Bot", desc: "Cek status koneksi & fitur aktif sub-bot milikmu" },
+    { cmd: ".jadibotqr <nomor>", cat: "Multi-Bot", desc: "Daftar bot baru lalu tautkan lewat QR di dashboard /user" },
+    { cmd: ".statusbot", cat: "Multi-Bot", desc: "Cek status koneksi & fitur aktif bot milikmu" },
     { cmd: ".resetpinbot", cat: "Multi-Bot", desc: "Buat PIN baru untuk masuk ke dashboard user (/user)" },
-    { cmd: ".stopbot / .delbot", cat: "Multi-Bot", desc: "Hentikan sementara atau hapus sub-bot milikmu dari server" }
+    { cmd: ".stopbot / .delbot", cat: "Multi-Bot", desc: "Hentikan sementara atau hapus bot milikmu dari server" }
 ];
 
 function readJsonSafe(filePath, fallback) {
@@ -1094,7 +1096,7 @@ function requireUserAuth(req, res, next) {
     const record = getBotRecord(sess.botId);
     if (!record) {
         revokeSessionToken(sess.token);
-        return res.status(401).json({ ok: false, error: "Sub-bot tidak lagi terdaftar." });
+        return res.status(401).json({ ok: false, error: "Bot tidak lagi terdaftar." });
     }
     const eff = getEffectiveFeatures(record);
     if (eff.allowUserDashboard === false) {
@@ -1177,15 +1179,32 @@ app.post("/api/auth/logout", (req, res) => {
 app.get("/api/user/me", requireUserAuth, async (req, res) => {
     try {
         const bot = await getSubBotDetail(req.userSession.botId, { includeQr: true, includeGroups: true });
-        if (!bot) return res.status(404).json({ ok: false, error: "Sub-bot tidak ditemukan." });
+        if (!bot) return res.status(404).json({ ok: false, error: "Bot tidak ditemukan." });
         return res.json({
             ok: true,
             bot,
-            featureCatalog: MULTIBOT_FEATURE_CATALOG
+            featureCatalog: MULTIBOT_FEATURE_CATALOG,
+            voiceProfiles: Object.values(VOICE_PROFILE_PRESETS)
         });
     } catch (err) {
         return res.status(500).json({ ok: false, error: err?.message || "Gagal memuat data bot." });
     }
+});
+
+app.post("/api/user/bot/profile", requireUserAuth, (req, res) => {
+    const { botName, voiceProfile } = req.body || {};
+    const patch = {};
+    if (botName !== undefined) {
+        patch.botName = normalizeBotName(botName);
+    }
+    if (voiceProfile !== undefined) {
+        patch.voiceProfile = normalizeVoiceProfile(voiceProfile);
+    }
+    const result = updateSubBotProfile(req.userSession.botId, patch);
+    if (!result.ok) {
+        return res.status(404).json({ ok: false, error: result.error });
+    }
+    return res.json({ ok: true, bot: result.bot, voiceProfiles: Object.values(VOICE_PROFILE_PRESETS) });
 });
 
 app.post("/api/user/bot/start", requireUserAuth, async (req, res) => {
@@ -1228,18 +1247,18 @@ app.post("/api/user/bot/refresh-groups", requireUserAuth, async (req, res) => {
     try {
         const result = await refreshSubBotGroupsById(req.userSession.botId);
         if (!result.ok) {
-            return res.status(400).json({ ok: false, error: result.error || "Gagal menyegarkan grup sub-bot." });
+            return res.status(400).json({ ok: false, error: result.error || "Gagal menyegarkan grup bot." });
         }
         return res.json(result);
     } catch (err) {
-        return res.status(500).json({ ok: false, error: err?.message || "Gagal menyegarkan grup sub-bot." });
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal menyegarkan grup bot." });
     }
 });
 
 app.get("/api/user/groups", requireUserAuth, async (req, res) => {
     try {
         const bot = await getSubBotDetail(req.userSession.botId, { includeQr: false, includeGroups: true });
-        if (!bot) return res.status(404).json({ ok: false, error: "Sub-bot tidak ditemukan." });
+        if (!bot) return res.status(404).json({ ok: false, error: "Bot tidak ditemukan." });
         const config = getGroupConfig();
         const groups = (Array.isArray(bot.groups) ? bot.groups : []).map(g => {
             const cfg = config[g.id] || {};
@@ -1265,7 +1284,7 @@ app.get("/api/user/groups", requireUserAuth, async (req, res) => {
             phone: bot.phone
         });
     } catch (err) {
-        return res.status(500).json({ ok: false, error: err?.message || "Gagal memuat grup sub-bot." });
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal memuat grup bot." });
     }
 });
 
@@ -1278,13 +1297,13 @@ app.post("/api/user/group-config", requireUserAuth, async (req, res) => {
             return res.status(400).json({ ok: false, error: "Parameter grup atau pengaturan tidak valid." });
         }
         const bot = await getSubBotDetail(req.userSession.botId, { includeQr: false, includeGroups: true });
-        if (!bot) return res.status(404).json({ ok: false, error: "Sub-bot tidak ditemukan." });
+        if (!bot) return res.status(404).json({ ok: false, error: "Bot tidak ditemukan." });
         const joinedIds = new Set((Array.isArray(bot.groups) ? bot.groups : []).map(g => g.id));
         if (!joinedIds.has(groupId)) {
-            return res.status(403).json({ ok: false, error: "Grup ini tidak diikuti oleh sub-bot Anda." });
+            return res.status(403).json({ ok: false, error: "Grup ini tidak diikuti oleh bot Anda." });
         }
         if (moderationKeys.includes(key) && bot.effectiveFeatures?.groupModeration === false) {
-            return res.status(403).json({ ok: false, error: "Fitur Moderasi Grup untuk sub-bot ini dinonaktifkan oleh Owner." });
+            return res.status(403).json({ ok: false, error: "Fitur Moderasi Grup untuk bot ini dinonaktifkan oleh Owner." });
         }
         updateGroupConfig(groupId, (entry) => {
             entry[key] = Boolean(value);
@@ -1298,9 +1317,9 @@ app.post("/api/user/group-config", requireUserAuth, async (req, res) => {
 app.get("/api/user/stevia", requireUserAuth, async (req, res) => {
     try {
         const bot = await getSubBotDetail(req.userSession.botId, { includeQr: false, includeGroups: true });
-        if (!bot) return res.status(404).json({ ok: false, error: "Sub-bot tidak ditemukan." });
+        if (!bot) return res.status(404).json({ ok: false, error: "Bot tidak ditemukan." });
         if (!isSteviaPanelEnabledForBot(bot)) {
-            return res.status(403).json({ ok: false, error: "Halaman Kontrol AI Stevia dinonaktifkan oleh Owner." });
+            return res.status(403).json({ ok: false, error: "Halaman Kontrol AI dinonaktifkan oleh Owner." });
         }
 
         let detectedConn = null;
@@ -1320,29 +1339,32 @@ app.get("/api/user/stevia", requireUserAuth, async (req, res) => {
 
         return res.json({
             ok: true,
+            botName: bot.botName || "Stevia",
+            voiceProfile: bot.voiceProfile || "stevia",
             engine: {
                 aiOnline: Boolean(detectedConn),
                 activeModel: detectedConn?.model || ollamaCfg.model,
-                ttsLabel: getTtsStatusLabel(),
+                ttsLabel: getTtsStatusLabel(null, bot.voiceProfile || "stevia"),
                 sttAvailable: Boolean(sttStatus?.available) && bot.effectiveFeatures?.stt !== false,
                 sttEngine: bot.effectiveFeatures?.stt === false ? "Dinonaktifkan Owner" : (sttStatus?.engine || "Belum aktif"),
                 moods: Object.entries(STEVIA_MOOD_PRESETS).map(([id, v]) => ({ id, label: v.label })),
-                speakers: Object.entries(SUPERTONIC_SPEAKER_PRESETS).map(([id, label]) => ({ id: Number(id), label }))
+                speakers: Object.entries(SUPERTONIC_SPEAKER_PRESETS).map(([id, label]) => ({ id: Number(id), label })),
+                voiceProfiles: Object.values(VOICE_PROFILE_PRESETS)
             },
             features: bot.effectiveFeatures,
             chats
         });
     } catch (err) {
-        return res.status(500).json({ ok: false, error: err?.message || "Gagal memuat kontrol AI Stevia." });
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal memuat kontrol AI." });
     }
 });
 
 app.post("/api/user/stevia-config", requireUserAuth, async (req, res) => {
     try {
         const bot = await getSubBotDetail(req.userSession.botId, { includeQr: false, includeGroups: true });
-        if (!bot) return res.status(404).json({ ok: false, error: "Sub-bot tidak ditemukan." });
+        if (!bot) return res.status(404).json({ ok: false, error: "Bot tidak ditemukan." });
         if (!isSteviaPanelEnabledForBot(bot)) {
-            return res.status(403).json({ ok: false, error: "Halaman Kontrol AI Stevia dinonaktifkan oleh Owner." });
+            return res.status(403).json({ ok: false, error: "Halaman Kontrol AI dinonaktifkan oleh Owner." });
         }
 
         const { chatId, action, autoReply, nimbrung, expressiveMode, replyMode, mood, speakerId, speechSpeed } = req.body || {};
@@ -1351,7 +1373,7 @@ app.post("/api/user/stevia-config", requireUserAuth, async (req, res) => {
         }
         const joinedIds = new Set((Array.isArray(bot.groups) ? bot.groups : []).map(g => g.id));
         if (!joinedIds.has(chatId)) {
-            return res.status(403).json({ ok: false, error: "Anda hanya dapat mengatur grup yang diikuti oleh sub-bot Anda." });
+            return res.status(403).json({ ok: false, error: "Anda hanya dapat mengatur grup yang diikuti oleh bot Anda." });
         }
 
         if (action === "reset_history") {
@@ -1382,13 +1404,13 @@ app.post("/api/user/stevia-config", requireUserAuth, async (req, res) => {
         const updated = updateChatAiPrefs(chatId, patch);
         return res.json({ ok: true, chatId, prefs: updated });
     } catch (err) {
-        return res.status(500).json({ ok: false, error: err?.message || "Gagal menyimpan pengaturan Stevia AI." });
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal menyimpan pengaturan AI." });
     }
 });
 
 app.get("/api/user/commands", requireUserAuth, (req, res) => {
     const record = getBotRecord(req.userSession.botId);
-    if (!record) return res.status(404).json({ ok: false, error: "Sub-bot tidak ditemukan." });
+    if (!record) return res.status(404).json({ ok: false, error: "Bot tidak ditemukan." });
     const eff = getEffectiveFeatures(record);
     const commands = BOT_COMMANDS_CATALOG.filter(c => {
         if (c.cat === "Multi-Bot") return false;
@@ -1756,15 +1778,17 @@ app.get("/api/stevia", async (req, res) => {
         const ollamaCfg = getOllamaConfig();
         const sttStatus = await getSttStatus().catch(() => ({ available: false, engine: "Belum aktif" }));
 
+        const globalPrefs = getChatAiPrefs(ALL_PRIVATE_CHATS_KEY);
         res.json({
             engine: {
                 aiOnline: Boolean(detectedConn),
                 activeModel: detectedConn?.model || ollamaCfg.model,
-                ttsLabel: getTtsStatusLabel(),
+                ttsLabel: getTtsStatusLabel(null, globalPrefs.voiceProfile || "stevia"),
                 sttAvailable: Boolean(sttStatus?.available),
                 sttEngine: sttStatus?.engine || "Belum aktif",
                 moods: Object.entries(STEVIA_MOOD_PRESETS).map(([id, v]) => ({ id, label: v.label })),
-                speakers: Object.entries(SUPERTONIC_SPEAKER_PRESETS).map(([id, label]) => ({ id: Number(id), label }))
+                speakers: Object.entries(SUPERTONIC_SPEAKER_PRESETS).map(([id, label]) => ({ id: Number(id), label })),
+                voiceProfiles: Object.values(VOICE_PROFILE_PRESETS)
             },
             chats: Array.from(chatMap.values()),
             proactiveContacts: getProactiveContactsCount(),
@@ -1772,20 +1796,20 @@ app.get("/api/stevia", async (req, res) => {
             vnCache: getVnCacheStats()
         });
     } catch (err) {
-        res.status(500).json({ ok: false, error: err?.message || "Gagal memuat konfigurasi Stevia" });
+        res.status(500).json({ ok: false, error: err?.message || "Gagal memuat konfigurasi AI" });
     }
 });
 
 app.post("/api/stevia-config", (req, res) => {
     try {
-        const { chatId, action, autoReply, nimbrung, expressiveMode, proactiveGreeting, replyMode, mood, speakerId, speechSpeed } = req.body || {};
+        const { chatId, action, autoReply, nimbrung, expressiveMode, proactiveGreeting, replyMode, mood, speakerId, speechSpeed, botName, voiceProfile } = req.body || {};
         if (!chatId || typeof chatId !== "string") {
             return res.status(400).json({ ok: false, error: "chatId tidak valid" });
         }
 
         if (action === "reset_history") {
             resetLocalAIChat(chatId);
-            console.log(`🧹 Riwayat AI Stevia direset via dashboard: ${chatId}`);
+            console.log(`🧹 Riwayat AI direset via dashboard: ${chatId}`);
             return res.json({ ok: true, chatId, action: "reset_history" });
         }
 
@@ -1796,6 +1820,8 @@ app.post("/api/stevia-config", (req, res) => {
         if (typeof proactiveGreeting === "boolean") patch.proactiveGreeting = proactiveGreeting;
         if (["auto", "auto_1_2", "auto_1_4", "chat", "vn"].includes(replyMode)) patch.replyMode = replyMode;
         if (mood && STEVIA_MOOD_PRESETS[mood]) patch.mood = mood;
+        if (botName !== undefined) patch.botName = normalizeBotName(botName);
+        if (voiceProfile !== undefined) patch.voiceProfile = normalizeVoiceProfile(voiceProfile);
         if (speakerId === null || speakerId === "") {
             patch.speakerId = null;
         } else if (speakerId !== undefined && Number.isFinite(Number(speakerId))) {
@@ -1808,10 +1834,10 @@ app.post("/api/stevia-config", (req, res) => {
         }
 
         const updated = updateChatAiPrefs(chatId, patch);
-        console.log(`🌸 Pengaturan Stevia ${chatId} diperbarui:`, JSON.stringify(patch));
+        console.log(`🌸 Pengaturan AI ${chatId} diperbarui:`, JSON.stringify(patch));
         res.json({ ok: true, chatId, prefs: updated });
     } catch (err) {
-        res.status(500).json({ ok: false, error: err?.message || "Gagal menyimpan pengaturan Stevia" });
+        res.status(500).json({ ok: false, error: err?.message || "Gagal menyimpan pengaturan AI" });
     }
 });
 
@@ -1953,10 +1979,10 @@ app.get("/api/owner/multibots", (req, res) => {
 app.get("/api/owner/multibots/:botId", async (req, res) => {
     try {
         const detail = await getSubBotDetail(String(req.params.botId || ""), { includeQr: true, includeGroups: true });
-        if (!detail) return res.status(404).json({ ok: false, error: "Sub-bot tidak ditemukan." });
-        return res.json({ ok: true, bot: detail, featureCatalog: MULTIBOT_FEATURE_CATALOG });
+        if (!detail) return res.status(404).json({ ok: false, error: "Bot tidak ditemukan." });
+        return res.json({ ok: true, bot: detail, featureCatalog: MULTIBOT_FEATURE_CATALOG, voiceProfiles: Object.values(VOICE_PROFILE_PRESETS) });
     } catch (err) {
-        return res.status(500).json({ ok: false, error: err?.message || "Gagal memuat detail sub-bot." });
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal memuat detail bot." });
     }
 });
 
@@ -1985,8 +2011,21 @@ app.post("/api/owner/multibots", async (req, res) => {
             startError: startResult?.ok ? null : (startResult?.error || null)
         });
     } catch (err) {
-        return res.status(500).json({ ok: false, error: err?.message || "Gagal mendaftarkan sub-bot." });
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal mendaftarkan bot." });
     }
+});
+
+app.post("/api/owner/multibots/:botId/profile", (req, res) => {
+    const botId = String(req.params.botId || "");
+    const { botName, voiceProfile } = req.body || {};
+    const patch = {};
+    if (botName !== undefined) patch.botName = normalizeBotName(botName);
+    if (voiceProfile !== undefined) patch.voiceProfile = normalizeVoiceProfile(voiceProfile);
+    const result = updateSubBotProfile(botId, patch);
+    if (!result.ok) {
+        return res.status(404).json({ ok: false, error: result.error });
+    }
+    return res.json({ ok: true, bot: result.bot, voiceProfiles: Object.values(VOICE_PROFILE_PRESETS) });
 });
 
 app.post("/api/owner/multibots/:botId/action", async (req, res) => {
@@ -1994,7 +2033,7 @@ app.post("/api/owner/multibots/:botId/action", async (req, res) => {
         const botId = String(req.params.botId || "");
         const action = String(req.body?.action || "").toLowerCase();
         if (!getBotRecord(botId)) {
-            return res.status(404).json({ ok: false, error: "Sub-bot tidak ditemukan." });
+            return res.status(404).json({ ok: false, error: "Bot tidak ditemukan." });
         }
         if (action === "start") {
             const result = await startSubBot(botId, { mode: "qr" });
@@ -2019,9 +2058,9 @@ app.post("/api/owner/multibots/:botId/action", async (req, res) => {
         if (action === "reset-pin") {
             return res.json(resetSubBotPin(botId));
         }
-        return res.status(400).json({ ok: false, error: "Aksi sub-bot tidak dikenali." });
+        return res.status(400).json({ ok: false, error: "Aksi bot tidak dikenali." });
     } catch (err) {
-        return res.status(500).json({ ok: false, error: err?.message || "Gagal menjalankan aksi sub-bot." });
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal menjalankan aksi bot." });
     }
 });
 
