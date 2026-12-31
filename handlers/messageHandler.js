@@ -413,7 +413,10 @@ export default async function messageHandler(m, sock, botContext = null) {
             return await reply('ℹ️ Perintah kelola Multi-Bot hanya tersedia di nomor Bot Utama.');
         }
         const dashboardBase = String(process.env.PUBLIC_DASHBOARD_URL || '').trim().replace(/\/+$/, '');
-        const userDashUrl = dashboardBase ? `${dashboardBase}/user` : '/user';
+        const ownerBase = String(process.env.OWNER_DASHBOARD_URL || '').trim().replace(/\/+$/, '');
+        const userDashUrl = dashboardBase
+            ? ((ownerBase && ownerBase.toLowerCase() === dashboardBase.toLowerCase()) ? `${dashboardBase}/user` : dashboardBase)
+            : '/user';
         const senderAltDigits = normalizePhoneNumber(String(msg.key?.participantAlt || '').split('@')[0]);
         const defaultPhone = normalizePhoneNumber(sender) || senderAltDigits;
 

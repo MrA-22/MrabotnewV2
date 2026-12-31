@@ -888,9 +888,44 @@ setInterval(() => {
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+app.set("trust proxy", 1);
+
+function extractHostnameSafe(rawUrl) {
+    const str = String(rawUrl || "").trim();
+    if (!str) return "";
+    try {
+        const parsed = new URL(/^https?:\/\//i.test(str) ? str : `https://${str}`);
+        return parsed.hostname.toLowerCase();
+    } catch {
+        return "";
+    }
+}
+
+const PUBLIC_USER_DASH_URL = String(process.env.PUBLIC_DASHBOARD_URL || "").trim().replace(/\/+$/, "");
+const PUBLIC_OWNER_DASH_URL = String(process.env.OWNER_DASHBOARD_URL || "").trim().replace(/\/+$/, "");
+const USER_DASH_HOST = extractHostnameSafe(PUBLIC_USER_DASH_URL);
+const OWNER_DASH_HOST = extractHostnameSafe(PUBLIC_OWNER_DASH_URL);
+
+function isUserDomainRequest(req) {
+    if (!USER_DASH_HOST) return false;
+    if (OWNER_DASH_HOST && USER_DASH_HOST === OWNER_DASH_HOST) return false;
+    const reqHost = String(req.hostname || "").toLowerCase();
+    return reqHost === USER_DASH_HOST;
+}
 
 app.use(express.json());
-app.use(express.static(path.resolve("public")));
+// Prevent direct static access to index.html on the dedicated user domain
+app.use((req, res, next) => {
+    if (isUserDomainRequest(req) && (req.path === "/index.html" || req.path === "/qr" || req.path === "/get-qr")) {
+        const userHtml = path.resolve("public", "user.html");
+        if (req.path === "/index.html" && fs.existsSync(userHtml)) {
+            return res.sendFile(userHtml);
+        }
+        return res.status(403).send("Halaman ini hanya tersedia untuk Owner.");
+    }
+    return next();
+});
+app.use(express.static(path.resolve("public"), { index: false }));
 
 const BOT_COMMANDS_CATALOG = [
     { cmd: ".menu", cat: "Utama", desc: "Menampilkan menu interaktif dengan tombol cepat & sapaan VN" },
@@ -1003,8 +1038,15 @@ app.get("/health", (req, res) => {
     });
 });
 
-// DASHBOARD ROOT (OWNER)
+// DASHBOARD ROOT (HOST-AWARE: USER DOMAIN -> user.html, OWNER/DEFAULT -> index.html)
 app.get("/", (req, res) => {
+    if (isUserDomainRequest(req)) {
+        const userHtml = path.resolve("public", "user.html");
+        if (fs.existsSync(userHtml)) {
+            return res.sendFile(userHtml);
+        }
+        return res.status(404).send("Halaman dashboard user belum tersedia.");
+    }
     const htmlPath = path.resolve("public", "index.html");
     if (fs.existsSync(htmlPath)) {
         return res.sendFile(htmlPath);
@@ -1025,6 +1067,9 @@ app.get("/user", (req, res) => {
 // AUTH MIDDLEWARE
 // ======================
 function requireOwnerAuth(req, res, next) {
+    if (isUserDomainRequest(req)) {
+        return res.status(403).json({ ok: false, error: "Endpoint Owner tidak tersedia di domain User." });
+    }
     const sess = verifySessionFromRequest(req);
     if (!sess || sess.role !== "owner") {
         return res.status(401).json({ ok: false, error: "Sesi owner tidak valid atau sudah berakhir. Silakan login ulang." });
@@ -1056,9 +1101,17 @@ function requireUserAuth(req, res, next) {
 // ======================
 app.get("/api/auth/status", (req, res) => {
     const sess = verifySessionFromRequest(req);
+    const onUserDomain = isUserDomainRequest(req);
+    const resolvedUserDashUrl = PUBLIC_USER_DASH_URL
+        ? ((PUBLIC_OWNER_DASH_URL && PUBLIC_OWNER_DASH_URL.toLowerCase() === PUBLIC_USER_DASH_URL.toLowerCase())
+            ? `${PUBLIC_USER_DASH_URL}/user`
+            : PUBLIC_USER_DASH_URL)
+        : "/user";
     res.json({
         ok: true,
-        owner: getOwnerAuthStatus(),
+        isUserDomain: onUserDomain,
+        userDashboardUrl: resolvedUserDashUrl,
+        owner: onUserDomain ? { envControlled: true, hasPassword: true, needsSetup: false } : getOwnerAuthStatus(),
         authenticated: Boolean(sess),
         role: sess?.role || null,
         botId: sess?.role === "user" ? sess.botId : null
@@ -1066,6 +1119,9 @@ app.get("/api/auth/status", (req, res) => {
 });
 
 app.post("/api/auth/owner/setup", (req, res) => {
+    if (isUserDomainRequest(req)) {
+        return res.status(403).json({ ok: false, error: "Setup Owner hanya tersedia di domain dashboard Owner." });
+    }
     const result = setupInitialOwnerPassword(req.body?.password);
     if (!result.ok) {
         return res.status(result.status || 400).json({ ok: false, error: result.error });
@@ -1075,6 +1131,9 @@ app.post("/api/auth/owner/setup", (req, res) => {
 });
 
 app.post("/api/auth/owner/login", (req, res) => {
+    if (isUserDomainRequest(req)) {
+        return res.status(403).json({ ok: false, error: "Login Owner hanya tersedia di domain dashboard Owner." });
+    }
     const result = loginOwnerWithPassword(req.body?.password);
     if (!result.ok) {
         return res.status(result.status || 401).json({ ok: false, error: result.error });

@@ -1066,6 +1066,15 @@
       try {
         const res = await fetchJson('/api/auth/status');
         ownerEnvControlled = Boolean(res?.owner?.envControlled);
+        if (res?.userDashboardUrl) {
+          document.querySelectorAll('a[href="/user"]').forEach(a => {
+            a.setAttribute('href', res.userDashboardUrl);
+            if (res.userDashboardUrl !== '/user') {
+              a.setAttribute('target', '_blank');
+              a.setAttribute('rel', 'noopener');
+            }
+          });
+        }
         showOwnerAuthOverlay(Boolean(res?.owner?.needsSetup));
       } catch (err) {
         showOwnerAuthOverlay(false, err?.message || 'Gagal menghubungi server.');

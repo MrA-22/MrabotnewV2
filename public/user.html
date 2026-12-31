@@ -68,7 +68,7 @@
         </p>
       </div>
 
-      <div class="pt-4 border-t border-[#E2E8F0] flex items-center justify-between text-xs text-[#64748B]">
+      <div id="ownerLinkFooter" class="pt-4 border-t border-[#E2E8F0] flex items-center justify-between text-xs text-[#64748B]">
         <span>Anda pemilik server?</span>
         <a href="/" class="font-semibold text-[#0F172A] hover:underline">Masuk Dashboard Owner</a>
       </div>
@@ -729,6 +729,16 @@
         showToast(err?.message || 'Fitur ini tidak dapat diubah.', 'error');
       }
     }
+    async function initUserPortal() {
+      try {
+        const res = await fetch('/api/auth/status', { cache: 'no-store' });
+        const data = await res.json();
+        if (data?.isUserDomain) {
+          document.getElementById('ownerLinkFooter')?.classList.add('hidden');
+        }
+      } catch {}
+    }
+    initUserPortal();
   </script>
 </body>
 </html>
