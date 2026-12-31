@@ -126,6 +126,9 @@ def is_snipped_preview(actual_duration, target_duration=0):
 
 
 def run_ytdlp_download(target_url, outtmpl, cookie_file=None, extractor_args=None):
+    import shutil
+    import yt_dlp as _ytdlp_mod
+    yt_ver = str(getattr(getattr(_ytdlp_mod, "version", None), "__version__", "") or "")
     opts = {
         "quiet": True,
         "no_warnings": True,
@@ -138,6 +141,9 @@ def run_ytdlp_download(target_url, outtmpl, cookie_file=None, extractor_args=Non
         "overwrites": True,
         "geo_bypass": True,
     }
+    if yt_ver >= "2025.11.01" and shutil.which("node"):
+        opts["js_runtimes"] = {"node": {}}
+        opts["remote_components"] = ["ejs:github"]
     if cookie_file:
         opts["cookiefile"] = cookie_file
     if extractor_args:
