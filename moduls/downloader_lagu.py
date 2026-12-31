@@ -129,7 +129,7 @@ def run_ytdlp_download(target_url, outtmpl, cookie_file=None, extractor_args=Non
     opts = {
         "quiet": True,
         "no_warnings": True,
-        "format": "bestaudio[ext=m4a]/bestaudio/best",
+        "format": "bestaudio[ext=m4a]/bestaudio*/best",
         "outtmpl": outtmpl,
         "noplaylist": True,
         "socket_timeout": 25,
@@ -305,7 +305,9 @@ try:
         if cookie_file:
             strategies.append(("yt-cookies", cookie_file, None))
             strategies.append(("yt-cookies-tv", cookie_file, {"youtube": {"player_client": ["tv", "mweb", "web_safari"]}}))
-        strategies.append(("yt-nocookie-alt", None, {"youtube": {"player_client": ["android_vr", "ios", "tv"]}}))
+        strategies.append(("yt-nocookie-android", None, {"youtube": {"player_client": ["android", "ios"]}}))
+        strategies.append(("yt-nocookie-alt", None, {"youtube": {"player_client": ["android_vr", "tv", "mweb"]}}))
+        strategies.append(("yt-nocookie-web", None, {"youtube": {"player_client": ["web_safari", "mweb"]}}))
         strategies.append(("yt-nocookie-sdkless", None, {"youtube": {"player_client": ["android_sdkless", "tv_embedded", "web_safari"]}}))
 
         for label, cfile, eargs in strategies:
