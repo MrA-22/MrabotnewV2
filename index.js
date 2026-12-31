@@ -40,6 +40,7 @@ import {
     setMainBotPhoneResolver,
     getBotRecord,
     getEffectiveFeatures,
+    isSteviaPanelEnabledForBot,
     listSubBots,
     getSubBotDetail,
     verifyUserCredentials,
@@ -1233,6 +1234,182 @@ app.post("/api/user/bot/refresh-groups", requireUserAuth, async (req, res) => {
     } catch (err) {
         return res.status(500).json({ ok: false, error: err?.message || "Gagal menyegarkan grup sub-bot." });
     }
+});
+
+app.get("/api/user/groups", requireUserAuth, async (req, res) => {
+    try {
+        const bot = await getSubBotDetail(req.userSession.botId, { includeQr: false, includeGroups: true });
+        if (!bot) return res.status(404).json({ ok: false, error: "Sub-bot tidak ditemukan." });
+        const config = getGroupConfig();
+        const groups = (Array.isArray(bot.groups) ? bot.groups : []).map(g => {
+            const cfg = config[g.id] || {};
+            return {
+                id: g.id,
+                name: g.name || g.id,
+                size: g.size || 0,
+                settings: {
+                    adzan: cfg.adzan === true,
+                    notif: Boolean(cfg.notif),
+                    antilink: Boolean(cfg.antilink),
+                    antistatus: Boolean(cfg.antistatus),
+                    badword: Boolean(cfg.badword),
+                    antibot: Boolean(cfg.antibot),
+                    allowImage: cfg.allowImage !== false
+                }
+            };
+        });
+        return res.json({
+            ok: true,
+            groups,
+            groupModerationEnabled: Boolean(bot.effectiveFeatures?.groupModeration !== false),
+            phone: bot.phone
+        });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal memuat grup sub-bot." });
+    }
+});
+
+app.post("/api/user/group-config", requireUserAuth, async (req, res) => {
+    try {
+        const { groupId, key, value } = req.body || {};
+        const allowedKeys = ["adzan", "notif", "antilink", "antistatus", "badword", "antibot", "allowImage"];
+        const moderationKeys = ["notif", "antilink", "antistatus", "badword", "antibot"];
+        if (!groupId || !allowedKeys.includes(key)) {
+            return res.status(400).json({ ok: false, error: "Parameter grup atau pengaturan tidak valid." });
+        }
+        const bot = await getSubBotDetail(req.userSession.botId, { includeQr: false, includeGroups: true });
+        if (!bot) return res.status(404).json({ ok: false, error: "Sub-bot tidak ditemukan." });
+        const joinedIds = new Set((Array.isArray(bot.groups) ? bot.groups : []).map(g => g.id));
+        if (!joinedIds.has(groupId)) {
+            return res.status(403).json({ ok: false, error: "Grup ini tidak diikuti oleh sub-bot Anda." });
+        }
+        if (moderationKeys.includes(key) && bot.effectiveFeatures?.groupModeration === false) {
+            return res.status(403).json({ ok: false, error: "Fitur Moderasi Grup untuk sub-bot ini dinonaktifkan oleh Owner." });
+        }
+        updateGroupConfig(groupId, (entry) => {
+            entry[key] = Boolean(value);
+        });
+        return res.json({ ok: true, groupId, key, value: Boolean(value) });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal mengubah pengaturan grup." });
+    }
+});
+
+app.get("/api/user/stevia", requireUserAuth, async (req, res) => {
+    try {
+        const bot = await getSubBotDetail(req.userSession.botId, { includeQr: false, includeGroups: true });
+        if (!bot) return res.status(404).json({ ok: false, error: "Sub-bot tidak ditemukan." });
+        if (!isSteviaPanelEnabledForBot(bot)) {
+            return res.status(403).json({ ok: false, error: "Halaman Kontrol AI Stevia dinonaktifkan oleh Owner." });
+        }
+
+        let detectedConn = null;
+        try {
+            detectedConn = await detectAvailableOllamaModel(900);
+        } catch {}
+        const ollamaCfg = getOllamaConfig();
+        const sttStatus = await getSttStatus().catch(() => ({ available: false, engine: "Belum aktif" }));
+
+        const chats = (Array.isArray(bot.groups) ? bot.groups : []).map(g => ({
+            id: g.id,
+            name: g.name || g.id,
+            type: "group",
+            size: g.size || 0,
+            prefs: getChatAiPrefs(g.id)
+        }));
+
+        return res.json({
+            ok: true,
+            engine: {
+                aiOnline: Boolean(detectedConn),
+                activeModel: detectedConn?.model || ollamaCfg.model,
+                ttsLabel: getTtsStatusLabel(),
+                sttAvailable: Boolean(sttStatus?.available) && bot.effectiveFeatures?.stt !== false,
+                sttEngine: bot.effectiveFeatures?.stt === false ? "Dinonaktifkan Owner" : (sttStatus?.engine || "Belum aktif"),
+                moods: Object.entries(STEVIA_MOOD_PRESETS).map(([id, v]) => ({ id, label: v.label })),
+                speakers: Object.entries(SUPERTONIC_SPEAKER_PRESETS).map(([id, label]) => ({ id: Number(id), label }))
+            },
+            features: bot.effectiveFeatures,
+            chats
+        });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal memuat kontrol AI Stevia." });
+    }
+});
+
+app.post("/api/user/stevia-config", requireUserAuth, async (req, res) => {
+    try {
+        const bot = await getSubBotDetail(req.userSession.botId, { includeQr: false, includeGroups: true });
+        if (!bot) return res.status(404).json({ ok: false, error: "Sub-bot tidak ditemukan." });
+        if (!isSteviaPanelEnabledForBot(bot)) {
+            return res.status(403).json({ ok: false, error: "Halaman Kontrol AI Stevia dinonaktifkan oleh Owner." });
+        }
+
+        const { chatId, action, autoReply, nimbrung, expressiveMode, replyMode, mood, speakerId, speechSpeed } = req.body || {};
+        if (!chatId || typeof chatId !== "string") {
+            return res.status(400).json({ ok: false, error: "chatId tidak valid." });
+        }
+        const joinedIds = new Set((Array.isArray(bot.groups) ? bot.groups : []).map(g => g.id));
+        if (!joinedIds.has(chatId)) {
+            return res.status(403).json({ ok: false, error: "Anda hanya dapat mengatur grup yang diikuti oleh sub-bot Anda." });
+        }
+
+        if (action === "reset_history") {
+            resetLocalAIChat(chatId);
+            return res.json({ ok: true, chatId, action: "reset_history" });
+        }
+
+        const patch = {};
+        if (typeof autoReply === "boolean") patch.autoReply = autoReply;
+        if (typeof nimbrung === "boolean") patch.nimbrung = nimbrung;
+        if (typeof expressiveMode === "boolean") patch.expressiveMode = expressiveMode;
+        if (mood && STEVIA_MOOD_PRESETS[mood]) patch.mood = mood;
+
+        if (bot.effectiveFeatures?.voiceNote !== false) {
+            if (["auto", "auto_1_2", "auto_1_4", "chat", "vn"].includes(replyMode)) patch.replyMode = replyMode;
+            if (speakerId === null || speakerId === "") {
+                patch.speakerId = null;
+            } else if (speakerId !== undefined && Number.isFinite(Number(speakerId))) {
+                patch.speakerId = Math.max(0, Math.min(9, Math.round(Number(speakerId))));
+            }
+            if (speechSpeed === null || speechSpeed === "") {
+                patch.speechSpeed = null;
+            } else if (speechSpeed !== undefined && Number.isFinite(Number(speechSpeed))) {
+                patch.speechSpeed = Math.max(0.5, Math.min(2.0, Number(speechSpeed)));
+            }
+        }
+
+        const updated = updateChatAiPrefs(chatId, patch);
+        return res.json({ ok: true, chatId, prefs: updated });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal menyimpan pengaturan Stevia AI." });
+    }
+});
+
+app.get("/api/user/commands", requireUserAuth, (req, res) => {
+    const record = getBotRecord(req.userSession.botId);
+    if (!record) return res.status(404).json({ ok: false, error: "Sub-bot tidak ditemukan." });
+    const eff = getEffectiveFeatures(record);
+    const commands = BOT_COMMANDS_CATALOG.filter(c => {
+        if (c.cat === "Multi-Bot") return false;
+        if (c.cat === "Downloader") return eff.downloader !== false;
+        if (c.cat === "Stiker") return eff.stickers !== false;
+        if (c.cat === "Game" || c.cat === "Bucin") return eff.games !== false;
+        if (c.cat === "Admin Grup") return eff.groupModeration !== false;
+        if (c.cat === "Proteksi") return eff.callReject !== false;
+        if (c.cat === "AI & Suara") {
+            const cmdLower = String(c.cmd || "").toLowerCase();
+            if (cmdLower.startsWith(".gam") || cmdLower.startsWith(".cuaca")) return eff.searchTools !== false;
+            if (cmdLower.startsWith(".vid") || cmdLower.startsWith("!lirik") || cmdLower.includes("downloadin") || cmdLower.includes("puterin lagu")) {
+                return eff.downloader !== false;
+            }
+            if (eff.localAI === false) return false;
+            if ((cmdLower.includes(" vn ") || cmdLower.includes("speaker")) && eff.voiceNote === false) return false;
+            return true;
+        }
+        return true;
+    });
+    return res.json({ ok: true, commands, features: eff });
 });
 
 // Protect all remaining /api/* endpoints for Owner only
