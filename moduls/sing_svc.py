@@ -155,7 +155,7 @@ def _has_local_hf_cache(seedvc_dir: Path) -> bool:
     return False
 
 
-def prepare_fast_ref_audio(ref_wav: Path, out_dir: Path, max_sec: float = 4.5) -> Path:
+def prepare_fast_ref_audio(ref_wav: Path, out_dir: Path, max_sec: float = 10.0) -> Path:
     """Select the cleanest voiced window up to max_sec with smooth fades and cache it for stable Seed-VC timbre & articulation."""
     try:
         import numpy as np
@@ -220,8 +220,8 @@ def run_demucs_inprocess(input_wav: Path, demucs_out_dir: Path, threads: int, mo
     n_threads = max(1, min(8, threads))
     _apply_torch_cpu_tuning(n_threads)
     shifts = max(0, int(os.environ.get("SVC_DEMUCS_SHIFTS", "0") or 0))
-    raw_overlap = overlap_override if overlap_override is not None else os.environ.get("SVC_DEMUCS_OVERLAP", "0.08")
-    overlap = max(0.05, min(0.5, float(raw_overlap or 0.08)))
+    raw_overlap = overlap_override if overlap_override is not None else os.environ.get("SVC_DEMUCS_OVERLAP", "0.25")
+    overlap = max(0.1, min(0.5, float(raw_overlap or 0.25)))
 
     t0 = time.time()
     model = _CACHED_DEMUCS_MODELS.get(model_name)
@@ -309,8 +309,8 @@ sys.argv = ["demucs"] + sys.argv[1:]
 runpy.run_module("demucs", run_name="__main__")
 """
     shifts = str(max(0, int(os.environ.get("SVC_DEMUCS_SHIFTS", "0") or 0)))
-    raw_overlap = overlap_override if overlap_override is not None else os.environ.get("SVC_DEMUCS_OVERLAP", "0.08")
-    overlap = str(max(0.05, min(0.5, float(raw_overlap or 0.08))))
+    raw_overlap = overlap_override if overlap_override is not None else os.environ.get("SVC_DEMUCS_OVERLAP", "0.25")
+    overlap = str(max(0.1, min(0.5, float(raw_overlap or 0.25))))
     cmd = [
         sys.executable, "-c", bootstrap,
         "-n", model,
@@ -469,14 +469,13 @@ def process_one_job(
     seedvc_dir_path: str = "./models/seed-vc",
     demucs_model: str = "htdemucs",
     demucs_overlap=None,
-    steps: int = 10,
-    threads: int = 0,
-    cfg: float = 0.60,
+    steps: int = 25,
+    threads: int = 8,
+    cfg: float = 0.65,
     auto_f0_adjust=False,
     semitone: int = 0,
 ):
     t_total = time.time()
-    n_threads = int(threads) if int(threads or 0) > 0 else max(1, min(8, os.cpu_count() or 4))
     input_wav = Path(input_path).expanduser().resolve()
     ref_wav = Path(ref_path).expanduser().resolve()
     out_dir = Path(out_dir_path).expanduser().resolve()
@@ -491,10 +490,10 @@ def process_one_job(
     demucs_dir = out_dir / "demucs"
     vc_dir = out_dir / "vc"
 
-    max_ref_sec = float(os.environ.get("SVC_MAX_REF_SEC", "4.5") or 4.5)
+    max_ref_sec = float(os.environ.get("SVC_MAX_REF_SEC", "10.0") or 10.0)
     fast_ref_wav = prepare_fast_ref_audio(ref_wav, out_dir, max_sec=max_ref_sec)
 
-    vocals_path, instrumental_path = run_demucs(input_wav, demucs_dir, n_threads, demucs_model, overlap_override=demucs_overlap)
+    vocals_path, instrumental_path = run_demucs(input_wav, demucs_dir, int(threads), demucs_model, overlap_override=demucs_overlap)
     auto_f0 = str(auto_f0_adjust).strip().lower() in ("1", "true", "yes", "ya")
     converted_path = run_seedvc_subprocess(
         seedvc_dir=seedvc_dir,
@@ -505,7 +504,7 @@ def process_one_job(
         auto_f0_adjust=auto_f0,
         semitone_shift=int(semitone),
         cfg_rate=float(cfg),
-        threads=n_threads,
+        threads=int(threads),
     )
     elapsed = round(time.time() - t_total, 1)
     log_err(f"Total waktu SVC: {elapsed:.1f} detik.")
@@ -544,9 +543,9 @@ def run_worker_loop():
                     seedvc_dir_path=req.get("seedvcDir", "./models/seed-vc"),
                     demucs_model=req.get("demucsModel", "htdemucs"),
                     demucs_overlap=req.get("demucsOverlap", None),
-                    steps=int(req.get("steps", 10)),
-                    threads=int(req.get("threads", 0) or 0),
-                    cfg=float(req.get("cfg", 0.60)),
+                    steps=int(req.get("steps", 25)),
+                    threads=int(req.get("threads", 8)),
+                    cfg=float(req.get("cfg", 0.65)),
                     auto_f0_adjust=req.get("autoF0", False),
                     semitone=int(req.get("semitone", 0)),
                 )
@@ -567,9 +566,9 @@ def main():
     parser.add_argument("--seedvc-dir", default="./models/seed-vc")
     parser.add_argument("--demucs-model", default="htdemucs")
     parser.add_argument("--demucs-overlap", type=float, default=None)
-    parser.add_argument("--steps", type=int, default=10)
-    parser.add_argument("--threads", type=int, default=0)
-    parser.add_argument("--cfg", type=float, default=0.60)
+    parser.add_argument("--steps", type=int, default=25)
+    parser.add_argument("--threads", type=int, default=8)
+    parser.add_argument("--cfg", type=float, default=0.65)
     parser.add_argument("--auto-f0-adjust", default="false")
     parser.add_argument("--semitone", type=int, default=0)
     args = parser.parse_args()
