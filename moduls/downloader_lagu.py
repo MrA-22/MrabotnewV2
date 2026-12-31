@@ -126,14 +126,10 @@ def is_snipped_preview(actual_duration, target_duration=0):
 
 
 def run_ytdlp_download(target_url, outtmpl, cookie_file=None, extractor_args=None):
-    import shutil
-    import yt_dlp as _ytdlp_mod
-    yt_ver = str(getattr(getattr(_ytdlp_mod, "version", None), "__version__", "") or "")
-    has_node = bool(shutil.which("node"))
     opts = {
         "quiet": True,
         "no_warnings": True,
-        "format": "bestaudio[ext=m4a]/bestaudio*/best",
+        "format": "bestaudio[ext=m4a]/bestaudio/best",
         "outtmpl": outtmpl,
         "noplaylist": True,
         "socket_timeout": 25,
@@ -142,9 +138,6 @@ def run_ytdlp_download(target_url, outtmpl, cookie_file=None, extractor_args=Non
         "overwrites": True,
         "geo_bypass": True,
     }
-    if yt_ver >= "2025.11.01" and has_node:
-        opts["js_runtimes"] = {"node": {}}
-        opts["remote_components"] = ["ejs:github"]
     if cookie_file:
         opts["cookiefile"] = cookie_file
     if extractor_args:
@@ -306,21 +299,14 @@ try:
         except Exception as e:
             errors.append(f"ytsearch: {e}")
 
-    # Attempts 1–6: YouTube strategies (cookies + alternate player clients)
+    # Attempts 1–4: YouTube strategies (cookies + alternate player clients)
     if video_url:
-        try:
-            import yt_dlp as _yt_dbg
-            sys.stderr.write(f"[downloader_lagu] py={sys.version.split()[0]} yt-dlp={getattr(getattr(_yt_dbg, 'version', None), '__version__', '?')} cookie={bool(cookie_file)}\n")
-        except Exception:
-            pass
         strategies = []
         if cookie_file:
             strategies.append(("yt-cookies", cookie_file, None))
-            strategies.append(("yt-cookies-mweb", cookie_file, {"youtube": {"player_client": ["mweb", "web_safari", "web"]}}))
-            strategies.append(("yt-cookies-vr", cookie_file, {"youtube": {"player_client": ["android_vr", "web_embedded", "mweb"]}}))
-        strategies.append(("yt-nocookie-android", None, {"youtube": {"player_client": ["android", "ios"]}}))
-        strategies.append(("yt-nocookie-alt", None, {"youtube": {"player_client": ["android_vr", "web_embedded", "mweb"]}}))
-        strategies.append(("yt-nocookie-web", None, {"youtube": {"player_client": ["web_safari", "mweb"]}}))
+            strategies.append(("yt-cookies-tv", cookie_file, {"youtube": {"player_client": ["tv", "mweb", "web_safari"]}}))
+        strategies.append(("yt-nocookie-alt", None, {"youtube": {"player_client": ["android_vr", "ios", "tv"]}}))
+        strategies.append(("yt-nocookie-sdkless", None, {"youtube": {"player_client": ["android_sdkless", "tv_embedded", "web_safari"]}}))
 
         for label, cfile, eargs in strategies:
             try:
@@ -330,9 +316,7 @@ try:
                     source_used = "youtube"
                     break
             except Exception as err:
-                short_err = str(err).replace("\n", " ")[:180]
-                sys.stderr.write(f"[downloader_lagu] {label} gagal: {short_err}\n")
-                errors.append(f"{label}: {short_err}")
+                errors.append(f"{label}: {str(err)[:220]}")
 
     # Attempt 5: SoundCloud full-track fallback (rejects Go+ 30s preview snippets)
     if not filepath:
