@@ -457,26 +457,41 @@ export default async function messageHandler(m, sock, botContext = null) {
             const botRecord = ensured.bot;
             await reply('⏳ Menyiapkan kode pairing WhatsApp untuk nomor *' + targetPhone + '*...');
 
+            const pinNote = ensured.issuedPin
+                ? `\n\n🔐 *Dashboard User*\n> Link: ${userDashUrl}\n> Nomor: \`${targetPhone}\`\n> PIN: \`${ensured.issuedPin}\`\n_Simpan PIN ini baik-baik. Untuk buat PIN baru: \`.resetpinbot\`_`
+                : `\n\n🔐 *Dashboard User*\n> Link: ${userDashUrl}\n> Login dengan nomor \`${targetPhone}\` + PIN kamu (lupa? ketik \`.resetpinbot\`).`;
+
+            let pairingMessageSent = false;
+            const sendPairingMessage = async (code) => {
+                if (!code || pairingMessageSent) return;
+                pairingMessageSent = true;
+                await sock.sendMessage(from, {
+                    text: `✅ *Kode Pairing WhatsApp*\n\n> Nomor: *${targetPhone}*\n> Kode: *\`${code}\`*\n\n*Cara Login:*\n1. Buka WhatsApp di HP nomor tersebut\n2. Masuk *Perangkat Tertaut* → *Tautkan Perangkat*\n3. Pilih *Tautkan dengan nomor telepon saja*\n4. Masukkan kode *${code}*${pinNote}`
+                }, { quoted: msg });
+            };
+
             const started = await startSubBot(botRecord.id, {
                 mode: 'pairing',
                 onPairingCode: async ({ code }) => {
-                    const pinNote = ensured.issuedPin
-                        ? `\n\n🔐 *Dashboard User*\n> Link: ${userDashUrl}\n> Nomor: \`${targetPhone}\`\n> PIN: \`${ensured.issuedPin}\`\n_Simpan PIN ini baik-baik. Untuk buat PIN baru: \`.resetpinbot\`_`
-                        : `\n\n🔐 *Dashboard User*\n> Link: ${userDashUrl}\n> Login dengan nomor \`${targetPhone}\` + PIN kamu (lupa? ketik \`.resetpinbot\`).`;
-                    await sock.sendMessage(from, {
-                        text: `✅ *Kode Pairing WhatsApp*\n\n> Nomor: *${targetPhone}*\n> Kode: *\`${code}\`*\n\n*Cara Login:*\n1. Buka WhatsApp di HP nomor tersebut\n2. Masuk *Perangkat Tertaut* → *Tautkan Perangkat*\n3. Pilih *Tautkan dengan nomor telepon saja*\n4. Masukkan kode *${code}*${pinNote}`
-                    }, { quoted: msg });
+                    await sendPairingMessage(code);
                 }
             });
 
-            if (!started.ok) return await reply(`❌ Gagal menyiapkan kode pairing: ${started.error}`);
+            if (started.pairingCode) {
+                await sendPairingMessage(started.pairingCode);
+                return;
+            }
+            if (!started.ok) {
+                return await reply(`❌ Gagal menyiapkan kode pairing: ${started.error}${pinNote}`);
+            }
             if (started.alreadyConnected) {
                 const pinHint = ensured.issuedPin ? `\n> PIN Dashboard: \`${ensured.issuedPin}\`` : '';
                 return await reply(`✅ Nomor *${targetPhone}* sudah terhubung sebagai bot!${pinHint}\n> Dashboard User: ${userDashUrl}`);
             }
-            if (!started.pairingCode) {
+            if (!pairingMessageSent) {
+                const errHint = started.bot?.lastError ? `\n> Info: ${started.bot.lastError}` : '';
                 const pinHint = ensured.issuedPin ? `\n> PIN Dashboard: \`${ensured.issuedPin}\`` : '';
-                return await reply(`⏳ Koneksi sub-bot sedang disiapkan. Jika kode belum masuk dalam 10 detik, buka dashboard user atau kirim ulang \`.jadibot ${targetPhone}\`.${pinHint}\n> Dashboard User: ${userDashUrl}`);
+                return await reply(`⏳ Kode pairing belum muncul otomatis.${errHint}${pinHint}\n> Dashboard User: ${userDashUrl}\n> Alternatif cepat: ketik \`.jadibotqr ${targetPhone}\` lalu scan QR di Dashboard User.`);
             }
             return;
         }
