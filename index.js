@@ -12,7 +12,7 @@ import messageHandler, { extractCleanMessageText } from "./handlers/messageHandl
 import { getGroupConfig, saveGroupConfig, updateGroupConfig } from './moduls/config.js';
 const logStream = fs.createWriteStream("bot.log", { flags: "a" })
 import antiStatusMention, { rememberStatusPermission } from './lib/AntiStatus.js'
-import { cacheMessageForAntiDelete, handlePossibleRevokeMessage } from './lib/antiDeleteViewOnce.js'
+import { cacheMessageForAntiDelete, handlePossibleRevokeMessage, cacheViewOnceMessage } from './lib/antiDeleteViewOnce.js'
 import { generateGroupEventCard, generateProfileCard } from './lib/profileCard.js'
 import {
     PROFILE_CARD_BG_PRESETS,
@@ -3639,6 +3639,11 @@ async function startBot() {
                 (sock?.user?.lid && areJidsSameUser(remoteJid, sock.user.lid))
             )
             if (!hasGroupStatus && msg.key?.fromMe && !(isExplicitFromMeCmd && isSelfChat)) continue
+
+            // Simpan sementara media sekali lihat (private & grup) agar .rvo tetap bisa membuka walau WhatsApp menghapus mediaKey di reply
+            if (!msg.key?.fromMe) {
+                cacheViewOnceMessage(sock, msg).catch(() => {})
+            }
 
             // Tangani Anti-Delete (REVOKE) & simpan sementara pesan grup bila fitur antidelete aktif
             if (remoteJid.endsWith('@g.us') && !msg.key?.fromMe) {

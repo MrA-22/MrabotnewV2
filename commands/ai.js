@@ -73,7 +73,9 @@ import {
     blurPhotoCommand,
     compressPhotoCommand,
     removeBgPhotoCommand,
-    infoPhotoCommand
+    infoPhotoCommand,
+    generateAiImageCommand,
+    generateAiStickerCommand
 } from './photo.js';
 import { resolvePhotoStyleKey } from '../lib/photoStudio.js';
 import { extractUrlsFromText } from '../lib/steviaLinkGuard.js';
@@ -2129,6 +2131,16 @@ function parseBotToolIntent(rawBody = '', senderJid = '', quotedText = '', chatI
         const m = clean.match(/\b(h|v|horizontal|vertikal)\b/i);
         return { tool: 'photo_flip', args: m ? [m[1].toLowerCase()] : ['h'] };
     }
+    // Buat gambar / stiker AI lokal (WAJIB dicek sebelum photo_style agar "buatkan gambar kucing dengan gaya anime" tidak salah jadi edit foto!)
+    const natStickerGenMatch = clean.match(/^(?:tolong\s+|coba\s+|bantu\s+|bantuin\s+)?(?:buat(?:in|kan)?|bikin(?:in|kan)?|generate)\s+(?:stiker|sticker)\s+(?:ai\s+)?([\s\S]+)$/i);
+    if (natStickerGenMatch && natStickerGenMatch[1].trim().length >= 3) {
+        return { tool: 'generate_sticker', prompt: natStickerGenMatch[1].trim() };
+    }
+    const natImgGenMatch = clean.match(/^(?:tolong\s+|coba\s+|bantu\s+|bantuin\s+)?(?:buat(?:in|kan)?|bikin(?:in|kan)?|gambar(?:in|kan)?|lukis(?:in|kan)?|generate|imagine)\s+(?:gambar|foto|ilustrasi|lukisan|art|image)\s+(?:ai\s+)?([\s\S]+)$/i);
+    if (natImgGenMatch && natImgGenMatch[1].trim().length >= 3 && !/\b(?:ini|yang\s+ini|di\s+atas)\b/i.test(natImgGenMatch[1])) {
+        return { tool: 'generate_image', prompt: natImgGenMatch[1].trim() };
+    }
+
     const styleIntentMatch = clean.match(/^(?:tolong\s+|coba\s+|bantu\s+)?(?:edit(?:in)?|ubah(?:in)?|jadi(?:in|kan)?|ganti|ubah\s+gaya|kasih\s+(?:efek|filter|style)|foto)\s+(?:foto\s+|gambar\s+)?(?:ini\s+)?(?:jadi\s+|ke\s+|style\s+|gaya\s+|efek\s+)?([a-z0-9-]+)(?:\s+(?:dong|ya|nih))?$/i);
     if (styleIntentMatch) {
         const maybeStyle = resolvePhotoStyleKey(styleIntentMatch[1]);
@@ -2136,11 +2148,13 @@ function parseBotToolIntent(rawBody = '', senderJid = '', quotedText = '', chatI
             return { tool: 'photo_style', style: maybeStyle.key };
         }
     }
-    for (const token of clean.toLowerCase().split(/\s+/)) {
-        if (/^(?:anime|ghibli|kartun|cartoon|sketsa|sketch|cyberpunk|vaporwave|watercolor|pixel|noir|glitch|vintage)$/.test(token)
-            && /\b(?:foto|gambar|ini|edit|ubah|jadi(?:in|kan)?|gaya|style)\b/i.test(clean)) {
-            const hit = resolvePhotoStyleKey(token);
-            if (hit) return { tool: 'photo_style', style: hit.key };
+    if (!/^(?:tolong\s+|coba\s+|bantu\s+|bantuin\s+)?(?:buat(?:in|kan)?|bikin(?:in|kan)?|gambar(?:in|kan)?|generate|imagine)\b/i.test(clean)) {
+        for (const token of clean.toLowerCase().split(/\s+/)) {
+            if (/^(?:anime|ghibli|kartun|cartoon|sketsa|sketch|cyberpunk|vaporwave|watercolor|pixel|noir|glitch|vintage)$/.test(token)
+                && /\b(?:foto|gambar|ini|edit|ubah|jadi(?:in|kan)?|gaya|style)\b/i.test(clean)) {
+                const hit = resolvePhotoStyleKey(token);
+                if (hit) return { tool: 'photo_style', style: hit.key };
+            }
         }
     }
 
@@ -2358,6 +2372,14 @@ ${listBody}
     }
     if (intent.tool === 'photo_hd') {
         await hdPhotoCommand({ sock, msg, from, cmd: intent.mode || 'hd', args: intent.args || [], unwrappedMsg });
+        return true;
+    }
+    if (intent.tool === 'generate_image') {
+        await generateAiImageCommand({ sock, msg, from, rawPrompt: intent.prompt });
+        return true;
+    }
+    if (intent.tool === 'generate_sticker') {
+        await generateAiStickerCommand({ sock, msg, from, rawPrompt: intent.prompt });
         return true;
     }
     if (intent.tool === 'photo_style') {
