@@ -168,13 +168,15 @@ export async function stylePhotoCommand({ sock, msg, from, cmd = 'editfoto', arg
     await reactSafe(sock, from, msg, '🎨')
     try {
         const result = await stylizePhoto(extracted.buffer, styleDef.key)
+        const captionLines = [
+            `🎨 *Edit Foto Selesai!*`,
+            `> Gaya: *${result.style.label}*`,
+            result.engine ? `> Engine: *${result.engine}*` : null,
+            `> Efek: _${result.style.desc}_`
+        ].filter(Boolean)
         await sock.sendMessage(from, {
             image: result.buffer,
-            caption: [
-                `🎨 *Edit Foto Selesai!*`,
-                `> Gaya: *${result.style.label}*`,
-                `> Efek: _${result.style.desc}_`
-            ].join('\n')
+            caption: captionLines.join('\n')
         }, { quoted: msg })
         await reactSafe(sock, from, msg, '✅')
     } catch (err) {
