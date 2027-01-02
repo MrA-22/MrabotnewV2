@@ -12,6 +12,7 @@ import messageHandler, { extractCleanMessageText } from "./handlers/messageHandl
 import { getGroupConfig, saveGroupConfig, updateGroupConfig } from './moduls/config.js';
 const logStream = fs.createWriteStream("bot.log", { flags: "a" })
 import antiStatusMention, { rememberStatusPermission } from './lib/AntiStatus.js'
+import { cacheMessageForAntiDelete, handlePossibleRevokeMessage } from './lib/antiDeleteViewOnce.js'
 import { generateGroupEventCard, generateProfileCard } from './lib/profileCard.js'
 import {
     PROFILE_CARD_BG_PRESETS,
@@ -3638,6 +3639,21 @@ async function startBot() {
                 (sock?.user?.lid && areJidsSameUser(remoteJid, sock.user.lid))
             )
             if (!hasGroupStatus && msg.key?.fromMe && !(isExplicitFromMeCmd && isSelfChat)) continue
+
+            // Tangani Anti-Delete (REVOKE) & simpan sementara pesan grup bila fitur antidelete aktif
+            if (remoteJid.endsWith('@g.us') && !msg.key?.fromMe) {
+                const isRevoke = Boolean(
+                    msg.message?.protocolMessage?.type === 0 ||
+                    msg.message?.protocolMessage?.type === 'REVOKE' ||
+                    msg.message?.ephemeralMessage?.message?.protocolMessage?.type === 0 ||
+                    msg.message?.ephemeralMessage?.message?.protocolMessage?.type === 'REVOKE'
+                )
+                if (isRevoke) {
+                    handlePossibleRevokeMessage(sock, msg).catch(() => {})
+                    continue
+                }
+                cacheMessageForAntiDelete(sock, msg).catch(() => {})
+            }
 
             if (!msg.key?.fromMe) {
                 try { recordIncomingMessage(1) } catch {}

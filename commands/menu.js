@@ -343,6 +343,8 @@ Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
 > \`.crop <rasio>\` · \`.bulat\` potong foto (\`1:1\`, \`4:5\`, \`16:9\`, \`9:16\`, PNG bulat)
 > \`.rotate <90|180|270>\` · \`.flip\` · \`.blur\` · \`.wm <teks>\`
 > \`.kompres [kb]\` · \`.resize <LxT>\` · \`.hapusbg\` · \`.infofoto\`
+> \`.gambar <prompt>\` / \`.imagine\` buat gambar AI lokal (\`--ghibli\` / \`--anime\` / \`--3d\`)
+> \`.stikerai <prompt>\` stiker AI transparan · \`.rvo\` buka media sekali lihat
 
 *Stiker*
 > \`.stkr\` · \`.toimg\` gambar ↔ stiker

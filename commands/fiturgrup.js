@@ -198,6 +198,36 @@ const badwords = [
     'mmk', 'kntl', 'ajg', 'anjg', 'bbi', 'pantek', 'pntk'
 ];
 
+const MAX_CUSTOM_BADWORDS = 100;
+
+function escapeRegexSafe(str = '') {
+    return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function parseBadwordTokens(args = []) {
+    const joined = Array.isArray(args) ? args.join(' ') : String(args || '');
+    return [...new Set(
+        joined
+            .split(/[,;\n|]+|\s+/)
+            .map(w => w.trim().toLowerCase().replace(/^["'`]+|["'`]+$/g, ''))
+            .filter(w => w.length >= 2 && w.length <= 32)
+    )];
+}
+
+function getEffectiveBadwords(entry = {}) {
+    const custom = Array.isArray(entry?.customBadwords)
+        ? [...new Set(entry.customBadwords.map(w => String(w || '').trim().toLowerCase()).filter(Boolean))]
+        : [];
+    const ignored = new Set(
+        Array.isArray(entry?.ignoredBadwords)
+            ? entry.ignoredBadwords.map(w => String(w || '').trim().toLowerCase()).filter(Boolean)
+            : []
+    );
+    const activeDefaults = badwords.filter(w => !ignored.has(w.toLowerCase()));
+    const all = [...new Set([...activeDefaults, ...custom])];
+    return { custom, ignored: [...ignored], activeDefaults, all };
+}
+
 const CHAT_COUNT_PATH = './database/chatcount.json';
 
 function loadChatCount() {
@@ -1259,11 +1289,14 @@ export async function handleGroupFeatures({
         const sub = args[0]?.toLowerCase();
 
         if (!sub || sub === 'status' || sub === 'cek') {
-            const status = getGroupConfig()[from]?.badword ? 'AKTIF ✅' : 'NONAKTIF ❌';
+            const entry = getGroupConfig()[from] || {};
+            const status = entry.badword ? 'AKTIF ✅' : 'NONAKTIF ❌';
+            const bw = getEffectiveBadwords(entry);
             return sock.sendMessage(from, {
                 text: formatBox('🚫 Status Badword', [
                     `Status: *${status}*`,
-                    'Pesan berisi kata kasar akan dihapus otomatis.'
+                    `Kata aktif: *${bw.all.length}* (${bw.custom.length} custom${bw.ignored.length ? `, ${bw.ignored.length} bawaan dimatikan` : ''})`,
+                    'Atur daftar: `.addbadword <kata>` · `.delbadword <kata>` · `.listbadword`'
                 ])
             }, { quoted: msg });
         }
@@ -1304,8 +1337,166 @@ export async function handleGroupFeatures({
                 'Gunakan:',
                 '!badword on   → Aktifkan',
                 '!badword off  → Nonaktifkan',
-                '!badword      → Cek status'
+                '!badword      → Cek status',
+                '!addbadword <kata> → Tambah kata custom',
+                '!delbadword <kata> → Hapus kata dari filter'
             ])
+        }, { quoted: msg });
+    }
+
+    // ╭──🚫 BADWORD CUSTOM PER GRUP (.addbadword / .delbadword / .listbadword / .resetbadword)
+    if (['addbadword', 'tambahbadword', 'setbadword'].includes(cmd)) {
+        if (!isGroup) return onlyGroup({ sock, from, msg });
+        if (!isAdmin) return onlyAdmin({ sock, from, msg });
+
+        const words = parseBadwordTokens(args);
+        if (!words.length) {
+            return sock.sendMessage(from, {
+                text: formatBox('➕ Tambah Badword Custom', [
+                    'Contoh: `.addbadword kata1, kata2`',
+                    'Atau: `stevia tambahin badword kata1, kata2`'
+                ])
+            }, { quoted: msg });
+        }
+
+        let added = [];
+        let already = [];
+        let limitHit = false;
+        const nextEntry = updateGroupConfig(from, (entry) => {
+            entry.customBadwords = Array.isArray(entry.customBadwords) ? entry.customBadwords : [];
+            entry.ignoredBadwords = Array.isArray(entry.ignoredBadwords) ? entry.ignoredBadwords : [];
+            for (const w of words) {
+                // Jika sebelumnya bawaan yang di-mute, aktifkan lagi
+                const ignIdx = entry.ignoredBadwords.indexOf(w);
+                if (ignIdx !== -1) {
+                    entry.ignoredBadwords.splice(ignIdx, 1);
+                    added.push(w);
+                    continue;
+                }
+                if (badwords.includes(w) || entry.customBadwords.includes(w)) {
+                    already.push(w);
+                    continue;
+                }
+                if (entry.customBadwords.length >= MAX_CUSTOM_BADWORDS) {
+                    limitHit = true;
+                    continue;
+                }
+                entry.customBadwords.push(w);
+                added.push(w);
+            }
+        });
+
+        const bw = getEffectiveBadwords(nextEntry);
+        const lines = [];
+        if (added.length) lines.push(`✅ Ditambahkan: ${added.map(w => `\`${w}\``).join(', ')}`);
+        if (already.length) lines.push(`ℹ️ Sudah ada: ${already.map(w => `\`${w}\``).join(', ')}`);
+        if (limitHit) lines.push(`⚠️ Batas maks ${MAX_CUSTOM_BADWORDS} kata custom tercapai.`);
+        lines.push(`Total kata custom grup: *${bw.custom.length}* · Filter: *${nextEntry.badword ? 'AKTIF ✅' : 'NONAKTIF ❌'}*`);
+        return sock.sendMessage(from, { text: formatBox('🚫 Badword Custom Grup', lines) }, { quoted: msg });
+    }
+
+    if (['delbadword', 'hapusbadword', 'rmbadword'].includes(cmd)) {
+        if (!isGroup) return onlyGroup({ sock, from, msg });
+        if (!isAdmin) return onlyAdmin({ sock, from, msg });
+
+        const words = parseBadwordTokens(args);
+        if (!words.length) {
+            return sock.sendMessage(from, {
+                text: formatBox('🗑️ Hapus Badword Grup', [
+                    'Contoh: `.delbadword kata1, kata2`',
+                    'Atau: `stevia hapus badword kata1`'
+                ])
+            }, { quoted: msg });
+        }
+
+        let removed = [];
+        let missing = [];
+        const nextEntry = updateGroupConfig(from, (entry) => {
+            entry.customBadwords = Array.isArray(entry.customBadwords) ? entry.customBadwords : [];
+            entry.ignoredBadwords = Array.isArray(entry.ignoredBadwords) ? entry.ignoredBadwords : [];
+            for (const w of words) {
+                const cIdx = entry.customBadwords.indexOf(w);
+                if (cIdx !== -1) {
+                    entry.customBadwords.splice(cIdx, 1);
+                    removed.push(w);
+                    continue;
+                }
+                if (badwords.includes(w) && !entry.ignoredBadwords.includes(w)) {
+                    entry.ignoredBadwords.push(w);
+                    removed.push(w);
+                    continue;
+                }
+                missing.push(w);
+            }
+        });
+
+        const bw = getEffectiveBadwords(nextEntry);
+        const lines = [];
+        if (removed.length) lines.push(`✅ Dihapus/dimatikan: ${removed.map(w => `\`${w}\``).join(', ')}`);
+        if (missing.length) lines.push(`ℹ️ Tidak ditemukan: ${missing.map(w => `\`${w}\``).join(', ')}`);
+        lines.push(`Sisa kata aktif: *${bw.all.length}* (${bw.custom.length} custom)`);
+        return sock.sendMessage(from, { text: formatBox('🚫 Badword Custom Grup', lines) }, { quoted: msg });
+    }
+
+    if (['listbadword', 'cekbadword', 'badwordlist'].includes(cmd)) {
+        if (!isGroup) return onlyGroup({ sock, from, msg });
+        const entry = getGroupConfig()[from] || {};
+        const bw = getEffectiveBadwords(entry);
+        return sock.sendMessage(from, {
+            text: formatBox('📋 Daftar Badword Grup', [
+                `Status Filter: *${entry.badword ? 'AKTIF ✅' : 'NONAKTIF ❌'}*`,
+                `Custom (${bw.custom.length}): ${bw.custom.length ? bw.custom.map(w => `\`${w}\``).join(', ') : '_Belum ada_'}`,
+                ...(bw.ignored.length ? [`Bawaan Dimatikan (${bw.ignored.length}): ${bw.ignored.map(w => `\`${w}\``).join(', ')}`] : []),
+                `Total Kata Aktif: *${bw.all.length}* (${bw.activeDefaults.length} bawaan + ${bw.custom.length} custom)`,
+                '> Tambah: `.addbadword <kata>` · Hapus: `.delbadword <kata>`'
+            ])
+        }, { quoted: msg });
+    }
+
+    if (cmd === 'resetbadword') {
+        if (!isGroup) return onlyGroup({ sock, from, msg });
+        if (!isAdmin) return onlyAdmin({ sock, from, msg });
+        updateGroupConfig(from, (entry) => {
+            entry.customBadwords = [];
+            entry.ignoredBadwords = [];
+        });
+        return sock.sendMessage(from, {
+            text: formatBox('♻️ Badword Grup Direset', [
+                'Semua kata custom & pengecualian telah dikembalikan ke daftar bawaan.'
+            ])
+        }, { quoted: msg });
+    }
+
+    // ╭──♻️ TOGGLE ANTI-DELETE ON/OFF
+    if (cmd === 'antidelete') {
+        if (!isGroup) return onlyGroup({ sock, from, msg });
+        if (!isAdmin) return onlyAdmin({ sock, from, msg });
+
+        const sub = args[0]?.toLowerCase();
+        if (!sub || sub === 'status' || sub === 'cek') {
+            const on = getGroupConfig()[from]?.antidelete === true;
+            return sock.sendMessage(from, {
+                text: formatBox('♻️ Status Anti-Delete', [
+                    `Status: *${on ? 'AKTIF ✅' : 'NONAKTIF ❌'}*`,
+                    'Saat aktif, pesan & media yang ditarik di grup akan dikirim ulang otomatis.',
+                    'Atur: `.antidelete on` · `.antidelete off`'
+                ])
+            }, { quoted: msg });
+        }
+        if (sub === 'on') {
+            updateGroupConfig(from, (entry) => { entry.antidelete = true; });
+            return sock.sendMessage(from, {
+                text: formatBox('♻️ Anti-Delete AKTIF', ['Pesan & media yang dihapus di grup akan otomatis dikirim ulang.'])
+            }, { quoted: msg });
+        }
+        if (sub === 'off') {
+            updateGroupConfig(from, (entry) => { entry.antidelete = false; });
+            return sock.sendMessage(from, {
+                text: formatBox('♻️ Anti-Delete NONAKTIF', ['Bot berhenti menyimpan sementara & mengirim ulang pesan yang dihapus.'])
+            }, { quoted: msg });
+        }
+        return sock.sendMessage(from, {
+            text: formatBox('♻️ Anti-Delete', ['Gunakan: `.antidelete on` · `.antidelete off` · `.antidelete status`'])
         }, { quoted: msg });
     }
 
@@ -1320,8 +1511,14 @@ export async function handleGroupFeatures({
 
         if (!isSelfBot && !isFromAdmin && !isOwner) {
             const lower = getBody(msg).trim().toLowerCase();
+            const bw = getEffectiveBadwords(getGroupConfig()[from]);
             const detectedWords = lower
-                ? [...new Set(badwords.filter(word => new RegExp(`\\b${word}\\b`, 'i').test(lower)))]
+                ? [...new Set(bw.all.filter(word => {
+                    const pat = escapeRegexSafe(word);
+                    return /[a-z0-9]/i.test(word[0]) && /[a-z0-9]/i.test(word[word.length - 1])
+                        ? new RegExp(`\\b${pat}\\b`, 'i').test(lower)
+                        : lower.includes(word);
+                }))]
                 : [];
 
             if (detectedWords.length > 0) {
@@ -1459,7 +1656,8 @@ export async function handleGroupFeatures({
                 `📌 Antistatus · *${onOff(cfg.antistatus === true)}*`,
                 `🔗 Antilink · *${onOff(cfg.antilink === true)}*`,
                 `🔍 Auto Cek Link · *${onOff(cfg.ceklink !== false)}*`,
-                `🚫 Filter Badword · *${onOff(cfg.badword === true)}*`,
+                `🚫 Filter Badword · *${onOff(cfg.badword === true)}*${Array.isArray(cfg.customBadwords) && cfg.customBadwords.length ? ` (+${cfg.customBadwords.length} custom)` : ''}`,
+                `♻️ Anti-Delete · *${onOff(cfg.antidelete === true)}*`,
                 `🔔 Notif Welcome/Out · *${onOff(cfg.notif === true)}*`,
                 `🖼️ Gambar Bot · *${onOff(cfg.allowImage !== false)}*`,
                 `🕌 Adzan Jakarta · *${onOff(cfg.adzan === true)}*`,

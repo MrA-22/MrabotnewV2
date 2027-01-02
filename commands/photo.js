@@ -15,7 +15,9 @@ import {
     resizePhoto,
     watermarkPhoto,
     removeBackgroundSimple,
-    analyzePhotoInfoCard
+    analyzePhotoInfoCard,
+    generateLocalSdImage,
+    generateLocalAiSticker
 } from '../lib/photoStudio.js'
 
 const LANDING_FOOTER = () =>
@@ -57,6 +59,12 @@ export async function photoStudioMenuCommand({ sock, msg, from }) {
         '> `.sketsa` / `.manga` — Sketsa pensil grafit di kertas putih bersih',
         '> `.editfoto <style>` — Pilih dari semua gaya berikut:',
         styleList,
+        '',
+        '*Buat Gambar & Stiker AI Lokal (Tanpa Limit)*',
+        '> `.gambar <prompt>` / `.imagine <prompt>` — Bikin gambar AI langsung dari teks',
+        '> `.stikerai <prompt>` / `.stkrai <prompt>` — Bikin stiker AI transparan (SD 1.5 + RMBG-1.4)',
+        '> Opsi gaya: `--anime`, `--ghibli`, `--manhwa`, `--shinkai`, `--3d`, `--kartun`, `--sketsa`, `--real`',
+        '> Opsi rasio: `--kotak`, `--potret`, `--lanskap` (cth: `.gambar kucing astronot --ghibli --potret`)',
         '',
         '*Alat & Efek Foto Lainnya*',
         '> `.polaroid [caption]` — Bingkai polaroid estetis (`--gelap` untuk tema gelap)',
@@ -475,3 +483,66 @@ export async function infoPhotoCommand({ sock, msg, from, unwrappedMsg = null })
         await sock.sendMessage(from, { text: `⚠️ Gagal menganalisa foto: ${err?.message}` }, { quoted: msg })
     }
 }
+
+export async function generateAiImageCommand({ sock, msg, from, args = [], rawPrompt = '' }) {
+    const input = (rawPrompt || (Array.isArray(args) ? args.join(' ') : '')).trim()
+    if (!input) {
+        return sock.sendMessage(from, {
+            text: [
+                '🎨 *Generate Gambar AI Lokal (`.gambar` / `.imagine`)*',
+                '> Contoh: `.gambar kucing astronot di bulan --ghibli`',
+                '> Contoh natural: `stevia buatin gambar gadis anime di taman sakura`',
+                '> Gaya: `--anime`, `--ghibli`, `--manhwa`, `--shinkai`, `--3d`, `--kartun`, `--sketsa`, `--real`',
+                '> Rasio: `--kotak` (1:1), `--potret` (4:5), `--lanskap` (5:4)'
+            ].join('\n')
+        }, { quoted: msg })
+    }
+
+    await reactSafe(sock, from, msg, '🎨')
+    try {
+        const result = await generateLocalSdImage(input)
+        await sock.sendMessage(from, {
+            image: result.buffer,
+            caption: [
+                '🎨 *Gambar AI Selesai!*',
+                `> Prompt: *${result.prompt.slice(0, 140)}*`,
+                `> Gaya: *${result.styleLabel}*`
+            ].join('\n')
+        }, { quoted: msg })
+        await reactSafe(sock, from, msg, '✅')
+    } catch (err) {
+        await reactSafe(sock, from, msg, '❌')
+        await sock.sendMessage(from, {
+            text: `⚠️ Gagal membuat gambar AI: ${err?.message || 'terjadi kesalahan'}`
+        }, { quoted: msg })
+    }
+}
+
+export async function generateAiStickerCommand({ sock, msg, from, args = [], rawPrompt = '' }) {
+    const input = (rawPrompt || (Array.isArray(args) ? args.join(' ') : '')).trim()
+    if (!input) {
+        return sock.sendMessage(from, {
+            text: [
+                '🪄 *Stiker AI Transparan (`.stikerai` / `.stkrai`)*',
+                '> Contoh: `.stikerai kucing lucu pakai kacamata hitam`',
+                '> Contoh gaya: `.stikerai kelinci nangis --ghibli`',
+                '> Gaya: `--anime`, `--ghibli`, `--manhwa`, `--3d`, `--kartun`, `--sketsa`'
+            ].join('\n')
+        }, { quoted: msg })
+    }
+
+    await reactSafe(sock, from, msg, '⏳')
+    try {
+        const result = await generateLocalAiSticker(input)
+        await sock.sendMessage(from, {
+            sticker: result.buffer
+        }, { quoted: msg })
+        await reactSafe(sock, from, msg, '✅')
+    } catch (err) {
+        await reactSafe(sock, from, msg, '❌')
+        await sock.sendMessage(from, {
+            text: `⚠️ Gagal membuat stiker AI: ${err?.message || 'terjadi kesalahan'}`
+        }, { quoted: msg })
+    }
+}
+

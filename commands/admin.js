@@ -51,6 +51,8 @@ Hai, ${mentionText} · ${tanggal}
 > \`!verifikasi on/off\` · \`!shield on/off\`
 > \`!setverif <menit>\` · \`!lolos @user\`
 > \`!antibot\` · \`!antistatus\` · \`!antilink\` · \`!badword\`
+> \`!addbadword\` · \`!delbadword\` · \`!listbadword\` · \`!resetbadword\`
+> \`!antidelete on/off\` · \`!rvo\` buka media sekali lihat
 > \`!kick @user\` · \`!notif on/off\` · \`!del\` · \`!invt\`
 
 *Filter Kata (${badwordsList.length})*
@@ -63,6 +65,8 @@ Hai, ${mentionText} · ${tanggal}
 > \`stevia nyalakan antilink\` · \`stevia nyalakan badword\`
 > \`stevia nyalakan/matikan ceklink\` auto-cek link grup
 > \`stevia kick @user\` · \`stevia warn @user\` · \`stevia tag all\`
+> Multi-perintah: \`stevia nyalain badword, antilink, antispam\`
+> Campur & preset: \`stevia nyalain antilink, matiin badword\` · \`stevia nyalain semua proteksi\`
 > Semua perintah admin juga bisa dipanggil langsung lewat \`stevia ...\`
 
 > 🌐 Website · ${landingUrl}

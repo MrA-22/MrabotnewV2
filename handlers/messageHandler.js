@@ -62,12 +62,15 @@ import {
     resizePhotoCommand,
     watermarkPhotoCommand,
     removeBgPhotoCommand,
-    infoPhotoCommand
+    infoPhotoCommand,
+    generateAiImageCommand,
+    generateAiStickerCommand
 } from '../commands/photo.js'
 import { vidsCommand } from "../commands/vids.js";
 import { handleGroupFeatures, groupTagHandler, handlePendingCardReply } from '../commands/fiturgrup.js';
 import { handleVerificationMessage } from '../lib/groupModeration.js';
-import { parseSteviaGroupControl, buildSyntheticGroupMsg } from '../lib/steviaGroupControl.js';
+import { readViewOnceCommand } from '../lib/antiDeleteViewOnce.js';
+import { parseSteviaGroupControls, buildSyntheticGroupMsg } from '../lib/steviaGroupControl.js';
 import { recordIncomingUserPhoto, isPdfSessionActive } from '../lib/steviaImgToPdf.js';
 import { extractUrlsFromText, inspectUrlSafety, formatLinkInspectionReply, shouldNotifyAutoGroupCheck, shouldSkipRecentGroupCheck } from '../lib/steviaLinkGuard.js';
 import { dispatchChannelPromos, getCurrentWibPromoPeriod } from '../lib/steviaChannelPromo.js';
@@ -487,7 +490,7 @@ export default async function messageHandler(m, sock, botContext = null) {
             await sendTemperReply({ sock, msg, from, temper: burst });
             if (burst.block) return;
         }
-        const heavyCmds = ["media", "play", "gam", "vid", "vids", "apk", "lirik", "cuaca", "stiker", "s", "sticker", "strss", "strssvid", "strssvideo", "strssgif", "strsshijau", "strsshitam", "strsscute", "strsscutevid", "stkcute", "stkcutevid", "strssdoodle", "strssbadas", "strssbadasvid", "stkbadas", "stkbadasvid", "badas", "badasvid", "stmm", "stnim", "stkrnim", "toimg", "hd", "hdr", "remini", "upscale", "jernih", "toanime", "animefoto", "jadianime", "to3d", "3d", "pixar", "disney", "animasi3d", "cartoon3d", "toghibli", "shinkai", "toshinkai", "tokartun", "kartun", "komik", "comic", "popart", "artstyle", "manhwa", "tomanhwa", "webtoon", "handdrawn", "ilustrasi", "sketsa", "sketch", "manga", "pensil", "pencil", "lukisan", "watercolor", "cyberpunk", "neon", "vintage", "retro", "sepia", "noir", "bw", "pixel", "glitch", "vaporwave", "editfoto", "stylefoto", "efekfoto", "filterfoto", "polaroid", "frame", "kolase", "grid", "crop", "bulat", "kompres", "compress", "resize", "wm", "watermark", "hapusbg", "nobg", "rmbg", "infofoto", "palette"];
+        const heavyCmds = ["media", "play", "gam", "vid", "vids", "apk", "lirik", "cuaca", "stiker", "s", "sticker", "stikerai", "stkrai", "stickerai", "gambar", "imagine", "genimg", "buatgambar", "aiimg", "strss", "strssvid", "strssvideo", "strssgif", "strsshijau", "strsshitam", "strsscute", "strsscutevid", "stkcute", "stkcutevid", "strssdoodle", "strssbadas", "strssbadasvid", "stkbadas", "stkbadasvid", "badas", "badasvid", "stmm", "stnim", "stkrnim", "toimg", "hd", "hdr", "remini", "upscale", "jernih", "toanime", "animefoto", "jadianime", "to3d", "3d", "pixar", "disney", "animasi3d", "cartoon3d", "toghibli", "shinkai", "toshinkai", "tokartun", "kartun", "komik", "comic", "popart", "artstyle", "manhwa", "tomanhwa", "webtoon", "handdrawn", "ilustrasi", "sketsa", "sketch", "manga", "pensil", "pencil", "lukisan", "watercolor", "cyberpunk", "neon", "vintage", "retro", "sepia", "noir", "bw", "pixel", "glitch", "vaporwave", "editfoto", "stylefoto", "efekfoto", "filterfoto", "polaroid", "frame", "kolase", "grid", "crop", "bulat", "kompres", "compress", "resize", "wm", "watermark", "hapusbg", "nobg", "rmbg", "infofoto", "palette"];
         if (heavyCmds.includes(cmd)) {
             const activeTask = getUserActiveTask(from, senderJid);
             if (activeTask && cmd !== "media" && cmd !== "play") {
@@ -698,47 +701,146 @@ export default async function messageHandler(m, sock, botContext = null) {
         }
     }
 
-    // KONTROL GRUP NATURAL VIA STEVIA (mis. "stevia nyalakan notif", "stevia tutup grup", "stevia nyalakan antibot")
+    // KONTROL GRUP NATURAL VIA STEVIA (tunggal & multi-command, mis. "stevia nyalain badword, antilink, antispam")
     if (!handledByRule && isFeatOn('localAI') && isFeatOn('groupModeration')) {
-        const steviaGroupCtrl = parseSteviaGroupControl(trimmedText, botIdentity.botName);
-        if (steviaGroupCtrl) {
+        const steviaGroupCtrls = parseSteviaGroupControls(trimmedText, botIdentity.botName);
+        if (steviaGroupCtrls.length > 0) {
             const grpBurst = recordCommandBurst(from, temperKey, senderName);
             if (grpBurst.silent) return;
             if (grpBurst.annoyed && grpBurst.reply) {
                 await sendTemperReply({ sock, msg, from, temper: grpBurst });
                 if (grpBurst.block) return;
             }
-            if (steviaGroupCtrl.cmd === 'adminmenu') {
-                await adminMenuCommand({ sock, msg, from, mentionJid: senderJid });
+
+            if (steviaGroupCtrls.length === 1) {
+                const steviaGroupCtrl = steviaGroupCtrls[0];
+                if (steviaGroupCtrl.cmd === 'adminmenu') {
+                    await adminMenuCommand({ sock, msg, from, mentionJid: senderJid });
+                    return;
+                }
+                if (!isGroup) {
+                    return sock.sendMessage(from, {
+                        text: '✨ *Kontrol Grup Stevia*\n> Perintah kontrol grup hanya bisa dipakai di dalam grup ya.'
+                    }, { quoted: msg });
+                }
+                const execMsg = buildSyntheticGroupMsg(msg, steviaGroupCtrl);
+                if (['tagall', 'hidetag'].includes(steviaGroupCtrl.cmd)) {
+                    return await groupTagHandler({
+                        sock,
+                        msg: execMsg,
+                        from,
+                        cmd: steviaGroupCtrl.cmd,
+                        args: steviaGroupCtrl.args,
+                        groupId: from
+                    });
+                }
+                await handleGroupFeatures({
+                    sock,
+                    msg: execMsg,
+                    cmd: steviaGroupCtrl.cmd,
+                    args: steviaGroupCtrl.args,
+                    metadata,
+                    isGroup,
+                    isAdmin,
+                    isBotAdmin,
+                    reply
+                });
                 return;
             }
+
             if (!isGroup) {
                 return sock.sendMessage(from, {
                     text: '✨ *Kontrol Grup Stevia*\n> Perintah kontrol grup hanya bisa dipakai di dalam grup ya.'
                 }, { quoted: msg });
             }
-            const execMsg = buildSyntheticGroupMsg(msg, steviaGroupCtrl);
-            if (['tagall', 'hidetag'].includes(steviaGroupCtrl.cmd)) {
-                return await groupTagHandler({
-                    sock,
-                    msg: execMsg,
-                    from,
-                    cmd: steviaGroupCtrl.cmd,
-                    args: steviaGroupCtrl.args,
-                    groupId: from
-                });
-            }
-            await handleGroupFeatures({
-                sock,
-                msg: execMsg,
-                cmd: steviaGroupCtrl.cmd,
-                args: steviaGroupCtrl.args,
-                metadata,
-                isGroup,
-                isAdmin,
-                isBotAdmin,
-                reply
+
+            const batchLines = [];
+            const seenErrors = new Set();
+            let currentCaptured = [];
+            const captureSock = new Proxy(sock, {
+                get(target, prop) {
+                    if (prop === 'sendMessage') {
+                        return async (jid, content, opts) => {
+                            if (jid === from && content && typeof content.text === 'string' && !content.image && !content.audio && !content.video && !content.document && !content.sticker) {
+                                currentCaptured.push(content.text);
+                                return { key: { id: 'batch-captured' } };
+                            }
+                            return target.sendMessage(jid, content, opts);
+                        };
+                    }
+                    const val = Reflect.get(target, prop, target);
+                    return typeof val === 'function' ? val.bind(target) : val;
+                }
             });
+            const captureReply = async (textOrContent) => {
+                const txt = typeof textOrContent === 'string' ? textOrContent : textOrContent?.text;
+                if (typeof txt === 'string') currentCaptured.push(txt);
+            };
+
+            const summarizeOutcome = (ctrl, texts) => {
+                const label = `${ctrl.cmd}${ctrl.args?.length ? ` ${ctrl.args.join(' ')}` : ''}`;
+                const joined = texts.join('\n').trim();
+                if (!joined) return { line: `> ℹ️ *${label}* — Diproses`, errKey: '' };
+                const firstLine = joined
+                    .split(/\r?\n/)
+                    .map(l => l.replace(/^[>\s]+/, '').trim())
+                    .find(Boolean) || '';
+                const cleanLine = firstLine.replace(/\s+/g, ' ').slice(0, 120);
+                const isPermErr = /(?:hanya admin|bot harus menjadi admin|bukan admin|owner bot)/i.test(joined);
+                if (isPermErr) {
+                    return { line: `> ❌ *${label}* — ${cleanLine}`, errKey: cleanLine.toLowerCase() };
+                }
+                const icon = /(?:❌|gagal|tidak bisa|error)/i.test(firstLine) ? '❌'
+                    : (/(?:✅|aktif|berhasil|nyala|dibuka|ditutup|nonaktif|dimatikan|off)/i.test(firstLine) ? '✅' : 'ℹ️');
+                return { line: `> ${icon} *${label}* — ${cleanLine}`, errKey: '' };
+            };
+
+            for (const ctrl of steviaGroupCtrls) {
+                if (ctrl.cmd === 'adminmenu') {
+                    await adminMenuCommand({ sock, msg, from, mentionJid: senderJid });
+                    continue;
+                }
+                currentCaptured = [];
+                const execMsg = buildSyntheticGroupMsg(msg, ctrl);
+                if (['tagall', 'hidetag'].includes(ctrl.cmd)) {
+                    await groupTagHandler({
+                        sock,
+                        msg: execMsg,
+                        from,
+                        cmd: ctrl.cmd,
+                        args: ctrl.args,
+                        groupId: from
+                    });
+                    batchLines.push(`> ✅ *${ctrl.cmd}* — Terkirim`);
+                    continue;
+                }
+                await handleGroupFeatures({
+                    sock: captureSock,
+                    msg: execMsg,
+                    cmd: ctrl.cmd,
+                    args: ctrl.args,
+                    metadata,
+                    isGroup,
+                    isAdmin,
+                    isBotAdmin,
+                    reply: captureReply
+                });
+                const summary = summarizeOutcome(ctrl, currentCaptured);
+                if (summary.errKey) {
+                    if (seenErrors.has(summary.errKey)) continue;
+                    seenErrors.add(summary.errKey);
+                }
+                batchLines.push(summary.line);
+            }
+
+            if (batchLines.length > 0) {
+                const header = seenErrors.size > 0 && batchLines.length === 1
+                    ? '⚠️ *Kontrol Grup Multi-Perintah*'
+                    : `✨ *Kontrol Grup Multi-Perintah (${steviaGroupCtrls.length} perintah)*`;
+                await sock.sendMessage(from, {
+                    text: [header, ...batchLines].join('\n')
+                }, { quoted: msg });
+            }
             return;
         }
     }
@@ -897,6 +999,36 @@ export default async function messageHandler(m, sock, botContext = null) {
     if (["infofoto", "palette", "cekfoto", "warnawarna"].includes(cmd)) {
         if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
         return await infoPhotoCommand({ sock, msg, from, unwrappedMsg });
+    }
+    if (["gambar", "imagine", "genimg", "buatgambar", "aiimg"].includes(cmd)) {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
+        return await generateAiImageCommand({ sock, msg, from, args });
+    }
+    if (["stikerai", "stkrai", "stickerai"].includes(cmd)) {
+        if (!isFeatOn('stickers')) return await notifyFeatOff('Stiker');
+        return await generateAiStickerCommand({ sock, msg, from, args });
+    }
+    if (["rvo", "viewonce", "bukasekali"].includes(cmd)) {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
+        return await readViewOnceCommand({ sock, msg, from });
+    }
+
+    // COMMAND NATURAL BUAT GAMBAR / STIKER AI (mis. "stevia buatin gambar kucing astronot --ghibli")
+    if (isSteviaCmd && !handledByRule) {
+        const cleanBody = String(trimmedText || '')
+            .replace(new RegExp(`^(?:[!./#@])?(?:${String(botIdentity.botName || 'stevia').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}|stevia?)[\\s,:!\\-]+`, 'i'), '')
+            .replace(/^(?:(?:tolong|coba|dong|bisa|mohon|please|pls|bantuin|bantu|yuk|ya|kak)\s+)+/i, '')
+            .trim();
+        const natStickerMatch = cleanBody.match(/^(?:buat(?:in|kan)?|bikin(?:in|kan)?|generate)\s+(?:stiker|sticker)\s+(?:ai\s+)?([\s\S]+)$/i);
+        if (natStickerMatch && natStickerMatch[1].trim().length >= 3 && !unwrappedMsg?.imageMessage && !msg?.message?.extendedTextMessage?.contextInfo?.quotedMessage?.imageMessage) {
+            if (!isFeatOn('stickers')) return await notifyFeatOff('Stiker');
+            return await generateAiStickerCommand({ sock, msg, from, rawPrompt: natStickerMatch[1].trim() });
+        }
+        const natImgMatch = cleanBody.match(/^(?:buat(?:in|kan)?|bikin(?:in|kan)?|gambar(?:in|kan)?|generate|imagine)\s+(?:gambar|foto|ilustrasi|lukisan|art|image)\s+(?:ai\s+)?([\s\S]+)$/i);
+        if (natImgMatch && natImgMatch[1].trim().length >= 3) {
+            if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
+            return await generateAiImageCommand({ sock, msg, from, rawPrompt: natImgMatch[1].trim() });
+        }
     }
 
     // COMMAND AI (STEVIA / CUSTOM BOT NAME)
