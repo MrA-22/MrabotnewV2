@@ -12,6 +12,7 @@ import {
     userCommands,
     claimVidCommand,
     tflimitCommand,
+    tfsaldoCommand,
     addLimitCommand,
     setLimitCommand,
     remLimitCommand,
@@ -19,12 +20,16 @@ import {
     tokoCommand,
     beliCommand,
     koleksiCommand,
+    leaderboardCommand,
+    misiCommand,
+    gachaCommand,
     grantAutoXp,
     isOwner
 } from "../commands/user.js";
 import { bucinCommands } from "../commands/bucin.js";
 import {
     funCommands,
+    handleDuelResponse,
     whoamiCommand,
     jawabWhoamiCommand,
     tebakLagu,
@@ -808,6 +813,21 @@ export default async function messageHandler(m, sock, botContext = null) {
     if (cmd === "koleksi") {
         return await koleksiCommand({ sock, msg, from });
     }
+    if (cmd === "top" || cmd === "rank" || cmd === "leaderboard") {
+        return await leaderboardCommand({ sock, msg, from, args });
+    }
+    if (cmd === "misi" || cmd === "quest") {
+        return await misiCommand({ sock, msg, from, args });
+    }
+    if (cmd === "klaimmisi" || cmd === "claimquest") {
+        return await misiCommand({ sock, msg, from, args, autoClaim: true });
+    }
+    if (cmd === "gacha" || cmd === "box" || cmd === "mysterybox") {
+        return await gachaCommand({ sock, msg, from, args });
+    }
+    if (cmd === "tfsaldo" || cmd === "transfersaldo" || cmd === "kirimsaldo") {
+        return await tfsaldoCommand({ sock, msg, from, args });
+    }
     if (cmd === "tflimit") {
         return tflimitCommand({ sock, msg, from, args });
     }
@@ -827,7 +847,7 @@ export default async function messageHandler(m, sock, botContext = null) {
 
     // BUCIN & GAME
     if (isFeatOn('games')) {
-        if (['pacaran', 'putus', 'pasangan', 'statuscinta', 'jadian', 'bucin', 'gombal'].includes(cmd)) {
+        if (['pacaran', 'putus', 'pasangan', 'statuscinta', 'jadian', 'bucin', 'gombal', 'kado', 'hadiahcinta', 'anniv', 'anniversary'].includes(cmd)) {
             await bucinCommands(sock, msg, from, sender, cmd, args);
         }
 
@@ -835,6 +855,10 @@ export default async function messageHandler(m, sock, botContext = null) {
         if (["aku mau", "yaudah ayo", "mau", "gak mau", "ga mau", "tidak mau", "tolak", "batal"].includes(safeText)) {
             const handledBucin = await bucinCommands(sock, msg, from, sender, "", text);
             if (handledBucin) handledByRule = true;
+        }
+        if (["terima", "gas duel", "tolak", "tolak duel"].includes(safeText)) {
+            const handledDuel = await handleDuelResponse(sock, msg, from, sender, text);
+            if (handledDuel) handledByRule = true;
         }
 
         // FUN COMMANDS
@@ -889,7 +913,7 @@ export default async function messageHandler(m, sock, botContext = null) {
                 }, { quoted: msg });
             }
         }
-    } else if (['pacaran', 'putus', 'pasangan', 'statuscinta', 'jadian', 'bucin', 'gombal', 'whoami', 'tebaklagu', 'tebakgambar', 'sambungkata', 'susunkata', 'sk', 'comblang', 'kocok', 'tampar', 'cium', 'peluk', 'pukul', 'mister', 'roast', 'ramal', 'mancing', 'tas', 'tasikan', 'akuarium', 'koleksiikan', 'simpanikan', 'pajangikan', 'ambilikan', 'lepasikan', 'jualikan', 'infoikan', 'daftarikan', 'slot', 'bom', 'fam100', 'truth', 'dare', 'waifu', 'anime'].includes(cmd)) {
+    } else if (['pacaran', 'putus', 'pasangan', 'statuscinta', 'jadian', 'bucin', 'gombal', 'kado', 'hadiahcinta', 'anniv', 'anniversary', 'whoami', 'tebaklagu', 'tebakgambar', 'sambungkata', 'susunkata', 'sk', 'comblang', 'kocok', 'tampar', 'cium', 'peluk', 'pukul', 'mister', 'roast', 'ramal', 'mancing', 'tokopancing', 'joran', 'upgradejoran', 'beliumpan', 'tas', 'tasikan', 'akuarium', 'koleksiikan', 'simpanikan', 'pajangikan', 'ambilikan', 'lepasikan', 'jualikan', 'infoikan', 'daftarikan', 'slot', 'bom', 'rob', 'curi', 'rampok', 'duel', 'fam100', 'truth', 'dare', 'waifu', 'anime'].includes(cmd)) {
         return await notifyFeatOff('Game & Hiburan');
     }
 

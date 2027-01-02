@@ -1,6 +1,8 @@
 import { getAllUserData, setAllUserData } from '../lib/userDB.js';
 import {
     resolveTargetIdentity,
+    resolveRegisteredSender,
+    resolveRegisteredTarget,
     isUserRegistered,
     appendUniqueUserIds
 } from '../moduls/user.js';
@@ -8,13 +10,19 @@ import {
     MAX_BAG_SLOTS,
     MAX_AQUARIUM_SLOTS,
     RARITY_META,
+    FISHING_RODS,
+    FISHING_BAITS,
     ensureFishState,
+    getUserRod,
+    upgradeFishingRod,
+    buyFishingBait,
     getRarityLabel,
     performFishing,
     sellFish,
     moveFishToAquarium,
     takeFishFromAquarium
 } from '../lib/fishing.js';
+import { recordQuestProgress } from '../lib/dailyQuests.js';
 import fs from 'fs';
 import path from 'path';
 import fetch from 'node-fetch';
@@ -303,17 +311,24 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
         if (!res.ok && res.reason === 'cooldown') {
             return sock.sendMessage(from, {
                 text: formatGameCard('⏳', 'JEDA MEMANCING', [
-                    `Sabar sebentar ya, tunggu *${res.waitSec} detik* lagi untuk melempar kail.`
+                    `Sabar sebentar ya, tunggu *${res.waitSec} detik* lagi untuk melempar kail.`,
+                    `Joran aktif: ${res.rod?.emoji || '🎋'} *${res.rod?.name || 'Joran Bambu'}*`
                 ])
             }, { quoted: msg });
         }
 
+        const questUpdate = recordQuestProgress(userDB, userKey, 'mancing', 1);
+        const gearLine = `${res.rod.emoji} ${res.rod.name}${res.baitUsed ? ` + ${res.baitUsed.emoji} ${res.baitUsed.name} (sisa ${res.baitRemaining})` : ''}`;
+        const questLine = questUpdate?.completedNow ? '📋 *Misi Selesai:* Mancing Santai — klaim di `!misi klaim`' : '';
         const f = res.fish;
         if (res.isTrash) {
+            setAllUserData(userDB);
             return sock.sendMessage(from, {
                 text: formatGameCard('🗑️', 'HASIL PANCINGAN', [
                     `${f.emoji} *${f.nama}* (Sampah)`,
-                    'Yah, belum beruntung! Coba lempar kail lagi.'
+                    `Alat: ${gearLine}`,
+                    'Yah, belum beruntung! Coba lempar kail lagi.',
+                    ...(questLine ? [questLine] : [])
                 ])
             }, { quoted: msg });
         }
@@ -332,16 +347,131 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
         const lines = [
             `${f.emoji} *${f.nama}* (${f.weightKg} kg)`,
             `Tingkat: *${getRarityLabel(f.rarity)}*`,
+            `Alat: ${gearLine}`,
             `Nilai jual: *${formatRp(f.sellPrice)}* · *+${f.sellXp} XP*${limitNote}`,
             `XP menangkap: *+${res.catchXp} XP*`,
             res.bagFull
                 ? `⚠️ Tas penuh (*${MAX_BAG_SLOTS}/${MAX_BAG_SLOTS}*) — ikan tidak masuk tas! Jual dulu dengan \`!jualikan\`.`
                 : `Disimpan ke Tas Ikan (#${res.bagIndex} · *${res.bagCount}/${MAX_BAG_SLOTS}*)`,
+            ...(questLine ? [questLine] : []),
             '',
-            'Cek tas: `!tas` · Pajang: `!simpanikan <no>` · Jual: `!jualikan <no/semua>`'
+            'Cek tas: `!tas` · Jual: `!jualikan` · Alat: `!tokopancing`'
         ];
 
         return sock.sendMessage(from, { text: formatGameCard(icon, title, lines) }, { quoted: msg });
+    }
+
+    // 🛒 !tokopancing / !joran
+    if (cmd === 'tokopancing' || cmd === 'joran') {
+        const userDB = getAllUserData();
+        const userKey = await resolveGameUserKey(sock, from, userDB, senderRaw, [senderAlt, sender]);
+        const user = userKey ? ensureFishState(userDB[userKey]) : null;
+        const curRod = getUserRod(user);
+        const nextRod = user && user.fishingRodLevel + 1 < FISHING_RODS.length ? FISHING_RODS[user.fishingRodLevel + 1] : null;
+        const baitInv = user?.fishingBait || { cacing: 0, udang: 0, emas: 0 };
+
+        const rodLines = FISHING_RODS.map((r) => {
+            const mark = user && user.fishingRodLevel === r.level ? ' ✅' : (user && user.fishingRodLevel > r.level ? ' ✓' : '');
+            const price = r.price === 0 ? 'Gratis' : formatRp(r.price);
+            return `Lv.${r.level} ${r.emoji} *${r.name}* — ${price}${mark} (${r.desc})`;
+        });
+        const baitLines = FISHING_BAITS.map((b) =>
+            `${b.emoji} *${b.name}* (\`${b.id}\`) — ${formatRp(b.price)} · Dimiliki: *${baitInv[b.id] || 0}×*`
+        );
+
+        return sock.sendMessage(from, {
+            text: formatGameCard('🎣', 'TOKO ALAT PANCING', [
+                user ? `Joran aktif: ${curRod.emoji} *${curRod.name}* · Saldo: *${formatRp(user.saldo)}*` : 'Daftar dulu pakai `!daftar Nama | Umur` untuk belanja.',
+                '',
+                '*Upgrade Joran:*',
+                ...rodLines,
+                '',
+                '*Umpan Sekali Pakai:*',
+                ...baitLines,
+                '',
+                nextRod ? `Upgrade berikutnya: \`!upgradejoran\` (${formatRp(nextRod.price)})` : '🏆 Joranmu sudah level maksimal!',
+                'Beli umpan: `!beliumpan <cacing/udang/emas> [jumlah paket]`'
+            ])
+        }, { quoted: msg });
+    }
+
+    // ⬆️ !upgradejoran
+    if (cmd === 'upgradejoran') {
+        const userDB = getAllUserData();
+        const userKey = await resolveGameUserKey(sock, from, userDB, senderRaw, [senderAlt, sender]);
+        if (!userKey) return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
+
+        const res = upgradeFishingRod(userDB, userKey);
+        if (!res.ok) {
+            if (res.reason === 'max_level') {
+                return sock.sendMessage(from, {
+                    text: formatGameCard('🏆', 'JORAN MAKSIMAL', [`Kamu sudah memakai ${res.rod.emoji} *${res.rod.name}* (level tertinggi)!`])
+                }, { quoted: msg });
+            }
+            if (res.reason === 'insufficient_saldo') {
+                return sock.sendMessage(from, {
+                    text: formatGameCard('💸', 'SALDO KURANG', [
+                        `Upgrade ke ${res.nextRod.emoji} *${res.nextRod.name}*: *${formatRp(res.nextRod.price)}*`,
+                        `Saldo kamu: *${formatRp(res.saldo)}* (kurang *${formatRp(res.shortage)}*)`
+                    ])
+                }, { quoted: msg });
+            }
+            return sock.sendMessage(from, { text: formatGameCard('⚠️', 'GAGAL UPGRADE', ['Coba lagi sebentar ya.']) }, { quoted: msg });
+        }
+
+        setAllUserData(userDB);
+        return sock.sendMessage(from, {
+            text: formatGameCard('⬆️', 'UPGRADE JORAN BERHASIL', [
+                `Joran baru: ${res.rod.emoji} *${res.rod.name}* (Lv.${res.rod.level})`,
+                `Efek: ${res.rod.desc}`,
+                `Sisa saldo: *${formatRp(res.newSaldo)}*`
+            ])
+        }, { quoted: msg });
+    }
+
+    // 🪱 !beliumpan
+    if (cmd === 'beliumpan') {
+        const userDB = getAllUserData();
+        const userKey = await resolveGameUserKey(sock, from, userDB, senderRaw, [senderAlt, sender]);
+        if (!userKey) return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
+
+        const baitId = String(args?.[0] || '').trim().toLowerCase();
+        const packs = parseInt(args?.[1] || '1', 10) || 1;
+        if (!baitId) {
+            return sock.sendMessage(from, {
+                text: formatGameCard('🪱', 'BELI UMPAN', [
+                    'Contoh: `!beliumpan cacing` atau `!beliumpan emas 2`',
+                    'Pilihan: `cacing` · `udang` · `emas` (cek di `!tokopancing`)'
+                ])
+            }, { quoted: msg });
+        }
+
+        const res = buyFishingBait(userDB, userKey, baitId, packs);
+        if (!res.ok) {
+            if (res.reason === 'not_found') {
+                return sock.sendMessage(from, {
+                    text: formatGameCard('❌', 'UMPAN TIDAK ADA', ['Pilih antara: `cacing`, `udang`, atau `emas`.'])
+                }, { quoted: msg });
+            }
+            if (res.reason === 'insufficient_saldo') {
+                return sock.sendMessage(from, {
+                    text: formatGameCard('💸', 'SALDO KURANG', [
+                        `Harga ${res.packs} paket *${res.bait.name}*: *${formatRp(res.totalPrice)}*`,
+                        `Saldo kamu: *${formatRp(res.saldo)}* (kurang *${formatRp(res.shortage)}*)`
+                    ])
+                }, { quoted: msg });
+            }
+            return sock.sendMessage(from, { text: formatGameCard('⚠️', 'GAGAL BELI UMPAN', ['Coba lagi ya.']) }, { quoted: msg });
+        }
+
+        setAllUserData(userDB);
+        return sock.sendMessage(from, {
+            text: formatGameCard('🪱', 'UMPAN DIBELI', [
+                `${res.bait.emoji} *${res.bait.name}* ×${res.totalQty} (${res.packs} paket)`,
+                `Stok sekarang: *${res.newQty}×* (otomatis dipakai saat \`!mancing\`)`,
+                `Sisa saldo: *${formatRp(res.newSaldo)}*`
+            ])
+        }, { quoted: msg });
     }
 
     // 🎒 !tas / !tasikan
@@ -610,6 +740,7 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
         }
 
         userData.saldo += hadiah;
+        const questUpdate = recordQuestProgress(userDB, userKey, 'game', 1);
         setAllUserData(userDB);
 
         return sock.sendMessage(from, {
@@ -617,7 +748,8 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
                 result,
                 statusLine,
                 `Biaya main: ${formatRp(biayaMain)}`,
-                `Saldo sekarang: *${formatRp(userData.saldo)}*`
+                `Saldo sekarang: *${formatRp(userData.saldo)}*`,
+                ...(questUpdate?.completedNow ? ['📋 *Misi Selesai:* Pemain Aktif — klaim di `!misi klaim`'] : [])
             ])
         }, { quoted: msg });
     }
@@ -652,6 +784,8 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
             ];
         }
 
+        const questUpdate = recordQuestProgress(userDB, userKey, 'game', 1);
+        if (questUpdate?.completedNow) lines.push('📋 *Misi Selesai:* Pemain Aktif — klaim di `!misi klaim`');
         setAllUserData(userDB);
         return sock.sendMessage(from, {
             text: formatGameCard('💣', 'MAIN BOM', lines)
@@ -796,6 +930,8 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
             lines.push('😢 Belum beruntung (butuh angka ≥ 80).');
         }
         lines.push(`Saldo sekarang: *${formatRp(userData.saldo)}*`);
+        const questUpdate = recordQuestProgress(userDB, userKey, 'game', 1);
+        if (questUpdate?.completedNow) lines.push('📋 *Misi Selesai:* Pemain Aktif — klaim di `!misi klaim`');
         setAllUserData(userDB);
 
         return sock.sendMessage(from, {
@@ -824,6 +960,7 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
         }
 
         userData.saldo -= biayaMain;
+        recordQuestProgress(userDB, userKey, 'game', 1);
         setAllUserData(userDB);
 
         const word = SUSUN_KATA_WORDS[Math.floor(Math.random() * SUSUN_KATA_WORDS.length)];
@@ -1487,7 +1624,282 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
             mentions: [targetJid]
         }, { quoted: msg });
     }
+
+    // 🥷 !rob @user (Curi saldo dengan risiko denda)
+    if (cmd === 'rob' || cmd === 'curi' || cmd === 'rampok') {
+        const userDB = getAllUserData();
+        const senderRes = await resolveRegisteredSender(sock, from, msg, userDB, { extraSender: sender });
+        const targetRes = await resolveRegisteredTarget(sock, from, msg, args, userDB);
+        if (senderRes.idsChanged || targetRes.idsChanged) setAllUserData(userDB);
+
+        if (!senderRes.userKey || !senderRes.registered) {
+            return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
+        }
+        if (!targetRes.foundRef) {
+            return sock.sendMessage(from, {
+                text: formatGameCard('🥷', 'CURI SALDO', [
+                    'Tag atau reply target yang mau dirampok!',
+                    'Contoh: `!rob @user`',
+                    'Risiko gagal: denda Rp 15.000–Rp 45.000 masuk ke target.'
+                ])
+            }, { quoted: msg });
+        }
+        if (!targetRes.userKey || !targetRes.registered) {
+            const label = targetRes.targetNum ? `@${targetRes.targetNum}` : `*${targetRes.displayName}*`;
+            return sock.sendMessage(from, {
+                text: formatGameCard('⚠️', 'BELUM TERDAFTAR', [`${label} belum terdaftar.`]),
+                mentions: targetRes.targetJid ? [targetRes.targetJid] : []
+            }, { quoted: msg });
+        }
+        if (targetRes.userKey === senderRes.userKey) {
+            return sock.sendMessage(from, {
+                text: formatGameCard('😅', 'TIDAK BISA', ['Masa merampok dompet sendiri?'])
+            }, { quoted: msg });
+        }
+
+        const now = Date.now();
+        const cdMs = 5 * 60 * 1000;
+        const lastRob = robCooldownMap.get(senderRes.userKey) || 0;
+        if (now - lastRob < cdMs) {
+            const waitMin = Math.ceil((cdMs - (now - lastRob)) / 60000);
+            return sock.sendMessage(from, {
+                text: formatGameCard('⏳', 'MASIH DICARI POLISI', [`Tunggu sekitar *${waitMin} menit* lagi sebelum \`!rob\` berikutnya.`])
+            }, { quoted: msg });
+        }
+
+        const actor = userDB[senderRes.userKey];
+        const victim = userDB[targetRes.userKey];
+        const victimSaldo = Math.max(0, Number(victim.saldo) || 0);
+        if (victimSaldo < 25000) {
+            return sock.sendMessage(from, {
+                text: formatGameCard('🥺', 'TARGET KERE', ['Saldo target kurang dari *Rp 25.000*, jangan tega dong!'])
+            }, { quoted: msg });
+        }
+
+        robCooldownMap.set(senderRes.userKey, now);
+        const actorTag = `@${senderRes.senderNum || cleanNum(senderRes.userKey)}`;
+        const targetTag = targetRes.targetNum ? `@${targetRes.targetNum}` : `*${targetRes.displayName}*`;
+        const mentions = [senderRes.senderJid, targetRes.targetJid].filter(Boolean);
+
+        if (Math.random() < 0.42) {
+            const pct = 0.1 + Math.random() * 0.12;
+            const stolen = Math.min(200000, Math.max(10000, Math.round((victimSaldo * pct) / 1000) * 1000));
+            victim.saldo = Math.max(0, victimSaldo - stolen);
+            actor.saldo = (Number(actor.saldo) || 0) + stolen;
+            setAllUserData(userDB);
+            return sock.sendMessage(from, {
+                text: formatGameCard('🥷', 'RAMPOK BERHASIL!', [
+                    `${actorTag} berhasil mencuri *${formatRp(stolen)}* dari ${targetTag}!`,
+                    `Saldo ${actorTag}: *${formatRp(actor.saldo)}*`,
+                    `Sisa saldo ${targetTag}: *${formatRp(victim.saldo)}*`
+                ]),
+                mentions
+            }, { quoted: msg });
+        } else {
+            const fine = (15 + Math.floor(Math.random() * 31)) * 1000;
+            const paid = Math.min(Math.max(0, Number(actor.saldo) || 0), fine);
+            actor.saldo = Math.max(0, (Number(actor.saldo) || 0) - paid);
+            victim.saldo = victimSaldo + paid;
+            setAllUserData(userDB);
+            return sock.sendMessage(from, {
+                text: formatGameCard('🚨', 'TERTANGKAP BASAH!', [
+                    `${actorTag} gagal merampok ${targetTag} dan kena denda *${formatRp(paid)}*!`,
+                    `Uang denda otomatis masuk ke ${targetTag}.`,
+                    `Sisa saldo ${actorTag}: *${formatRp(actor.saldo)}*`
+                ]),
+                mentions
+            }, { quoted: msg });
+        }
+    }
+
+    // ⚔️ !duel @user <taruhan>
+    if (cmd === 'duel') {
+        cleanupExpiredDuels();
+        const userDB = getAllUserData();
+        const senderRes = await resolveRegisteredSender(sock, from, msg, userDB, { extraSender: sender });
+        const targetRes = await resolveRegisteredTarget(sock, from, msg, args, userDB);
+        if (senderRes.idsChanged || targetRes.idsChanged) setAllUserData(userDB);
+
+        if (!senderRes.userKey || !senderRes.registered) {
+            return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
+        }
+        if (!targetRes.foundRef) {
+            return sock.sendMessage(from, {
+                text: formatGameCard('⚔️', 'DUEL SALDO', [
+                    'Tantang teman berduel memperebutkan saldo!',
+                    'Contoh: `!duel @user 50k` atau `!duel @user 25000`'
+                ])
+            }, { quoted: msg });
+        }
+        if (!targetRes.userKey || !targetRes.registered) {
+            const label = targetRes.targetNum ? `@${targetRes.targetNum}` : `*${targetRes.displayName}*`;
+            return sock.sendMessage(from, {
+                text: formatGameCard('⚠️', 'BELUM TERDAFTAR', [`${label} belum terdaftar.`]),
+                mentions: targetRes.targetJid ? [targetRes.targetJid] : []
+            }, { quoted: msg });
+        }
+        if (targetRes.userKey === senderRes.userKey) {
+            return sock.sendMessage(from, {
+                text: formatGameCard('😅', 'TIDAK BISA', ['Tidak bisa duel melawan diri sendiri!'])
+            }, { quoted: msg });
+        }
+
+        const bet = parseBetAmount(args);
+        if (!bet || bet < 5000) {
+            return sock.sendMessage(from, {
+                text: formatGameCard('⚠️', 'TARUHAN TIDAK VALID', ['Minimal taruhan *Rp 5.000*. Contoh: `!duel @user 50k`'])
+            }, { quoted: msg });
+        }
+
+        const challenger = userDB[senderRes.userKey];
+        const opponent = userDB[targetRes.userKey];
+        if ((Number(challenger.saldo) || 0) < bet) {
+            return sock.sendMessage(from, {
+                text: formatGameCard('💸', 'SALDO KURANG', [`Saldomu tidak cukup untuk taruhan *${formatRp(bet)}*.`])
+            }, { quoted: msg });
+        }
+        if ((Number(opponent.saldo) || 0) < bet) {
+            return sock.sendMessage(from, {
+                text: formatGameCard('💸', 'SALDO LAWAN KURANG', [`Saldo lawan tidak cukup untuk taruhan *${formatRp(bet)}*.`])
+            }, { quoted: msg });
+        }
+
+        const duelKey = targetRes.targetNum || targetRes.userKey;
+        pendingDuels.set(duelKey, {
+            from,
+            bet,
+            challengerKey: senderRes.userKey,
+            challengerNum: senderRes.senderNum || cleanNum(senderRes.userKey),
+            challengerJid: senderRes.senderJid,
+            targetKey: targetRes.userKey,
+            targetNum: targetRes.targetNum || cleanNum(targetRes.userKey),
+            targetJid: targetRes.targetJid,
+            expiresAt: Date.now() + 2 * 60 * 1000
+        });
+
+        const mentions = [senderRes.senderJid, targetRes.targetJid].filter(Boolean);
+        return sock.sendMessage(from, {
+            text: formatGameCard('⚔️', 'TANTANGAN DUEL SALDO', [
+                `@${senderRes.senderNum} menantang @${targetRes.targetNum || cleanNum(targetRes.userKey)} duel!`,
+                `Taruhan: *${formatRp(bet)}*`,
+                '',
+                'Balas *`terima`* untuk bertarung ⚔️',
+                'Balas *`tolak`* untuk menolak (berlaku 2 menit).'
+            ]),
+            mentions
+        }, { quoted: msg });
+    }
 };
+
+const robCooldownMap = new Map();
+const pendingDuels = new Map();
+
+function cleanupExpiredDuels() {
+    const now = Date.now();
+    for (const [k, v] of pendingDuels.entries()) {
+        if (!v || v.expiresAt <= now) pendingDuels.delete(k);
+    }
+}
+
+function parseBetAmount(args = []) {
+    if (!Array.isArray(args)) return null;
+    for (const raw of args) {
+        const s = String(raw || '').trim().toLowerCase();
+        if (!s || s.startsWith('@')) continue;
+        if (/^\+?62\d{7,13}$/.test(s) || /^08\d{7,12}$/.test(s)) continue;
+        const m = s.match(/^(\d+(?:[.,]\d+)?)(k|rb|ribu|jt|juta|m)?$/);
+        if (!m) continue;
+        const num = parseFloat(m[1].replace(',', '.'));
+        if (!Number.isFinite(num) || num <= 0) continue;
+        const unit = m[2] || '';
+        const mult = (unit === 'jt' || unit === 'juta' || unit === 'm')
+            ? 1_000_000
+            : ((unit === 'k' || unit === 'rb' || unit === 'ribu') ? 1_000 : 1);
+        return Math.floor(num * mult);
+    }
+    return null;
+}
+
+export async function handleDuelResponse(sock, msg, from, sender, text) {
+    cleanupExpiredDuels();
+    const lower = String(text || '').trim().toLowerCase();
+    if (!['terima', 'gas duel', 'tolak', 'tolak duel'].includes(lower)) return false;
+
+    const userDB = getAllUserData();
+    const senderRes = await resolveRegisteredSender(sock, from, msg, userDB, { extraSender: sender });
+    const keys = [senderRes.senderNum, senderRes.userKey, cleanNum(sender)].filter(Boolean);
+    let hitKey = null;
+    for (const k of keys) {
+        if (pendingDuels.has(k)) { hitKey = k; break; }
+    }
+    if (!hitKey) return false;
+
+    const duel = pendingDuels.get(hitKey);
+    if (!duel || duel.from !== from) return false;
+    pendingDuels.delete(hitKey);
+
+    const mentions = [duel.challengerJid, duel.targetJid].filter(Boolean);
+    if (lower.startsWith('tolak')) {
+        await sock.sendMessage(from, {
+            text: formatGameCard('🏳️', 'DUEL DITOLAK', [
+                `@${duel.targetNum} menolak tantangan duel dari @${duel.challengerNum}.`
+            ]),
+            mentions
+        }, { quoted: msg });
+        return true;
+    }
+
+    const p1 = userDB[duel.challengerKey];
+    const p2 = userDB[duel.targetKey];
+    if (!p1 || !p2) return true;
+    if ((Number(p1.saldo) || 0) < duel.bet || (Number(p2.saldo) || 0) < duel.bet) {
+        await sock.sendMessage(from, {
+            text: formatGameCard('💸', 'DUEL DIBATALKAN', ['Salah satu pemain tidak lagi memiliki saldo cukup.'])
+        }, { quoted: msg });
+        return true;
+    }
+
+    const roll1 = Math.floor(Math.random() * 100) + 1;
+    const roll2 = Math.floor(Math.random() * 100) + 1;
+    recordQuestProgress(userDB, duel.challengerKey, 'game', 1);
+    recordQuestProgress(userDB, duel.targetKey, 'game', 1);
+
+    if (roll1 === roll2) {
+        setAllUserData(userDB);
+        await sock.sendMessage(from, {
+            text: formatGameCard('🤝', 'DUEL IMBANG!', [
+                `@${duel.challengerNum} (*${roll1}*) vs @${duel.targetNum} (*${roll2}*)`,
+                'Skor seri! Taruhan dikembalikan ke masing-masing pemain.'
+            ]),
+            mentions
+        }, { quoted: msg });
+        return true;
+    }
+
+    const p1Win = roll1 > roll2;
+    const winner = p1Win ? p1 : p2;
+    const loser = p1Win ? p2 : p1;
+    const winNum = p1Win ? duel.challengerNum : duel.targetNum;
+    const loseNum = p1Win ? duel.targetNum : duel.challengerNum;
+
+    winner.saldo = (Number(winner.saldo) || 0) + duel.bet;
+    loser.saldo = Math.max(0, (Number(loser.saldo) || 0) - duel.bet);
+    winner.xp = (Number(winner.xp) || 0) + 15;
+    setAllUserData(userDB);
+
+    await sock.sendMessage(from, {
+        text: formatGameCard('🏆', 'HASIL DUEL SALDO', [
+            `@${duel.challengerNum}: *${roll1}* pts`,
+            `@${duel.targetNum}: *${roll2}* pts`,
+            '',
+            `Pemenang: @${winNum} (*+${formatRp(duel.bet)}* & +15 XP)`,
+            `Kalah: @${loseNum} (*-${formatRp(duel.bet)}*)`,
+            `Saldo @${winNum}: *${formatRp(winner.saldo)}*`
+        ]),
+        mentions
+    }, { quoted: msg });
+    return true;
+}
 
 export const whoamiCommand = async (sock, msg, from) => {
     const pick = WHOAMI_RIDDLES[Math.floor(Math.random() * WHOAMI_RIDDLES.length)];

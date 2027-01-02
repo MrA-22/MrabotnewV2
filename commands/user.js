@@ -15,11 +15,27 @@ import {
     generateShopItemPreviewCard
 } from '../lib/shopPreviewCard.js';
 import {
+    buildLeaderboardRows,
+    generateLeaderboardCard,
+    normalizeLeaderboardCategory
+} from '../lib/leaderboardCard.js';
+import {
+    recordQuestProgress,
+    getQuestOverview,
+    claimAllReadyQuests,
+    formatQuestCard
+} from '../lib/dailyQuests.js';
+import {
+    rollGachaBoxes,
+    GACHA_TIERS
+} from '../lib/gacha.js';
+import {
     cleanUserDigits,
     getSenderRawId,
     resolveUserKeySmart,
     resolveTargetIdentity,
     resolveRegisteredSender,
+    resolveRegisteredTarget,
     isUserRegistered,
     appendUniqueUserIds,
     extractMentionTarget
@@ -692,13 +708,17 @@ export async function dailyCommand({ sock, msg, from }) {
         }, { quoted: msg });
     }
 
+    const questUpdate = recordQuestProgress(userDB, key, 'daily', 1);
     setAllUserData(userDB);
     const bonusLine = result.isSevenDayBonus
         ? `\n> 🎊 *BONUS 7 HARI:* +${formatRupiah(50000)} ekstra!`
         : '';
+    const questLine = questUpdate?.completedNow
+        ? `\n> 📋 *Misi Selesai:* Absen Harian — klaim di \`!misi klaim\``
+        : '';
 
     return sock.sendMessage(from, {
-        text: `🎁 *KLAIM DAILY BERHASIL*\n> Streak: *${result.streak} hari beruntun* 🔥 (Hari ke-${result.cycleDay}/7)\n> Hadiah Saldo: *+${formatRupiah(result.saldoAdded)}*\n> Hadiah XP: *+${result.xpAdded} XP*${bonusLine}\n> Total Saldo: *${formatRupiah(result.newSaldo)}*\n>\n> Belanjakan saldomu di *\`!toko\`* untuk tema & stiker profil card!`
+        text: `🎁 *KLAIM DAILY BERHASIL*\n> Streak: *${result.streak} hari beruntun* 🔥 (Hari ke-${result.cycleDay}/7)\n> Hadiah Saldo: *+${formatRupiah(result.saldoAdded)}*\n> Hadiah XP: *+${result.xpAdded} XP*${bonusLine}\n> Total Saldo: *${formatRupiah(result.newSaldo)}*${questLine}\n>\n> Belanjakan saldomu di *\`!toko\`* untuk tema & stiker profil card!`
     }, { quoted: msg });
 }
 
@@ -864,6 +884,237 @@ export async function koleksiCommand({ sock, msg, from }) {
             ...lines,
             `>`,
             `> Pasang di *Studio Desain Profil Card* lewat dashboard web.`
+        ].join('\n')
+    }, { quoted: msg });
+}
+
+// ==================== TRANSFER SALDO, LEADERBOARD, MISI & GACHA ====================
+
+export function parseSaldoAmount(args = []) {
+    if (!Array.isArray(args)) return null;
+    let fallbackVal = null;
+    for (let i = args.length - 1; i >= 0; i--) {
+        const s = String(args[i] || '').trim().toLowerCase();
+        if (!s || s.startsWith('@') || isPhoneLikeToken(s)) continue;
+        const m = s.match(/^(\d+(?:[.,]\d+)?)(k|rb|ribu|jt|juta|m)?$/);
+        if (!m) continue;
+        const num = parseFloat(m[1].replace(',', '.'));
+        if (!Number.isFinite(num) || num <= 0) continue;
+        const unit = m[2] || '';
+        const mult = (unit === 'jt' || unit === 'juta' || unit === 'm')
+            ? 1_000_000
+            : ((unit === 'k' || unit === 'rb' || unit === 'ribu') ? 1_000 : 1);
+        const val = Math.floor(num * mult);
+        if (val <= 0) continue;
+        if (unit) return val;
+        if (fallbackVal === null) fallbackVal = val;
+    }
+    return fallbackVal;
+}
+
+export async function tfsaldoCommand({ sock, msg, from, args = [] }) {
+    const userDB = getAllUserData();
+    const senderRes = await resolveRegisteredSender(sock, from, msg, userDB);
+    if (senderRes.idsChanged) setAllUserData(userDB);
+    const senderIsOwner = isOwner(senderRes.rawId, senderRes.altId);
+
+    if ((!senderRes.userKey || !senderRes.registered) && !senderIsOwner) {
+        return sock.sendMessage(from, {
+            text: `⚠️ *BELUM TERDAFTAR*\n> Ketik \`!daftar Nama | Umur\` dulu ya.`
+        }, { quoted: msg });
+    }
+
+    const targetRes = await resolveRegisteredTarget(sock, from, msg, args, userDB);
+    if (targetRes.idsChanged) setAllUserData(userDB);
+    if (!targetRes.foundRef) {
+        return sock.sendMessage(from, {
+            text: `💸 *TRANSFER SALDO*\n> \`!tfsaldo @user 50000\`\n> \`!tfsaldo @user 50k\` / \`1jt\`\n> Atau reply pesan user dengan \`!tfsaldo 25rb\``
+        }, { quoted: msg });
+    }
+
+    const amount = parseSaldoAmount(args);
+    if (!amount || amount < 1000) {
+        return sock.sendMessage(from, {
+            text: `⚠️ *JUMLAH TIDAK VALID*\n> Minimal transfer *Rp 1.000*.\n> Contoh: \`!tfsaldo @user 50k\``
+        }, { quoted: msg });
+    }
+
+    if (!targetRes.userKey || !targetRes.registered) {
+        const label = targetRes.targetNum ? `@${targetRes.targetNum}` : `*${targetRes.displayName}*`;
+        return sock.sendMessage(from, {
+            text: `⚠️ *BELUM TERDAFTAR*\n> ${label} belum terdaftar di sistem.\n> Minta dia ketik \`!daftar Nama | Umur\` dulu ya.`,
+            mentions: targetRes.targetJid ? [targetRes.targetJid] : []
+        }, { quoted: msg });
+    }
+
+    if (senderRes.userKey && targetRes.userKey === senderRes.userKey) {
+        return sock.sendMessage(from, {
+            text: `⚠️ Tidak bisa transfer saldo ke diri sendiri.`
+        }, { quoted: msg });
+    }
+
+    const senderData = senderRes.userKey ? userDB[senderRes.userKey] : null;
+    const senderSaldo = Number(senderData?.saldo || 0);
+    if (!senderIsOwner && senderSaldo < amount) {
+        return sock.sendMessage(from, {
+            text: `💸 *SALDO KURANG*\n> Saldo kamu: *${formatRupiah(senderSaldo)}*\n> Jumlah transfer: *${formatRupiah(amount)}*`
+        }, { quoted: msg });
+    }
+
+    if (senderData && !senderIsOwner) {
+        senderData.saldo = senderSaldo - amount;
+    }
+    const targetData = userDB[targetRes.userKey];
+    targetData.saldo = (Number(targetData.saldo) || 0) + amount;
+    setAllUserData(userDB);
+
+    const targetLabel = targetRes.targetNum ? `@${targetRes.targetNum}` : `*${targetRes.displayName}*`;
+    const senderLabel = senderIsOwner ? OWNER_NAME : (senderData?.name || senderData?.pushName || 'User');
+    const remainLabel = senderIsOwner ? '∞ Unlimited' : formatRupiah(senderData?.saldo || 0);
+
+    return sock.sendMessage(from, {
+        text: [
+            `💸 *TRANSFER SALDO BERHASIL*`,
+            `> Dari: *${senderLabel}*`,
+            `> Ke: ${targetLabel}`,
+            `> Nominal: *${formatRupiah(amount)}*`,
+            `> Saldo target: *${formatRupiah(targetData.saldo)}*`,
+            `> Sisa saldomu: *${remainLabel}*`
+        ].join('\n'),
+        mentions: targetRes.targetJid ? [targetRes.targetJid] : []
+    }, { quoted: msg });
+}
+
+export async function leaderboardCommand({ sock, msg, from, args = [] }) {
+    const userDB = getAllUserData();
+    const senderRes = await resolveRegisteredSender(sock, from, msg, userDB);
+    if (senderRes.idsChanged) setAllUserData(userDB);
+
+    const rawCat = Array.isArray(args) ? (args[0] || 'saldo') : String(args || 'saldo');
+    const cat = normalizeLeaderboardCategory(rawCat);
+    const lb = buildLeaderboardRows(userDB, cat, { viewerKey: senderRes.userKey || '', limit: 10 });
+    const botName = sock?._botContext?.getBotName?.() || sock?._botContext?.botName || 'Stevia';
+
+    const topLines = lb.rows.length > 0
+        ? lb.rows.slice(0, 5).map((r) => `> \`#${r.rank}\` *${r.name}* — ${r.valueText}`)
+        : [`> Belum ada data untuk kategori *${lb.meta.title}*.`];
+    const rankLine = lb.viewerRank ? `> Posisimu: *#${lb.viewerRank}* dari ${lb.totalEntries}` : '';
+
+    const caption = [
+        `🏆 *${lb.meta.title}*`,
+        ...topLines,
+        ...(rankLine ? [`>`, rankLine] : []),
+        `>`,
+        `> Kategori: \`!top saldo\` · \`xp\` · \`streak\` · \`ikan\` · \`pasangan\``
+    ].join('\n');
+
+    try {
+        const imgBuf = await generateLeaderboardCard({ leaderboard: lb, botName });
+        return await sock.sendMessage(from, { image: imgBuf, caption }, { quoted: msg });
+    } catch (err) {
+        console.warn('⚠️ Gagal render kartu leaderboard:', err?.message || err);
+        return sock.sendMessage(from, { text: caption }, { quoted: msg });
+    }
+}
+
+export async function misiCommand({ sock, msg, from, args = [], autoClaim = false }) {
+    const userDB = getAllUserData();
+    const senderRes = await resolveRegisteredSender(sock, from, msg, userDB);
+    if (senderRes.idsChanged) setAllUserData(userDB);
+
+    if (!senderRes.userKey || !senderRes.registered) {
+        return sock.sendMessage(from, {
+            text: `⚠️ *BELUM TERDAFTAR*\n> Ketik \`!daftar Nama | Umur\` dulu ya.`
+        }, { quoted: msg });
+    }
+
+    const sub = String(Array.isArray(args) ? (args[0] || '') : args).trim().toLowerCase();
+    const shouldClaim = autoClaim || ['klaim', 'claim', 'ambil'].includes(sub);
+
+    if (shouldClaim) {
+        const res = claimAllReadyQuests(userDB, senderRes.userKey);
+        if (!res.ok) {
+            const msgText = res.reason === 'all_claimed'
+                ? `✅ *SEMUA MISI SELESAI*\n> Semua hadiah misi harian hari ini sudah kamu klaim.\n> Misi baru hadir besok jam 00.00 WIB!`
+                : `📋 *BELUM ADA HADIAH SIAP KLAIM*\n> Selesaikan target misi dulu ya.\n>\n${formatQuestCard(res.overview)}`;
+            return sock.sendMessage(from, { text: msgText }, { quoted: msg });
+        }
+        setAllUserData(userDB);
+        const lines = [
+            `🎉 *HADIAH MISI DIKLAIM*`,
+            res.claimedTitles.length ? `> Misi: ${res.claimedTitles.map((t) => `*${t}*`).join(', ')}` : '',
+            res.gotAllBonus ? `> 🏆 *BONUS LENGKAP (3/3)* ikut diklaim!` : '',
+            `> Saldo: *+${formatRupiah(res.totalSaldo)}* (Total: *${formatRupiah(res.newSaldo)}*)`,
+            `> XP: *+${res.totalXp} XP*`,
+            res.limitApplied > 0 ? `> Limit Media: *+${res.limitApplied} Limit*` : ''
+        ].filter(Boolean);
+        return sock.sendMessage(from, { text: lines.join('\n') }, { quoted: msg });
+    }
+
+    const overview = getQuestOverview(userDB[senderRes.userKey]);
+    setAllUserData(userDB);
+    return sock.sendMessage(from, { text: formatQuestCard(overview) }, { quoted: msg });
+}
+
+export async function gachaCommand({ sock, msg, from, args = [] }) {
+    const userDB = getAllUserData();
+    const senderRes = await resolveRegisteredSender(sock, from, msg, userDB);
+    if (senderRes.idsChanged) setAllUserData(userDB);
+    const senderIsOwner = isOwner(senderRes.rawId, senderRes.altId);
+
+    if ((!senderRes.userKey || !senderRes.registered) && !senderIsOwner) {
+        return sock.sendMessage(from, {
+            text: `⚠️ *BELUM TERDAFTAR*\n> Ketik \`!daftar Nama | Umur\` dulu ya.`
+        }, { quoted: msg });
+    }
+
+    const tokens = Array.isArray(args) ? args.map((t) => String(t).toLowerCase().trim()) : [];
+    const isHelp = tokens.includes('info') || tokens.includes('help');
+    if (isHelp) {
+        return sock.sendMessage(from, {
+            text: [
+                `🎁 *GACHA / KOTAK KEJUTAN*`,
+                `> \`!gacha\` (${formatRupiah(GACHA_TIERS.biasa.cost)}) — Kotak Kejutan`,
+                `> \`!gacha sultan\` (${formatRupiah(GACHA_TIERS.sultan.cost)}) — Peluang Item & Mitik tinggi!`,
+                `> Bisa borongan: \`!gacha 5\` atau \`!gacha sultan 3\` (maks 10×)`,
+                `>`,
+                `> Hadiah: Saldo s/d *Rp 1.200.000*, XP, Limit Media, Umpan Emas, Ikan *Legendaris/Mitik*, & *Item Eksklusif Profil Card*!`
+            ].join('\n')
+        }, { quoted: msg });
+    }
+
+    const tier = tokens.some((t) => ['sultan', 'vip', 'gold', 'emas', 'premium'].includes(t)) ? 'sultan' : 'biasa';
+    const numTok = tokens.find((t) => /^\d+$/.test(t));
+    const count = numTok ? Math.max(1, Math.min(10, parseInt(numTok, 10))) : 1;
+
+    const targetKey = senderRes.userKey;
+    if (!targetKey) {
+        return sock.sendMessage(from, { text: `⚠️ Akun owner belum tercatat di database.` }, { quoted: msg });
+    }
+
+    const res = rollGachaBoxes(userDB, targetKey, { tier, count, isOwner: senderIsOwner });
+    if (!res.ok) {
+        if (res.reason === 'insufficient_saldo') {
+            return sock.sendMessage(from, {
+                text: `💸 *SALDO KURANG*\n> Harga ${count}× *${res.tier.name}*: *${formatRupiah(res.totalCost)}*\n> Saldo kamu: *${formatRupiah(res.saldo)}*\n> Kurang: *${formatRupiah(res.shortage)}*`
+            }, { quoted: msg });
+        }
+        return sock.sendMessage(from, { text: `❌ Gagal membuka kotak kejutan.` }, { quoted: msg });
+    }
+
+    const questUpdate = recordQuestProgress(userDB, targetKey, 'game', 1);
+    setAllUserData(userDB);
+
+    const rows = res.rewards.map((r, i) => `> \`${i + 1}.\` ${r.emoji} ${r.label}`);
+    const questLine = questUpdate?.completedNow ? `\n> 📋 *Misi Selesai:* Pemain Aktif — klaim di \`!misi klaim\`` : '';
+
+    return sock.sendMessage(from, {
+        text: [
+            `${res.tier.emoji} *BUKA ${res.count}× ${res.tier.name.toUpperCase()}*`,
+            ...rows,
+            `>`,
+            `> Biaya: *${senderIsOwner ? 'Gratis (Owner)' : formatRupiah(res.totalCost)}*`,
+            `> Saldo sekarang: *${senderIsOwner ? '∞ Unlimited' : formatRupiah(res.newSaldo)}*${questLine}`
         ].join('\n')
     }, { quoted: msg });
 }

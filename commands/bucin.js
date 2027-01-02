@@ -12,6 +12,61 @@ const PENDING_TTL_MS = 10 * 60 * 1000;
 const pendingAjakan = new Map(); // targetNum -> { pengajakNum, pengajakJid, targetJid, from, expiresAt }
 const pendingPutus = new Map();  // targetNum -> { pengajakNum, pengajakJid, targetJid, from, expiresAt }
 
+const COUPLE_GIFTS = Object.freeze([
+    { id: "bunga", emoji: "💐", name: "Buket Mawar", price: 25_000, points: 15, xp: 8 },
+    { id: "coklat", emoji: "🍫", name: "Coklat Artisan", price: 45_000, points: 28, xp: 14 },
+    { id: "boneka", emoji: "🧸", name: "Boneka Teddy", price: 85_000, points: 55, xp: 24 },
+    { id: "cincin", emoji: "💍", name: "Cincin Permata", price: 200_000, points: 135, xp: 50 },
+    { id: "liburan", emoji: "✈️", name: "Liburan Romantis", price: 500_000, points: 360, xp: 110 }
+]);
+
+const ANNIV_MILESTONES = Object.freeze([
+    { days: 7, label: "1 Minggu", bonusSaldo: 50_000, bonusXp: 25 },
+    { days: 14, label: "2 Minggu", bonusSaldo: 75_000, bonusXp: 35 },
+    { days: 30, label: "1 Bulan", bonusSaldo: 150_000, bonusXp: 60 },
+    { days: 60, label: "2 Bulan", bonusSaldo: 250_000, bonusXp: 90 },
+    { days: 100, label: "100 Hari", bonusSaldo: 400_000, bonusXp: 150 },
+    { days: 180, label: "6 Bulan", bonusSaldo: 650_000, bonusXp: 220 },
+    { days: 365, label: "1 Tahun", bonusSaldo: 1_500_000, bonusXp: 500 }
+]);
+
+function getLoveInfo(u1, u2) {
+    const pts = Math.max(Number(u1?.lovePoints) || 0, Number(u2?.lovePoints) || 0);
+    const level = Math.max(1, Math.floor(pts / 100) + 1);
+    let title = "PDKT Hangat";
+    if (level >= 15) title = "Legenda Cinta";
+    else if (level >= 10) title = "Soulmate";
+    else if (level >= 6) title = "Pasangan Idaman";
+    else if (level >= 3) title = "Pasangan Manis";
+    else if (level >= 2) title = "Makin Dekat";
+    return { points: pts, level, title };
+}
+
+function checkAnniversaryMilestone(u1, u2, days) {
+    if (days === null || days === undefined) return null;
+    const reached = ANNIV_MILESTONES.filter((m) => days >= m.days);
+    if (!reached.length) return null;
+    const latest = reached[reached.length - 1];
+    const lastClaimed = Math.max(Number(u1?.lastAnnivMilestone) || 0, Number(u2?.lastAnnivMilestone) || 0);
+    if (latest.days <= lastClaimed) return null;
+
+    for (const u of [u1, u2]) {
+        if (!u) continue;
+        u.lastAnnivMilestone = latest.days;
+        u.saldo = (Number(u.saldo) || 0) + latest.bonusSaldo;
+        u.xp = (Number(u.xp) || 0) + latest.bonusXp;
+    }
+    return latest;
+}
+
+function getNextMilestone(days = 0) {
+    return ANNIV_MILESTONES.find((m) => m.days > (Number(days) || 0)) || null;
+}
+
+function formatRpBucin(val = 0) {
+    return `Rp ${Math.max(0, Math.floor(Number(val) || 0)).toLocaleString("id-ID")}`;
+}
+
 const BUCIN_QUOTES = [
     "Aku nggak butuh WiFi kencang, yang penting koneksiku sama kamu nggak pernah putus.",
     "Kalau kamu jadi notifikasi, kamu satu-satunya yang nggak akan pernah aku mute.",
@@ -142,6 +197,9 @@ async function sendCoupleCardMessage(sock, from, msg, {
     user2Jid,
     dateLabel,
     daysTogether,
+    loveLevel = 1,
+    lovePoints = 0,
+    loveTitle = "",
     isJustStarted = false,
     caption,
     mentions = []
@@ -159,6 +217,9 @@ async function sendCoupleCardMessage(sock, from, msg, {
             pp2Buffer,
             dateLabel: dateLabel || "-",
             daysTogether: daysTogether ?? 0,
+            loveLevel,
+            lovePoints,
+            loveTitle,
             isJustStarted,
             botName
         });
@@ -246,14 +307,21 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
         const days = calcDaysSince(userData.tanggalJadianIso || userData.tanggalJadian);
         const lamaText = days === null ? "-" : (days === 0 ? "Hari ini (baru jadian! 🎉)" : `${days} hari`);
         const tglText = userData.tanggalJadian || "-";
+        const love = getLoveInfo(userData, partnerData);
+        const annivBonus = checkAnniversaryMilestone(userData, partnerData, days);
+        if (annivBonus) setAllUserData(userDB);
+        const nextMs = getNextMilestone(days ?? 0);
 
         const caption = formatBucinCard("💞", "KARTU PASANGAN", [
             `Kamu: @${activeSenderNum}`,
             `Pasangan: @${partnerNum}`,
             `Jadian sejak: *${tglText}*`,
             `Lama bersama: *${lamaText}*`,
+            `Level Cinta: *Lv.${love.level} ${love.title}* (${love.points} pts)`,
+            ...(annivBonus ? [`🎊 *ANNIVERSARY ${annivBonus.label}!* Bonus +${formatRpBucin(annivBonus.bonusSaldo)} & +${annivBonus.bonusXp} XP untuk berdua!`] : []),
+            ...(nextMs ? [`Target berikut: *${nextMs.label}* (${nextMs.days - (days ?? 0)} hari lagi)`] : []),
             "",
-            "Semoga langgeng terus ya ✨"
+            "Kirim hadiah pakai `!kado <nama>` · Info: `!anniv`"
         ]);
         await sendCoupleCardMessage(sock, from, msg, {
             user1Obj: userData,
@@ -264,6 +332,159 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
             user2Jid: partnerJid,
             dateLabel: tglText,
             daysTogether: days ?? 0,
+            loveLevel: love.level,
+            lovePoints: love.points,
+            loveTitle: love.title,
+            isJustStarted: false,
+            caption,
+            mentions: [activeSenderJid, partnerJid].filter(Boolean)
+        });
+        return true;
+    }
+
+    // === KADO PASANGAN (!kado) & ANNIVERSARY (!anniv) ===
+    if (cmd === "anniv" || cmd === "anniversary") {
+        const userDB = getAllUserData();
+        const senderRes = await resolveRegisteredSender(sock, from, msg, userDB, { extraSender: sender });
+        if (senderRes.idsChanged) setAllUserData(userDB);
+        if (!senderRes.userKey || !senderRes.registered) {
+            await sock.sendMessage(from, {
+                text: formatBucinCard("⚠️", "BELUM TERDAFTAR", ["Ketik `!daftar Nama | Umur` dulu ya."])
+            }, { quoted: msg });
+            return true;
+        }
+        const userData = senderRes.userData;
+        const partnerNumRaw = cleanNum(userData?.pasangan || "");
+        if (!partnerNumRaw) {
+            await sock.sendMessage(from, {
+                text: formatBucinCard("🌸", "ANNIVERSARY", ["Kamu belum punya pasangan. Ajak seseorang dengan `!pacaran yuk @user`!"])
+            }, { quoted: msg });
+            return true;
+        }
+        const partnerResolved = await resolveTargetIdentity(sock, from, toJid(userData.pasangan), userDB, { extraAltIds: [partnerNumRaw] });
+        const partnerData = partnerResolved.userKey ? userDB[partnerResolved.userKey] : null;
+        const days = calcDaysSince(userData.tanggalJadianIso || userData.tanggalJadian) ?? 0;
+        const love = getLoveInfo(userData, partnerData);
+        const annivBonus = checkAnniversaryMilestone(userData, partnerData, days);
+        if (annivBonus) setAllUserData(userDB);
+        const nextMs = getNextMilestone(days);
+        const msLines = ANNIV_MILESTONES.map((m) => {
+            const done = days >= m.days ? "✅" : "⏳";
+            return `${done} *${m.label}* (${m.days} hr) — +${formatRpBucin(m.bonusSaldo)} & +${m.bonusXp} XP`;
+        });
+        await sock.sendMessage(from, {
+            text: formatBucinCard("📅", "MILESTONE ANNIVERSARY", [
+                `Lama bersama: *${days} hari* · Cinta: *Lv.${love.level} ${love.title}* (${love.points} pts)`,
+                ...(annivBonus ? [`🎊 *BARU TERCAPAI (${annivBonus.label})!* Hadiah langsung masuk untuk berdua!`] : []),
+                ...(nextMs ? [`Menuju *${nextMs.label}*: ${nextMs.days - days} hari lagi`] : ["🏆 Semua milestone anniversary telah tercapai!"]),
+                "",
+                ...msLines,
+                "",
+                "Kirim kado biar level cinta naik: `!kado`"
+            ])
+        }, { quoted: msg });
+        return true;
+    }
+
+    if (cmd === "kado" || cmd === "hadiahcinta") {
+        const userDB = getAllUserData();
+        const senderRes = await resolveRegisteredSender(sock, from, msg, userDB, { extraSender: sender });
+        if (senderRes.idsChanged) setAllUserData(userDB);
+        if (!senderRes.userKey || !senderRes.registered) {
+            await sock.sendMessage(from, {
+                text: formatBucinCard("⚠️", "BELUM TERDAFTAR", ["Ketik `!daftar Nama | Umur` dulu ya."])
+            }, { quoted: msg });
+            return true;
+        }
+        const userData = senderRes.userData;
+        const partnerNumRaw = cleanNum(userData?.pasangan || "");
+        if (!partnerNumRaw) {
+            await sock.sendMessage(from, {
+                text: formatBucinCard("🎁", "KADO PASANGAN", ["Kamu harus punya pasangan dulu untuk mengirim kado. Ketik `!pacaran yuk @user`!"])
+            }, { quoted: msg });
+            return true;
+        }
+
+        const q = String(Array.isArray(args) ? (args[0] || "") : args).trim().toLowerCase();
+        if (!q) {
+            const list = COUPLE_GIFTS.map((g) => `${g.emoji} *${g.name}* (\`${g.id}\`) — ${formatRpBucin(g.price)} · +${g.points} Cinta & +${g.xp} XP`);
+            await sock.sendMessage(from, {
+                text: formatBucinCard("🎁", "DAFTAR KADO PASANGAN", [
+                    `Saldo kamu: *${formatRpBucin(userData.saldo)}*`,
+                    "",
+                    ...list,
+                    "",
+                    "Kirim kado: `!kado <nama>` (contoh: `!kado bunga`)"
+                ])
+            }, { quoted: msg });
+            return true;
+        }
+
+        const gift = COUPLE_GIFTS.find((g) => g.id === q || g.name.toLowerCase().includes(q));
+        if (!gift) {
+            await sock.sendMessage(from, {
+                text: formatBucinCard("❌", "KADO TIDAK DITEMUKAN", ["Pilih dari: `bunga`, `coklat`, `boneka`, `cincin`, atau `liburan`. Cek `!kado`."])
+            }, { quoted: msg });
+            return true;
+        }
+
+        const saldo = Number(userData.saldo) || 0;
+        if (saldo < gift.price) {
+            await sock.sendMessage(from, {
+                text: formatBucinCard("💸", "SALDO KURANG", [
+                    `Harga ${gift.emoji} *${gift.name}*: *${formatRpBucin(gift.price)}*`,
+                    `Saldo kamu: *${formatRpBucin(saldo)}*`
+                ])
+            }, { quoted: msg });
+            return true;
+        }
+
+        const partnerResolved = await resolveTargetIdentity(sock, from, toJid(userData.pasangan), userDB, { extraAltIds: [partnerNumRaw] });
+        const partnerKey = partnerResolved.userKey;
+        const partnerData = partnerKey ? userDB[partnerKey] : null;
+        if (!partnerData) {
+            await sock.sendMessage(from, {
+                text: formatBucinCard("⚠️", "PASANGAN TIDAK DITEMUKAN", ["Data pasanganmu belum ditemukan di sistem."])
+            }, { quoted: msg });
+            return true;
+        }
+
+        const prevLove = getLoveInfo(userData, partnerData);
+        const newPoints = prevLove.points + gift.points;
+        userData.saldo = saldo - gift.price;
+        userData.lovePoints = newPoints;
+        partnerData.lovePoints = newPoints;
+        userData.xp = (Number(userData.xp) || 0) + gift.xp;
+        partnerData.xp = (Number(partnerData.xp) || 0) + gift.xp;
+        const newLove = getLoveInfo(userData, partnerData);
+        const leveledUp = newLove.level > prevLove.level;
+        setAllUserData(userDB);
+
+        const activeSenderNum = senderRes.senderNum || senderNum;
+        const activeSenderJid = senderRes.senderJid || senderJid;
+        const partnerNum = cleanNum(partnerKey && /^\d{7,15}$/.test(partnerKey) ? partnerKey : partnerNumRaw) || partnerNumRaw;
+        const partnerJid = toJid(partnerData?.ids?.find(id => String(id).endsWith("@s.whatsapp.net")) || partnerNum || userData.pasangan);
+        const days = calcDaysSince(userData.tanggalJadianIso || userData.tanggalJadian) ?? 0;
+
+        const caption = formatBucinCard(gift.emoji, "KADO TERKIRIM!", [
+            `@${activeSenderNum} mengirim *${gift.name}* untuk @${partnerNum}!`,
+            `Poin Cinta: *+${gift.points}* → *${newLove.points} pts* (*Lv.${newLove.level} ${newLove.title}*)`,
+            `Bonus XP berdua: *+${gift.xp} XP*`,
+            ...(leveledUp ? [`🎉 *LEVEL CINTA NAIK!* Sekarang *Lv.${newLove.level} ${newLove.title}*!`] : []),
+            `Sisa saldomu: *${formatRpBucin(userData.saldo)}*`
+        ]);
+        await sendCoupleCardMessage(sock, from, msg, {
+            user1Obj: userData,
+            user2Obj: partnerData,
+            user1Num: activeSenderNum,
+            user2Num: partnerNum,
+            user1Jid: activeSenderJid,
+            user2Jid: partnerJid,
+            dateLabel: userData.tanggalJadian || "-",
+            daysTogether: days,
+            loveLevel: newLove.level,
+            lovePoints: newLove.points,
+            loveTitle: newLove.title,
             isJustStarted: false,
             caption,
             mentions: [activeSenderJid, partnerJid].filter(Boolean)
@@ -523,10 +744,14 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
                 userDB[pengajakKey].pasangan = activeSenderNum;
                 userDB[pengajakKey].tanggalJadian = nowLabel;
                 userDB[pengajakKey].tanggalJadianIso = nowIso;
+                userDB[pengajakKey].lovePoints = 0;
+                userDB[pengajakKey].lastAnnivMilestone = 0;
 
                 userDB[diajakKey].pasangan = ajakan.pengajakNum;
                 userDB[diajakKey].tanggalJadian = nowLabel;
                 userDB[diajakKey].tanggalJadianIso = nowIso;
+                userDB[diajakKey].lovePoints = 0;
+                userDB[diajakKey].lastAnnivMilestone = 0;
 
                 setAllUserData(userDB);
 
@@ -534,7 +759,7 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
                     `Selamat @${ajakan.pengajakNum} & @${activeSenderNum}! 🎉`,
                     `Tanggal jadian: *${nowLabel}*`,
                     "",
-                    "Cek kartu pasangan kalian kapan aja dengan `!pasangan`."
+                    "Cek kartu pasangan: `!pasangan` · Kirim kado: `!kado`"
                 ]);
                 await sendCoupleCardMessage(sock, from, msg, {
                     user1Obj: userDB[pengajakKey],
@@ -545,6 +770,9 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
                     user2Jid: activeSenderJid,
                     dateLabel: nowLabel,
                     daysTogether: 0,
+                    loveLevel: 1,
+                    lovePoints: 0,
+                    loveTitle: "Baru Jadian",
                     isJustStarted: true,
                     caption,
                     mentions: [ajakan.pengajakJid, activeSenderJid].filter(Boolean)
@@ -569,11 +797,15 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
                     userDB[pengajakKey].pasangan = "";
                     userDB[pengajakKey].tanggalJadian = "";
                     userDB[pengajakKey].tanggalJadianIso = "";
+                    userDB[pengajakKey].lovePoints = 0;
+                    userDB[pengajakKey].lastAnnivMilestone = 0;
                 }
                 if (diajakKey && userDB[diajakKey]) {
                     userDB[diajakKey].pasangan = "";
                     userDB[diajakKey].tanggalJadian = "";
                     userDB[diajakKey].tanggalJadianIso = "";
+                    userDB[diajakKey].lovePoints = 0;
+                    userDB[diajakKey].lastAnnivMilestone = 0;
                 }
                 setAllUserData(userDB);
 

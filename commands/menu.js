@@ -336,18 +336,22 @@ Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
 > \`!daftar Nama | Umur\` daftar akun
 > \`.profil\` kartu profil, saldo & XP
 > \`.daily\` klaim saldo harian beruntun (streak)
+> \`.misi\` · \`!misi klaim\` misi harian berhadiah
+> \`.top\` leaderboard visual (saldo/xp/streak/ikan/pasangan)
 > \`.toko\` · \`!beli <nomor>\` tema & stiker profil card
 > \`.koleksi\` lihat item eksklusif yang dimiliki
+> \`.gacha\` · \`!gacha sultan\` kotak kejutan berhadiah
 > \`.lmclaim\` klaim +10 limit & +15 XP
-> \`!tflimit @user <jumlah>\` transfer limit
+> \`!tflimit @user <jumlah>\` · \`!tfsaldo @user <jumlah>\`
 
 *Seru-seruan, Bucin & Game*
 > \`!comblang\` · \`!pacaran yuk @user\` · \`!putus\`
-> \`!pasangan\` kartu pasangan (Couple Card) · \`!bucin\` · \`!gombal\`
+> \`!pasangan\` Couple Card · \`!kado\` · \`!anniv\` · \`!bucin\` · \`!gombal\`
 > \`!tebaklagu\` · \`!tebakgambar\` · \`!sambungkata\` · \`!fam100\`
 > \`!mancing\` · \`!tas\` · \`!akuarium\` · \`!infoikan\`
+> \`!tokopancing\` · \`!upgradejoran\` · \`!beliumpan <jenis>\`
 > \`!simpanikan <no/rarity>\` · \`!ambilikan <no>\` · \`!jualikan <no/semua>\`
-> \`!slot\` · \`!bom\` · \`!kocok\`
+> \`!slot\` · \`!bom\` · \`!kocok\` · \`!rob @user\` · \`!duel @user <taruhan>\`
 > \`!truth\` · \`!dare\` · \`!mister\` · \`!roast\` · \`!ramal\`
 > \`!tampar\` · \`!pukul\` · \`!cium\` · \`!peluk\`
 
