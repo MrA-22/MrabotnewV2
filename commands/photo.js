@@ -47,7 +47,7 @@ export async function photoStudioMenuCommand({ sock, msg, from }) {
         '> `.hdr` / `.hd ultra` — Naikkan resolusi + warna HDR jernih & tajam',
         '> `.hd 3x` / `.hd --doc` — Paksa perbesar 3x (maks 2560px) atau kirim file asli tanpa kompresi WA',
         '',
-        '*Edit Foto Gaya AI (Alibaba DCT-Net + RealESR Anime)*',
+        '*Edit Foto Gaya AI (FLUX.1-Kontext AI)*',
         '> `.toanime` — Anime Jepang 2D jernih & ekspresif',
         '> `.to3d` / `.pixar` — Karakter animasi 3D Pixar / Disney',
         '> `.manhwa` / `.webtoon` — Ilustrasi hand-drawn ala komik Korea',
@@ -168,15 +168,12 @@ export async function stylePhotoCommand({ sock, msg, from, cmd = 'editfoto', arg
     await reactSafe(sock, from, msg, '🎨')
     try {
         const result = await stylizePhoto(extracted.buffer, styleDef.key)
-        const captionLines = [
-            `🎨 *Edit Foto Selesai!*`,
-            `> Gaya: *${result.style.label}*`,
-            result.engine ? `> Engine: *${result.engine}*` : null,
-            `> Efek: _${result.style.desc}_`
-        ].filter(Boolean)
         await sock.sendMessage(from, {
             image: result.buffer,
-            caption: captionLines.join('\n')
+            caption: [
+                `🎨 *Edit Foto Selesai!*`,
+                `> Gaya: *${result.style.label}*`
+            ].join('\n')
         }, { quoted: msg })
         await reactSafe(sock, from, msg, '✅')
     } catch (err) {
