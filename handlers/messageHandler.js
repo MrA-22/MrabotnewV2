@@ -487,7 +487,7 @@ export default async function messageHandler(m, sock, botContext = null) {
             await sendTemperReply({ sock, msg, from, temper: burst });
             if (burst.block) return;
         }
-        const heavyCmds = ["media", "play", "gam", "vid", "vids", "apk", "lirik", "cuaca", "stiker", "s", "sticker", "strss", "strssvid", "strssvideo", "strssgif", "strsshijau", "strsshitam", "strsscute", "strsscutevid", "stkcute", "stkcutevid", "strssdoodle", "strssbadas", "strssbadasvid", "stkbadas", "stkbadasvid", "badas", "badasvid", "stmm", "stnim", "stkrnim", "toimg", "hd", "hdr", "remini", "upscale", "jernih", "toanime", "animefoto", "jadianime", "toghibli", "shinkai", "toshinkai", "tokartun", "kartun", "manhwa", "webtoon", "sketsa", "sketch", "manga", "lukisan", "watercolor", "cyberpunk", "neon", "vintage", "retro", "sepia", "noir", "bw", "pixel", "glitch", "vaporwave", "editfoto", "stylefoto", "efekfoto", "filterfoto", "polaroid", "frame", "kolase", "grid", "crop", "bulat", "kompres", "compress", "resize", "wm", "watermark", "hapusbg", "nobg", "rmbg", "infofoto", "palette"];
+        const heavyCmds = ["media", "play", "gam", "vid", "vids", "apk", "lirik", "cuaca", "stiker", "s", "sticker", "strss", "strssvid", "strssvideo", "strssgif", "strsshijau", "strsshitam", "strsscute", "strsscutevid", "stkcute", "stkcutevid", "strssdoodle", "strssbadas", "strssbadasvid", "stkbadas", "stkbadasvid", "badas", "badasvid", "stmm", "stnim", "stkrnim", "toimg", "hd", "hdr", "remini", "upscale", "jernih", "toanime", "animefoto", "jadianime", "to3d", "3d", "pixar", "disney", "animasi3d", "cartoon3d", "toghibli", "shinkai", "toshinkai", "tokartun", "kartun", "komik", "comic", "popart", "artstyle", "manhwa", "tomanhwa", "webtoon", "handdrawn", "ilustrasi", "sketsa", "sketch", "manga", "pensil", "pencil", "lukisan", "watercolor", "cyberpunk", "neon", "vintage", "retro", "sepia", "noir", "bw", "pixel", "glitch", "vaporwave", "editfoto", "stylefoto", "efekfoto", "filterfoto", "polaroid", "frame", "kolase", "grid", "crop", "bulat", "kompres", "compress", "resize", "wm", "watermark", "hapusbg", "nobg", "rmbg", "infofoto", "palette"];
         if (heavyCmds.includes(cmd)) {
             const activeTask = getUserActiveTask(from, senderJid);
             if (activeTask && cmd !== "media" && cmd !== "play") {
@@ -844,8 +844,10 @@ export default async function messageHandler(m, sock, botContext = null) {
     if ([
         "editfoto", "stylefoto", "efekfoto", "filterfoto",
         "toanime", "animefoto", "jadianime", "toghibli", "shinkai", "toshinkai",
-        "tokartun", "jadikartun", "kartun", "manhwa", "webtoon",
-        "sketsa", "sketch", "tosketch", "manga", "lukisan", "watercolor", "catair",
+        "to3d", "3d", "pixar", "disney", "animasi3d", "cartoon3d",
+        "tokartun", "jadikartun", "kartun", "komik", "comic", "popart", "artstyle",
+        "manhwa", "tomanhwa", "webtoon", "handdrawn", "ilustrasi",
+        "sketsa", "sketch", "tosketch", "manga", "pensil", "pencil", "lukisan", "watercolor", "catair",
         "cyberpunk", "neon", "vintage", "retro", "sepia", "noir", "bw", "hitamputih",
         "pixel", "8bit", "glitch", "vaporwave", "warm", "cool"
     ].includes(cmd)) {

@@ -1082,7 +1082,7 @@ const BOT_COMMANDS_CATALOG = [
     { cmd: ".toimg", cat: "Stiker", desc: "Ubah stiker kembali menjadi gambar PNG" },
     { cmd: ".qr <link/teks>", cat: "AI & Suara", desc: "Buat gambar QR Code instan siap pindai" },
     { cmd: ".foto / .hd / .hdr", cat: "Foto & Edit", desc: "Studio Foto: tingkatkan resolusi HD & jernihkan foto buram 2x–3x" },
-    { cmd: ".toanime / .editfoto <style>", cat: "Foto & Edit", desc: "Edit foto ke gaya Anime 2D, Ghibli, Kartun, Sketsa, Cyberpunk, Vintage, Pixel, dll" },
+    { cmd: ".toanime / .to3d / .editfoto <style>", cat: "Foto & Edit", desc: "Edit foto AI: Anime Jepang, 3D Pixar, Manhwa, Komik, Ghibli, Shinkai, Sketsa Pensil & lainnya" },
     { cmd: ".polaroid / .kolase / .hapusbg", cat: "Foto & Edit", desc: "Bingkai Polaroid, kolase multi-foto, dan hapus background jadi PNG transparan" },
     { cmd: ".crop / .bulat / .rotate / .flip / .blur", cat: "Foto & Edit", desc: "Potong rasio / bulat, putar, balik mirror, atau sensor blur foto" },
     { cmd: ".kompres / .resize / .wm / .infofoto", cat: "Foto & Edit", desc: "Kompres target KB, ubah dimensi piksel, tambah watermark & cek palet warna dominan" },

@@ -336,8 +336,8 @@ Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
 *Studio Foto & Edit AI*
 > \`.foto\` daftar lengkap studio & gaya foto
 > \`.hd\` / \`.hdr\` / \`.remini\` jernihkan & HD-in foto 2x–3x
-> \`.toanime\` / \`.toghibli\` / \`.tokartun\` / \`.sketsa\` edit style foto
-> \`.editfoto <gaya>\` anime, cyberpunk, watercolor, vintage, noir, pixel, glitch
+> \`.toanime\` / \`.to3d\` / \`.manhwa\` / \`.tokartun\` / \`.sketsa\` edit style foto AI
+> \`.editfoto <gaya>\` anime, 3d, manhwa, ghibli, shinkai, komik, sketsa, cyberpunk dll
 > \`.polaroid [caption]\` bingkai polaroid estetis (\`--gelap\`)
 > \`.kolase\` / \`.grid\` gabung 2–6 foto jadi kolase
 > \`.crop <rasio>\` · \`.bulat\` potong foto (\`1:1\`, \`4:5\`, \`16:9\`, \`9:16\`, PNG bulat)
@@ -435,7 +435,7 @@ Cara singkat pakai semua fitur ✨
 
 *Studio Foto & Edit AI*
 > \`.hd\` / \`.hdr\` reply/kirim foto untuk dijernihkan & diperbesar HD
-> \`.toanime\` / \`.editfoto <gaya>\` ubah foto ke gaya anime, kartun, sketsa, cyberpunk dll
+> \`.toanime\` / \`.to3d\` / \`.manhwa\` / \`.editfoto <gaya>\` ubah foto ke anime, 3D Pixar, manhwa, komik, sketsa dll
 > \`.polaroid [caption]\` · \`.kolase\` · \`.hapusbg\` · \`.infofoto\` · \`.foto\`
 
 *Stiker & Audio*
