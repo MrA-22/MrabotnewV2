@@ -1,5 +1,14 @@
 import { getAllUserData, setAllUserData } from '../lib/userDB.js';
 import { generateProfileCard } from '../lib/profileCard.js';
+import { getProfileCardDesign, resolveProfileCardBgBuffer } from '../lib/profileCardConfig.js';
+import {
+    claimDailyReward,
+    getDailyRewardPreview,
+    getShopCatalog,
+    buyShopItem,
+    getUserUnlockedShopItems,
+    formatRupiah
+} from '../lib/economyShop.js';
 import {
     cleanUserDigits,
     getSenderRawId,
@@ -434,7 +443,21 @@ export const userCommands = async (sock, msg, from, _, cmd, args) => {
 
         let cardImage = ppBuffer;
         try {
-            cardImage = await generateProfileCard({ data: profileData, ppBuffer, isOwner: isOwnerTarget });
+            const activeBotId = sock?._botContext?.botId ? String(sock._botContext.botId) : '';
+            const activeBotName = sock?._botContext?.botName ? String(sock._botContext.botName) : 'Stevia';
+            const cardScope = isOwnerTarget
+                ? 'owner'
+                : (activeBotId ? `bot:${activeBotId}` : 'default_user');
+            const cardDesign = getProfileCardDesign(cardScope, { fallbackToDefaultUser: !isOwnerTarget });
+            const cardBgBuffer = resolveProfileCardBgBuffer(cardScope, cardDesign);
+            cardImage = await generateProfileCard({
+                data: profileData,
+                ppBuffer,
+                isOwner: isOwnerTarget,
+                design: cardDesign,
+                bgBuffer: cardBgBuffer,
+                botName: activeBotName
+            });
         } catch (cardErr) {
             console.error("Gagal render profile card:", cardErr.message);
         }
@@ -698,5 +721,167 @@ export async function remLimitCommand({ sock, msg, from, args }) {
     return sock.sendMessage(from, {
         text: `✅ -${amount} limit dari ${tagText}${labelText ? ` (${labelText})` : ''}\n📦 Sisa: ${isUnlimited(target.Vidlimit) ? '∞ Unlimited' : target.Vidlimit}`,
         mentions: mentioned ? [mentioned] : []
+    }, { quoted: msg });
+}
+
+// ==================== DAILY STREAK, TOKO & KOLEKSI ====================
+
+function resolveActiveUserRecord(userDB, msg) {
+    const rawId = extractSenderId(msg);
+    const altId = getParticipantAlt(msg);
+    const key = resolveUserKeySmart(userDB, rawId, altId);
+    const isOwnerUser = isOwner(rawId, altId);
+    return { rawId, altId, key, isOwnerUser };
+}
+
+export async function dailyCommand({ sock, msg, from }) {
+    const userDB = getAllUserData();
+    const { rawId, altId, key } = resolveActiveUserRecord(userDB, msg);
+
+    if (!key) {
+        return sock.sendMessage(from, {
+            text: `⚠️ *BELUM TERDAFTAR*\n> Kamu belum terdaftar di sistem.\n> Ketik \`!daftar Nama | Umur\` dulu ya.`
+        }, { quoted: msg });
+    }
+
+    appendUniqueIds(userDB[key], rawId, altId);
+    const result = claimDailyReward(userDB, key);
+
+    if (!result.ok && result.reason === 'already_claimed') {
+        const nextPreview = getDailyRewardPreview(result.streak + 1);
+        return sock.sendMessage(from, {
+            text: `🕒 *DAILY SUDAH DIKLAIM*\n> Streak kamu saat ini: *${result.streak} hari beruntun* 🔥\n> Hadiah berikutnya: *${formatRupiah(nextPreview.saldo)}* & *+${nextPreview.xp} XP*\n> Klaim lagi besok setelah jam 00.00 WIB ya!`
+        }, { quoted: msg });
+    }
+
+    setAllUserData(userDB);
+    const bonusLine = result.isSevenDayBonus
+        ? `\n> 🎊 *BONUS 7 HARI:* +${formatRupiah(50000)} ekstra!`
+        : '';
+
+    return sock.sendMessage(from, {
+        text: `🎁 *KLAIM DAILY BERHASIL*\n> Streak: *${result.streak} hari beruntun* 🔥 (Hari ke-${result.cycleDay}/7)\n> Hadiah Saldo: *+${formatRupiah(result.saldoAdded)}*\n> Hadiah XP: *+${result.xpAdded} XP*${bonusLine}\n> Total Saldo: *${formatRupiah(result.newSaldo)}*\n>\n> Belanjakan saldomu di *\`!toko\`* untuk tema & stiker profil card!`
+    }, { quoted: msg });
+}
+
+export async function tokoCommand({ sock, msg, from }) {
+    const userDB = getAllUserData();
+    const { key, isOwnerUser } = resolveActiveUserRecord(userDB, msg);
+    const userObj = key ? userDB[key] : null;
+    const catalog = getShopCatalog(userObj, { isOwner: isOwnerUser });
+
+    const themes = catalog.filter((i) => i.kind === 'theme');
+    const stickers = catalog.filter((i) => i.kind === 'sticker');
+    const saldoText = isOwnerUser ? '∞ Unlimited (Owner)' : (userObj ? formatRupiah(userObj.saldo) : 'Belum terdaftar');
+
+    const formatRow = (item) => {
+        const status = item.unlocked ? '✅ Dimiliki' : formatRupiah(item.price);
+        return `> \`${item.code}.\` *${item.name}* — ${status}\n>    _${item.description}_`;
+    };
+
+    const text = [
+        `🛒 *TOKO PROFIL CARD*`,
+        `> Saldo kamu: *${saldoText}*`,
+        `>`,
+        `*🎨 Tema Latar Eksklusif*`,
+        ...themes.map(formatRow),
+        `>`,
+        `*✨ Stiker Vektor Eksklusif*`,
+        ...stickers.map(formatRow),
+        `>`,
+        `> Beli: \`!beli <nomor/nama>\` (contoh: \`!beli 1\`)`,
+        `> Lihat koleksimu: \`!koleksi\``,
+        `> Item yang dibeli otomatis terbuka di *Studio Profil Card*!`
+    ].join('\n');
+
+    return sock.sendMessage(from, { text }, { quoted: msg });
+}
+
+export async function beliCommand({ sock, msg, from, args }) {
+    const query = Array.isArray(args) ? args.join(' ').trim() : String(args || '').trim();
+    if (!query) {
+        return sock.sendMessage(from, {
+            text: `🛒 *BELI ITEM*\n> Tulis nomor atau nama item yang mau dibeli.\n> Contoh: \`!beli 1\` atau \`!beli aurora_pastel\`\n> Lihat daftar item: \`!toko\``
+        }, { quoted: msg });
+    }
+
+    const userDB = getAllUserData();
+    const { rawId, altId, key, isOwnerUser } = resolveActiveUserRecord(userDB, msg);
+
+    if (!key) {
+        return sock.sendMessage(from, {
+            text: `⚠️ *BELUM TERDAFTAR*\n> Kamu belum terdaftar di sistem.\n> Ketik \`!daftar Nama | Umur\` dulu ya.`
+        }, { quoted: msg });
+    }
+
+    if (isOwnerUser) {
+        return sock.sendMessage(from, {
+            text: `👑 *AKSES OWNER*\n> Semua tema & stiker eksklusif sudah terbuka otomatis untuk Owner!`
+        }, { quoted: msg });
+    }
+
+    appendUniqueIds(userDB[key], rawId, altId);
+    const result = buyShopItem(userDB, key, query);
+
+    if (!result.ok) {
+        if (result.reason === 'not_found') {
+            return sock.sendMessage(from, {
+                text: `❌ *ITEM TIDAK DITEMUKAN*\n> "${query}" tidak ada di katalog.\n> Cek nomor item di \`!toko\`.`
+            }, { quoted: msg });
+        }
+        if (result.reason === 'already_owned') {
+            return sock.sendMessage(from, {
+                text: `✅ *SUDAH DIMILIKI*\n> *${result.item.name}* sudah ada di koleksimu!\n> Langsung pakai di Studio Desain Profil Card.`
+            }, { quoted: msg });
+        }
+        if (result.reason === 'insufficient_saldo') {
+            return sock.sendMessage(from, {
+                text: `💸 *SALDO KURANG*\n> Harga *${result.item.name}*: *${formatRupiah(result.item.price)}*\n> Saldo kamu: *${formatRupiah(result.saldo)}*\n> Kurang: *${formatRupiah(result.shortage)}*\n>\n> Klaim \`!daily\` atau main \`!mancing\` / \`!slot\` untuk tambah saldo!`
+            }, { quoted: msg });
+        }
+        return sock.sendMessage(from, {
+            text: `❌ *GAGAL MEMBELI*\n> Terjadi kendala, silakan coba lagi.`
+        }, { quoted: msg });
+    }
+
+    setAllUserData(userDB);
+    return sock.sendMessage(from, {
+        text: `🎉 *PEMBELIAN BERHASIL*\n> Item: *${result.item.name}*\n> Harga: *${formatRupiah(result.item.price)}*\n> Sisa Saldo: *${formatRupiah(result.newSaldo)}*\n>\n> Item otomatis terbuka di *Studio Desain Profil Card* dashboard kamu! ✨`
+    }, { quoted: msg });
+}
+
+export async function koleksiCommand({ sock, msg, from }) {
+    const userDB = getAllUserData();
+    const { key, isOwnerUser } = resolveActiveUserRecord(userDB, msg);
+
+    if (!key && !isOwnerUser) {
+        return sock.sendMessage(from, {
+            text: `⚠️ *BELUM TERDAFTAR*\n> Ketik \`!daftar Nama | Umur\` dulu ya.`
+        }, { quoted: msg });
+    }
+
+    const userObj = key ? userDB[key] : null;
+    const ownedIds = getUserUnlockedShopItems(userObj, { isOwner: isOwnerUser });
+    const catalog = getShopCatalog(userObj, { isOwner: isOwnerUser });
+    const ownedItems = catalog.filter((i) => i.unlocked);
+    const streak = Math.max(0, Number(userObj?.dailyStreak) || 0);
+
+    if (!ownedItems.length) {
+        return sock.sendMessage(from, {
+            text: `🎒 *KOLEKSI ITEM*\n> Streak Daily: *${streak} hari* 🔥\n> Kamu belum memiliki item eksklusif.\n>\n> Klaim \`!daily\` & kumpulkan saldo untuk beli tema/stiker di \`!toko\`!`
+        }, { quoted: msg });
+    }
+
+    const lines = ownedItems.map((item) => `> ${item.kind === 'theme' ? '🎨' : '✨'} *${item.name}*`);
+    return sock.sendMessage(from, {
+        text: [
+            `🎒 *KOLEKSI ITEM (${ownedIds.length}/${catalog.length})*`,
+            `> Saldo: *${isOwnerUser ? '∞ Unlimited' : formatRupiah(userObj?.saldo || 0)}*`,
+            `> Streak Daily: *${streak} hari* 🔥`,
+            `>`,
+            ...lines,
+            `>`,
+            `> Pasang di *Studio Desain Profil Card* lewat dashboard web.`
+        ].join('\n')
     }, { quoted: msg });
 }

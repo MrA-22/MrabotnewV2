@@ -332,14 +332,18 @@ Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
 > \`.stkmusik <judul>\` stiker musik YouTube
 > \`.rstaudio <sound>\` stiker + sound meme
 
-*Profil & Limit*
+*Profil, Ekonomi & Toko*
 > \`!daftar Nama | Umur\` daftar akun
 > \`.profil\` kartu profil, saldo & XP
+> \`.daily\` klaim saldo harian beruntun (streak)
+> \`.toko\` · \`!beli <nomor>\` tema & stiker profil card
+> \`.koleksi\` lihat item eksklusif yang dimiliki
 > \`.lmclaim\` klaim +10 limit & +15 XP
 > \`!tflimit @user <jumlah>\` transfer limit
 
-*Seru-seruan & Game*
-> \`!comblang\` · \`!pacaran yuk @user\` · \`!putus yuk @user\`
+*Seru-seruan, Bucin & Game*
+> \`!comblang\` · \`!pacaran yuk @user\` · \`!putus\`
+> \`!pasangan\` kartu pasangan (Couple Card) · \`!bucin\` · \`!gombal\`
 > \`!tebaklagu\` · \`!tebakgambar\` · \`!sambungkata\` · \`!fam100\`
 > \`!mancing\` · \`!slot\` · \`!bom\` · \`!kocok\`
 > \`!truth\` · \`!dare\` · \`!mister\` · \`!roast\` · \`!ramal\`

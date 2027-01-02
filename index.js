@@ -12,16 +12,49 @@ import messageHandler from "./handlers/messageHandler.js";
 import { getGroupConfig, saveGroupConfig, updateGroupConfig } from './moduls/config.js';
 const logStream = fs.createWriteStream("bot.log", { flags: "a" })
 import antiStatusMention, { rememberStatusPermission } from './lib/AntiStatus.js'
-import { generateGroupEventCard } from './lib/profileCard.js'
+import { generateGroupEventCard, generateProfileCard } from './lib/profileCard.js'
+import {
+    PROFILE_CARD_BG_PRESETS,
+    PROFILE_CARD_FONT_OPTIONS,
+    STICKER_CATALOG,
+    STICKER_CATEGORIES,
+    MAX_STICKERS,
+    getProfileCardDesign,
+    saveProfileCardDesign,
+    resetProfileCardDesign,
+    saveProfileCardBgImage,
+    deleteProfileCardBgImage,
+    resolveProfileCardBgBuffer,
+    getProfileCardBgDataUrl,
+    normalizeScopeKey,
+    listProfileCardScopes
+} from './lib/profileCardConfig.js'
+import { getAllUserData, setAllUserData } from './lib/userDB.js'
+import {
+    getShopCatalog,
+    buyShopItem,
+    getUserUnlockedShopItems,
+    formatRupiah
+} from './lib/economyShop.js'
+import { clearUserMemory } from './lib/steviaMemory.js'
 import { rememberContactsBatch, rememberMessagePushName, rememberLidPhonePair, resolveMemberDisplayName } from './lib/contactCache.js'
 import { isLocalAIOnline, getOllamaConfig, detectAvailableOllamaModel, resetLocalAIChat, prewarmLocalAI } from './lib/localAI.js'
 import { prewarmTtsEngines, getTtsStatusLabel, SUPERTONIC_SPEAKER_PRESETS, VOICE_PROFILE_PRESETS, normalizeVoiceProfile, getPreferredTtsEngine, isF5TtsReady, getVnCacheStats, clearVnCache, listVnCacheItems, resolveVnCacheFilePath, deleteVnCacheItem } from './lib/tts.js'
 import { getSttStatus } from './lib/stt.js'
-import { startSteviaReminderScheduler } from './lib/steviaReminder.js'
+import { startSteviaReminderScheduler, formatWibDateTime } from './lib/steviaReminder.js'
 import { listBlockedCallers, removeBlockedCaller, isUserInAngryMode } from './lib/steviaTemper.js'
 import { startSteviaProactiveScheduler, getProactiveContactsCount } from './lib/steviaProactive.js'
-import { startSteviaChannelPromoScheduler } from './lib/steviaChannelPromo.js'
-import { startSteviaChannelAutoPostScheduler } from './lib/steviaChannelAutoPost.js'
+import { startSteviaChannelPromoScheduler, dispatchChannelPromos, getSteviaChannelUrl, getCurrentWibPromoPeriod } from './lib/steviaChannelPromo.js'
+import {
+    startSteviaChannelAutoPostScheduler,
+    CHANNEL_RELEASE_UPDATES,
+    resolveSteviaNewsletterInfo,
+    postToSteviaChannel,
+    publishLatestChannelUpdate,
+    publishDailyChannelContent,
+    setSteviaChannelAutoPostEnabled,
+    getCurrentGitHeadSha
+} from './lib/steviaChannelAutoPost.js'
 import { startGroupAutoScheduleScheduler, recordRecentGroupJoin } from './lib/groupModeration.js'
 import { sendGroupJoinIntroVn, STEVIA_MOOD_PRESETS, ALL_PRIVATE_CHATS_KEY, getChatAiPrefs, updateChatAiPrefs, loadAiChatConfig, handleIncomingCallReject } from './commands/ai.js'
 import {
@@ -923,7 +956,7 @@ function isUserDomainRequest(req) {
     return reqHost === USER_DASH_HOST;
 }
 
-app.use(express.json());
+app.use(express.json({ limit: '6mb' }));
 // Prevent direct static access to index.html on the dedicated user domain
 app.use((req, res, next) => {
     if (isUserDomainRequest(req) && (req.path === "/index.html" || req.path === "/qr" || req.path === "/get-qr")) {
@@ -1192,7 +1225,7 @@ app.get("/api/user/me", requireUserAuth, async (req, res) => {
 });
 
 app.post("/api/user/bot/profile", requireUserAuth, (req, res) => {
-    const { botName, voiceProfile } = req.body || {};
+    const { botName, voiceProfile, displayName } = req.body || {};
     const patch = {};
     if (botName !== undefined) {
         patch.botName = normalizeBotName(botName);
@@ -1200,11 +1233,202 @@ app.post("/api/user/bot/profile", requireUserAuth, (req, res) => {
     if (voiceProfile !== undefined) {
         patch.voiceProfile = normalizeVoiceProfile(voiceProfile);
     }
+    if (displayName !== undefined) {
+        patch.displayName = String(displayName || "").trim().slice(0, 60);
+    }
     const result = updateSubBotProfile(req.userSession.botId, patch);
     if (!result.ok) {
         return res.status(404).json({ ok: false, error: result.error });
     }
     return res.json({ ok: true, bot: result.bot, voiceProfiles: Object.values(VOICE_PROFILE_PRESETS) });
+});
+
+// USER PROFILE CARD DESIGNER ROUTES
+function buildProfileCardPreviewSampleData(isOwnerScope = false, botName = 'Stevia') {
+    if (isOwnerScope) {
+        return {
+            name: 'Mr. A',
+            umur: 24,
+            saldo: 99e21,
+            xp: 9999,
+            Vidlimit: 999999,
+            pasangan: ''
+        };
+    }
+    return {
+        name: `Pengguna ${botName || 'Stevia'}`,
+        umur: 21,
+        saldo: 1250000,
+        xp: 185,
+        Vidlimit: 42,
+        pasangan: ''
+    };
+}
+
+function cleanPhoneDigits(raw = "") {
+    return String(raw || "")
+        .replace(/@.*/, "")
+        .replace(/:\d+$/, "")
+        .replace(/\D/g, "");
+}
+
+function resolveStudioUserRecord(botId, dbOverride = null) {
+    const botRecord = getBotRecord(botId);
+    const digits = cleanPhoneDigits(botRecord?.phone || botRecord?.ownerJid || "");
+    const db = dbOverride || getAllUserData();
+    if (!digits) return { botRecord, db, userKey: null, userObj: null };
+
+    if (db[digits]) return { botRecord, db, userKey: digits, userObj: db[digits] };
+    for (const [k, v] of Object.entries(db)) {
+        if (cleanPhoneDigits(k) === digits) {
+            return { botRecord, db, userKey: k, userObj: v };
+        }
+        if (Array.isArray(v?.ids) && v.ids.some((id) => cleanPhoneDigits(id) === digits)) {
+            return { botRecord, db, userKey: k, userObj: v };
+        }
+    }
+    return { botRecord, db, userKey: null, userObj: null };
+}
+
+app.get("/api/user/profile-card", requireUserAuth, (req, res) => {
+    try {
+        const botId = req.userSession.botId;
+        const { botRecord, userKey, userObj } = resolveStudioUserRecord(botId);
+        const scopeKey = `bot:${botId}`;
+        const design = getProfileCardDesign(scopeKey, { fallbackToDefaultUser: true });
+        const customBgDataUrl = getProfileCardBgDataUrl(scopeKey, { fallbackToDefaultUser: true });
+        const unlockedShopItems = getUserUnlockedShopItems(userObj);
+        return res.json({
+            ok: true,
+            scope: scopeKey,
+            botName: normalizeBotName(botRecord?.botName),
+            design,
+            customBgDataUrl,
+            userRegistered: Boolean(userKey),
+            userSaldo: userObj ? Math.max(0, Number(userObj.saldo) || 0) : 0,
+            userDailyStreak: userObj ? Math.max(0, Number(userObj.dailyStreak) || 0) : 0,
+            unlockedShopItems,
+            shopCatalog: getShopCatalog(userObj),
+            presets: PROFILE_CARD_BG_PRESETS.filter(p => !p.ownerOnly),
+            fonts: PROFILE_CARD_FONT_OPTIONS,
+            stickers: STICKER_CATALOG,
+            stickerCategories: STICKER_CATEGORIES,
+            maxStickers: MAX_STICKERS
+        });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal memuat desain profil card." });
+    }
+});
+
+app.post("/api/user/profile-card", requireUserAuth, (req, res) => {
+    try {
+        const botId = req.userSession.botId;
+        const { userObj } = resolveStudioUserRecord(botId);
+        const unlockedShopItems = getUserUnlockedShopItems(userObj);
+        const scopeKey = `bot:${botId}`;
+        const saved = saveProfileCardDesign(scopeKey, req.body?.design || req.body || {}, { unlockedShopItems });
+        return res.json({ ok: true, scope: scopeKey, design: saved, unlockedShopItems });
+    } catch (err) {
+        return res.status(400).json({ ok: false, error: err?.message || "Gagal menyimpan desain profil card." });
+    }
+});
+
+app.post("/api/user/profile-card/buy", requireUserAuth, (req, res) => {
+    try {
+        const botId = req.userSession.botId;
+        const itemId = String(req.body?.itemId || "").trim();
+        const { db, userKey } = resolveStudioUserRecord(botId);
+        if (!userKey) {
+            return res.status(400).json({
+                ok: false,
+                error: "Akun WhatsApp kamu belum terdaftar. Ketik !daftar Nama | Umur di WhatsApp dulu."
+            });
+        }
+        const result = buyShopItem(db, userKey, itemId);
+        if (!result.ok) {
+            if (result.reason === "not_found") {
+                return res.status(404).json({ ok: false, error: "Item tidak ditemukan di katalog toko." });
+            }
+            if (result.reason === "already_owned") {
+                return res.json({
+                    ok: true,
+                    alreadyOwned: true,
+                    item: result.item,
+                    userSaldo: Math.max(0, Number(db[userKey]?.saldo) || 0),
+                    unlockedShopItems: getUserUnlockedShopItems(db[userKey])
+                });
+            }
+            if (result.reason === "insufficient_saldo") {
+                return res.status(400).json({
+                    ok: false,
+                    error: `Saldo kurang! Harga ${result.item.name} ${formatRupiah(result.item.price)}, kurang ${formatRupiah(result.shortage)}. Klaim !daily dulu ya.`
+                });
+            }
+            return res.status(400).json({ ok: false, error: "Gagal membeli item." });
+        }
+        setAllUserData(db);
+        return res.json({
+            ok: true,
+            item: result.item,
+            userSaldo: result.newSaldo,
+            unlockedShopItems: result.ownedItems
+        });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal memproses pembelian." });
+    }
+});
+
+app.post("/api/user/profile-card/upload-bg", requireUserAuth, async (req, res) => {
+    try {
+        const scopeKey = `bot:${req.userSession.botId}`;
+        const result = await saveProfileCardBgImage(scopeKey, req.body?.imageDataUrl || "");
+        return res.json({ ok: true, scope: scopeKey, ...result });
+    } catch (err) {
+        return res.status(400).json({ ok: false, error: err?.message || "Gagal mengunggah gambar latar." });
+    }
+});
+
+app.delete("/api/user/profile-card/bg", requireUserAuth, (req, res) => {
+    try {
+        const scopeKey = `bot:${req.userSession.botId}`;
+        const design = deleteProfileCardBgImage(scopeKey);
+        return res.json({ ok: true, scope: scopeKey, design });
+    } catch (err) {
+        return res.status(400).json({ ok: false, error: err?.message || "Gagal menghapus gambar latar." });
+    }
+});
+
+app.post("/api/user/profile-card/reset", requireUserAuth, (req, res) => {
+    try {
+        const scopeKey = `bot:${req.userSession.botId}`;
+        const design = resetProfileCardDesign(scopeKey);
+        return res.json({ ok: true, scope: scopeKey, design });
+    } catch (err) {
+        return res.status(400).json({ ok: false, error: err?.message || "Gagal mereset desain profil card." });
+    }
+});
+
+app.post("/api/user/profile-card/preview", requireUserAuth, async (req, res) => {
+    try {
+        const botId = req.userSession.botId;
+        const botRecord = getBotRecord(botId);
+        const botName = normalizeBotName(botRecord?.botName);
+        const scopeKey = `bot:${botId}`;
+        const incomingDesign = req.body?.design || getProfileCardDesign(scopeKey, { fallbackToDefaultUser: true });
+        const bgBuffer = resolveProfileCardBgBuffer(scopeKey, incomingDesign);
+        const sampleData = buildProfileCardPreviewSampleData(false, botName);
+        const pngBuf = await generateProfileCard({
+            data: sampleData,
+            ppBuffer: null,
+            isOwner: false,
+            design: incomingDesign,
+            bgBuffer,
+            botName
+        });
+        return res.json({ ok: true, imageDataUrl: `data:image/png;base64,${pngBuf.toString("base64")}` });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal merender pratinjau kartu." });
+    }
 });
 
 app.post("/api/user/bot/start", requireUserAuth, async (req, res) => {
@@ -2017,10 +2241,11 @@ app.post("/api/owner/multibots", async (req, res) => {
 
 app.post("/api/owner/multibots/:botId/profile", (req, res) => {
     const botId = String(req.params.botId || "");
-    const { botName, voiceProfile } = req.body || {};
+    const { botName, voiceProfile, displayName } = req.body || {};
     const patch = {};
     if (botName !== undefined) patch.botName = normalizeBotName(botName);
     if (voiceProfile !== undefined) patch.voiceProfile = normalizeVoiceProfile(voiceProfile);
+    if (displayName !== undefined) patch.displayName = String(displayName || "").trim().slice(0, 60);
     const result = updateSubBotProfile(botId, patch);
     if (!result.ok) {
         return res.status(404).json({ ok: false, error: result.error });
@@ -2095,6 +2320,386 @@ app.post("/api/owner/password", (req, res) => {
     return res.json({ ok: true });
 });
 
+// ======================
+// OWNER PROFILE CARD DESIGNER ROUTES
+// ======================
+function resolveOwnerCardScope(raw = "owner") {
+    return normalizeScopeKey(raw || "owner");
+}
+
+app.get("/api/owner/profile-card", (req, res) => {
+    try {
+        const scopeKey = resolveOwnerCardScope(req.query.scope);
+        const design = getProfileCardDesign(scopeKey, { fallbackToDefaultUser: scopeKey.startsWith("bot:") });
+        const customBgDataUrl = getProfileCardBgDataUrl(scopeKey, { fallbackToDefaultUser: scopeKey.startsWith("bot:") });
+        const bots = listSubBots().map(b => ({ id: b.id, phone: b.phone, displayName: b.displayName, botName: b.botName }));
+        return res.json({
+            ok: true,
+            scope: scopeKey,
+            isOwnerScope: scopeKey === "owner",
+            design,
+            customBgDataUrl,
+            customScopes: listProfileCardScopes(),
+            bots,
+            presets: PROFILE_CARD_BG_PRESETS,
+            fonts: PROFILE_CARD_FONT_OPTIONS,
+            stickers: STICKER_CATALOG,
+            stickerCategories: STICKER_CATEGORIES,
+            maxStickers: MAX_STICKERS
+        });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal memuat desain profil card." });
+    }
+});
+
+app.post("/api/owner/profile-card", (req, res) => {
+    try {
+        const scopeKey = resolveOwnerCardScope(req.body?.scope || req.query.scope);
+        const saved = saveProfileCardDesign(scopeKey, req.body?.design || {});
+        return res.json({ ok: true, scope: scopeKey, design: saved });
+    } catch (err) {
+        return res.status(400).json({ ok: false, error: err?.message || "Gagal menyimpan desain profil card." });
+    }
+});
+
+app.post("/api/owner/profile-card/upload-bg", async (req, res) => {
+    try {
+        const scopeKey = resolveOwnerCardScope(req.body?.scope || req.query.scope);
+        const result = await saveProfileCardBgImage(scopeKey, req.body?.imageDataUrl || "");
+        return res.json({ ok: true, scope: scopeKey, ...result });
+    } catch (err) {
+        return res.status(400).json({ ok: false, error: err?.message || "Gagal mengunggah gambar latar." });
+    }
+});
+
+app.delete("/api/owner/profile-card/bg", (req, res) => {
+    try {
+        const scopeKey = resolveOwnerCardScope(req.query.scope || req.body?.scope);
+        const design = deleteProfileCardBgImage(scopeKey);
+        return res.json({ ok: true, scope: scopeKey, design });
+    } catch (err) {
+        return res.status(400).json({ ok: false, error: err?.message || "Gagal menghapus gambar latar." });
+    }
+});
+
+app.post("/api/owner/profile-card/reset", (req, res) => {
+    try {
+        const scopeKey = resolveOwnerCardScope(req.body?.scope || req.query.scope);
+        const design = resetProfileCardDesign(scopeKey);
+        return res.json({ ok: true, scope: scopeKey, design });
+    } catch (err) {
+        return res.status(400).json({ ok: false, error: err?.message || "Gagal mereset desain profil card." });
+    }
+});
+
+app.post("/api/owner/profile-card/preview", async (req, res) => {
+    try {
+        const scopeKey = resolveOwnerCardScope(req.body?.scope || req.query.scope);
+        const isOwnerScope = scopeKey === "owner";
+        const botId = scopeKey.startsWith("bot:") ? scopeKey.slice(4) : "";
+        const botRec = botId ? getBotRecord(botId) : null;
+        const botName = botRec ? normalizeBotName(botRec.botName) : "Stevia";
+        const incomingDesign = req.body?.design || getProfileCardDesign(scopeKey, { fallbackToDefaultUser: scopeKey.startsWith("bot:") });
+        const bgBuffer = resolveProfileCardBgBuffer(scopeKey, incomingDesign);
+        const sampleData = buildProfileCardPreviewSampleData(isOwnerScope, botName);
+        const pngBuf = await generateProfileCard({
+            data: sampleData,
+            ppBuffer: null,
+            isOwner: isOwnerScope,
+            design: incomingDesign,
+            bgBuffer,
+            botName
+        });
+        return res.json({ ok: true, imageDataUrl: `data:image/png;base64,${pngBuf.toString("base64")}` });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal merender pratinjau kartu." });
+    }
+});
+
+// ======================
+// OWNER REAL BOT FEATURES: SALURAN WA, USERS DB, REMINDERS, TODOS, MEMORIES
+// ======================
+function readJsonSafeObject(filePath, fallback) {
+    try {
+        if (!fs.existsSync(filePath)) return fallback;
+        const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
+        return parsed ?? fallback;
+    } catch {
+        return fallback;
+    }
+}
+
+app.get("/api/owner/channel", async (req, res) => {
+    try {
+        const stateFile = path.resolve("./database/stevia_channel_autopost.json");
+        const state = readJsonSafeObject(stateFile, { enabled: true, postedUpdateIds: [], lastDailySlot: "", lastPostAt: 0, lastError: "", lastPostedGitSha: "" });
+        const url = getSteviaChannelUrl();
+        const latest = CHANNEL_RELEASE_UPDATES[CHANNEL_RELEASE_UPDATES.length - 1] || null;
+        const currentSha = await getCurrentGitHeadSha();
+        let info = { jid: "", name: "Stevia here", role: "Belum terdeteksi" };
+        if (sock && sock.user && global.BOT_ACTIVE) {
+            try {
+                info = await resolveSteviaNewsletterInfo(sock, { forceRefresh: false });
+            } catch {}
+        }
+        return res.json({
+            ok: true,
+            botConnected: Boolean(sock && sock.user && global.BOT_ACTIVE),
+            url,
+            info,
+            enabled: state.enabled !== false,
+            lastDailySlot: state.lastDailySlot || "",
+            lastPostAt: state.lastPostAt || 0,
+            lastError: state.lastError || "",
+            currentSha: currentSha ? currentSha.slice(0, 7) : "-",
+            lastPostedGitSha: state.lastPostedGitSha ? String(state.lastPostedGitSha).slice(0, 7) : "-",
+            latestUpdate: latest ? {
+                id: latest.id,
+                posted: Array.isArray(state.postedUpdateIds) && state.postedUpdateIds.includes(latest.id),
+                preview: latest.text
+            } : null,
+            currentPeriod: getCurrentWibPromoPeriod()
+        });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal memuat status saluran." });
+    }
+});
+
+app.post("/api/owner/channel/toggle", (req, res) => {
+    try {
+        const enabled = Boolean(req.body?.enabled);
+        const state = setSteviaChannelAutoPostEnabled(enabled);
+        return res.json({ ok: true, enabled: Boolean(state.enabled) });
+    } catch (err) {
+        return res.status(400).json({ ok: false, error: err?.message || "Gagal mengubah status kiriman otomatis." });
+    }
+});
+
+app.post("/api/owner/channel/post", async (req, res) => {
+    try {
+        if (!sock || !sock.user || !global.BOT_ACTIVE) {
+            return res.status(400).json({ ok: false, error: "Bot utama belum terhubung ke WhatsApp." });
+        }
+        const type = String(req.body?.type || "custom").toLowerCase();
+        let result;
+        if (type === "update") {
+            result = await publishLatestChannelUpdate(sock, { force: true });
+        } else if (type === "daily") {
+            const period = req.body?.period === "malam" ? "malam" : (req.body?.period === "pagi" ? "pagi" : null);
+            result = await publishDailyChannelContent(sock, { period, force: true });
+        } else {
+            const text = String(req.body?.text || "").trim();
+            if (text.length < 3) {
+                return res.status(400).json({ ok: false, error: "Teks pengumuman saluran terlalu pendek." });
+            }
+            result = await postToSteviaChannel(sock, text.slice(0, 3000));
+        }
+        if (!result?.ok) {
+            return res.status(400).json({ ok: false, error: result?.error || result?.reason || "Gagal mengirim ke saluran." });
+        }
+        return res.json({ ok: true, info: result.info || null });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal mengirim ke saluran." });
+    }
+});
+
+app.post("/api/owner/channel/promo", async (req, res) => {
+    try {
+        if (!sock || !sock.user || !global.BOT_ACTIVE) {
+            return res.status(400).json({ ok: false, error: "Bot utama belum terhubung ke WhatsApp." });
+        }
+        const period = ["pagi", "sore", "malam"].includes(req.body?.period) ? req.body.period : getCurrentWibPromoPeriod();
+        const result = await dispatchChannelPromos(sock, { period, force: true, maxGroups: 12 });
+        return res.json({ ok: true, period, result });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal mengirim promosi saluran ke grup." });
+    }
+});
+
+app.get("/api/owner/users", (req, res) => {
+    try {
+        const search = String(req.query.q || "").trim().toLowerCase();
+        const db = getAllUserData();
+        const items = Object.entries(db).map(([key, val]) => {
+            const u = val && typeof val === "object" ? val : {};
+            const xp = Number(u.xp || 0);
+            return {
+                key,
+                name: String(u.name || u.pushName || key),
+                umur: u.umur ?? "",
+                saldo: Number(u.saldo || 0),
+                xp,
+                level: Math.floor(xp / 50) + 1,
+                Vidlimit: Number(u.Vidlimit || 0),
+                pasangan: String(u.pasangan || ""),
+                tanggalJadian: String(u.tanggalJadian || "")
+            };
+        }).filter(u => {
+            if (!search) return true;
+            return u.key.toLowerCase().includes(search) || u.name.toLowerCase().includes(search) || u.pasangan.toLowerCase().includes(search);
+        }).sort((a, b) => b.xp - a.xp || b.saldo - a.saldo);
+        return res.json({ ok: true, total: Object.keys(db).length, users: items.slice(0, 200) });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal memuat data pengguna." });
+    }
+});
+
+app.post("/api/owner/users/update", (req, res) => {
+    try {
+        const { key, name, umur, saldo, xp, Vidlimit, addLimit, unlimited } = req.body || {};
+        const cleanKey = String(key || "").trim();
+        if (!cleanKey) return res.status(400).json({ ok: false, error: "ID pengguna tidak valid." });
+        const db = getAllUserData();
+        if (!db[cleanKey]) return res.status(404).json({ ok: false, error: "Pengguna tidak ditemukan." });
+        const entry = { ...db[cleanKey] };
+        if (name !== undefined && String(name).trim()) entry.name = String(name).trim().slice(0, 40);
+        if (umur !== undefined && umur !== "") entry.umur = Math.max(1, Math.min(120, Math.round(Number(umur) || 0)));
+        if (saldo !== undefined && saldo !== "" && Number.isFinite(Number(saldo))) entry.saldo = Math.max(0, Number(saldo));
+        if (xp !== undefined && xp !== "" && Number.isFinite(Number(xp))) entry.xp = Math.max(0, Math.round(Number(xp)));
+        if (unlimited === true) {
+            entry.Vidlimit = 999999;
+        } else if (addLimit !== undefined && Number.isFinite(Number(addLimit)) && Number(addLimit) !== 0) {
+            const cur = Number(entry.Vidlimit || 0);
+            entry.Vidlimit = Math.max(0, cur >= 999999 ? cur : cur + Math.round(Number(addLimit)));
+        } else if (Vidlimit !== undefined && Vidlimit !== "" && Number.isFinite(Number(Vidlimit))) {
+            entry.Vidlimit = Math.max(0, Math.round(Number(Vidlimit)));
+        }
+        db[cleanKey] = entry;
+        setAllUserData(db);
+        return res.json({ ok: true, key: cleanKey, user: entry });
+    } catch (err) {
+        return res.status(400).json({ ok: false, error: err?.message || "Gagal memperbarui data pengguna." });
+    }
+});
+
+app.delete("/api/owner/users/:key", (req, res) => {
+    try {
+        const cleanKey = String(req.params.key || "").trim();
+        const db = getAllUserData();
+        if (!db[cleanKey]) return res.status(404).json({ ok: false, error: "Pengguna tidak ditemukan." });
+        delete db[cleanKey];
+        setAllUserData(db);
+        return res.json({ ok: true, key: cleanKey });
+    } catch (err) {
+        return res.status(400).json({ ok: false, error: err?.message || "Gagal menghapus pengguna." });
+    }
+});
+
+app.get("/api/owner/reminders", (req, res) => {
+    try {
+        const list = readJsonSafeObject(path.resolve("./database/stevia_reminders.json"), []);
+        const items = (Array.isArray(list) ? list : [])
+            .filter(r => r && !r.done)
+            .sort((a, b) => Number(a.dueAt || 0) - Number(b.dueAt || 0))
+            .map(r => ({
+                id: String(r.id || ""),
+                chatId: String(r.chatId || ""),
+                creatorJid: String(r.creatorJid || ""),
+                text: String(r.text || ""),
+                dueAt: Number(r.dueAt || 0),
+                dueLabel: r.dueAt ? formatWibDateTime(Number(r.dueAt)) : "-",
+                recurring: Boolean(r.recurring)
+            }));
+        return res.json({ ok: true, reminders: items });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal memuat daftar pengingat." });
+    }
+});
+
+app.delete("/api/owner/reminders/:id", (req, res) => {
+    try {
+        const id = String(req.params.id || "").trim();
+        const filePath = path.resolve("./database/stevia_reminders.json");
+        const list = readJsonSafeObject(filePath, []);
+        if (!Array.isArray(list)) return res.status(404).json({ ok: false, error: "Pengingat tidak ditemukan." });
+        const next = list.filter(r => String(r?.id || "") !== id);
+        if (next.length === list.length) return res.status(404).json({ ok: false, error: "Pengingat tidak ditemukan." });
+        fs.writeFileSync(filePath, JSON.stringify(next, null, 2));
+        return res.json({ ok: true, id });
+    } catch (err) {
+        return res.status(400).json({ ok: false, error: err?.message || "Gagal menghapus pengingat." });
+    }
+});
+
+app.get("/api/owner/todos", (req, res) => {
+    try {
+        const all = readJsonSafeObject(path.resolve("./database/stevia_todos.json"), {});
+        const items = [];
+        if (all && typeof all === "object" && !Array.isArray(all)) {
+            for (const [userKey, list] of Object.entries(all)) {
+                if (!Array.isArray(list)) continue;
+                for (const t of list) {
+                    if (!t || !t.text) continue;
+                    items.push({
+                        userKey,
+                        id: String(t.id || ""),
+                        text: String(t.text || ""),
+                        done: Boolean(t.done),
+                        createdAt: t.createdAt || null
+                    });
+                }
+            }
+        }
+        return res.json({ ok: true, todos: items });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal memuat daftar tugas." });
+    }
+});
+
+app.delete("/api/owner/todos/:userKey/:id", (req, res) => {
+    try {
+        const userKey = String(req.params.userKey || "").replace(/[^0-9a-zA-Z_-]/g, "");
+        const id = String(req.params.id || "").trim();
+        const filePath = path.resolve("./database/stevia_todos.json");
+        const all = readJsonSafeObject(filePath, {});
+        if (!all[userKey] || !Array.isArray(all[userKey])) return res.status(404).json({ ok: false, error: "Tugas tidak ditemukan." });
+        const next = all[userKey].filter(t => String(t?.id || "") !== id);
+        if (next.length === all[userKey].length) return res.status(404).json({ ok: false, error: "Tugas tidak ditemukan." });
+        if (next.length) all[userKey] = next; else delete all[userKey];
+        fs.writeFileSync(filePath, JSON.stringify(all, null, 2));
+        return res.json({ ok: true, userKey, id });
+    } catch (err) {
+        return res.status(400).json({ ok: false, error: err?.message || "Gagal menghapus tugas." });
+    }
+});
+
+app.get("/api/owner/memories", (req, res) => {
+    try {
+        const all = readJsonSafeObject(path.resolve("./database/stevia_memory.json"), {});
+        const items = Object.entries(all || {}).map(([userKey, m]) => ({
+            userKey,
+            nickname: String(m?.nickname || ""),
+            city: String(m?.city || ""),
+            likes: Array.isArray(m?.likes) ? m.likes : [],
+            facts: Array.isArray(m?.facts) ? m.facts : []
+        }));
+        return res.json({ ok: true, memories: items, blockedCallers: listBlockedCallers() });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: err?.message || "Gagal memuat memori AI." });
+    }
+});
+
+app.delete("/api/owner/memories/:userKey", (req, res) => {
+    try {
+        const userKey = String(req.params.userKey || "").replace(/[^0-9a-zA-Z_-]/g, "");
+        if (!userKey) return res.status(400).json({ ok: false, error: "ID user tidak valid." });
+        clearUserMemory(userKey);
+        return res.json({ ok: true, userKey });
+    } catch (err) {
+        return res.status(400).json({ ok: false, error: err?.message || "Gagal menghapus memori AI." });
+    }
+});
+
+app.delete("/api/owner/blocked-callers/:jid", (req, res) => {
+    try {
+        const jid = decodeURIComponent(String(req.params.jid || ""));
+        const removed = removeBlockedCaller(jid);
+        return res.json({ ok: true, removed, jid });
+    } catch (err) {
+        return res.status(400).json({ ok: false, error: err?.message || "Gagal membuka blokir penelepon." });
+    }
+});
+
 app.use("/api", (req, res) => {
     res.status(404).json({ ok: false, error: "API endpoint tidak ditemukan" });
 });
@@ -2125,9 +2730,10 @@ async function tampilkanQR(req, res) {
             <title>Stevia - Akses Dilindungi</title>
             <meta name="viewport" content="width=device-width, initial-scale=1">
             <style>
-                body { background: #F8FAFC; color: #0F172A; font-family: system-ui, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 24px; }
-                .card { background: #fff; border: 1px solid #E2E8F0; border-radius: 12px; max-width: 420px; width: 100%; padding: 28px; text-align: center; }
-                a { display: inline-block; margin-top: 16px; background: #0F172A; color: #fff; text-decoration: none; padding: 10px 18px; border-radius: 8px; font-size: 14px; font-weight: 600; }
+                body { background: #16181A; background-image: linear-gradient(to right, rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.04) 1px, transparent 1px); background-size: 36px 36px; color: #F3F4F6; font-family: system-ui, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; padding: 24px; }
+                .card { background: rgba(28,31,34,0.92); border: 1px solid #2A2E33; border-radius: 14px; max-width: 420px; width: 100%; padding: 28px; text-align: center; }
+                p { color: #9CA3AF; font-size: 14px; line-height: 1.5; }
+                a { display: inline-block; margin-top: 16px; background: #0F766E; color: #fff; text-decoration: none; padding: 10px 18px; border-radius: 8px; font-size: 14px; font-weight: 600; }
             </style>
         </head>
         <body>

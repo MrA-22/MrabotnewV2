@@ -1,99 +1,282 @@
 import { getAllUserData, setAllUserData } from '../lib/userDB.js';
-import fs from 'fs'
-import path from 'path'
-import fetch from "node-fetch";
-import { exec } from "child_process";
-async function translateToID(text) {
-    if (!text) return "Sinopsis tidak tersedia";
+import fs from 'fs';
+import path from 'path';
+import fetch from 'node-fetch';
+import { execFile } from 'child_process';
 
+async function translateToID(text) {
+    if (!text) return 'Sinopsis tidak tersedia';
     try {
         const url =
-            "https://translate.googleapis.com/translate_a/single" +
-            "?client=gtx" +
-            "&sl=auto" +
-            "&tl=id" +
-            "&dt=t" +
-            "&q=" + encodeURIComponent(text);
+            'https://translate.googleapis.com/translate_a/single' +
+            '?client=gtx' +
+            '&sl=auto' +
+            '&tl=id' +
+            '&dt=t' +
+            '&q=' + encodeURIComponent(text);
 
         const res = await fetch(url);
         const data = await res.json();
-
-        // Gabungkan hasil terjemahan
-        return data[0].map(item => item[0]).join("");
-
+        return data[0].map(item => item[0]).join('');
     } catch (err) {
-        console.error("❌ Google Translate error:", err.message);
-        return text; // fallback
+        console.error('❌ Google Translate error:', err.message);
+        return text;
     }
 }
+
 // Fisher-Yates shuffle
 const shuffleArray = (array) => {
-    for (let i = array.length - 1; i > 0; i--) {
+    const arr = [...array];
+    for (let i = arr.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
-        [array[i], array[j]] = [array[j], array[i]];
+        [arr[i], arr[j]] = [arr[j], arr[i]];
     }
-    return array;
+    return arr;
+};
+
+// === HELPER TAMPILAN & JID ===
+function formatGameCard(emoji, title, lines = []) {
+    const body = lines.map(l => (l ? `> ${l}` : '>')).join('\n');
+    return `${emoji} *${title}*\n${body}`;
 }
-// simpan sesi serangan
-const attackSessions = new Map()
-const acakSessions = new Map()
+
+function cleanNum(jid = '') {
+    return String(jid || '')
+        .replace(/@s\.whatsapp\.net$/i, '')
+        .replace(/@lid$/i, '')
+        .replace(/@c\.us$/i, '')
+        .replace(/:\d+$/, '')
+        .replace(/\D/g, '');
+}
+
+function toCleanJid(raw = '') {
+    const str = String(raw || '').trim();
+    if (!str) return '';
+    if (str.includes('@lid')) return str.replace(/:\d+@/, '@');
+    const num = cleanNum(str);
+    return num ? `${num}@s.whatsapp.net` : '';
+}
+
+function findUserKey(userDB, rawId) {
+    if (!userDB || !rawId) return null;
+    const rawStr = String(rawId).trim();
+    const num = cleanNum(rawStr);
+    const candidates = [
+        rawStr,
+        num,
+        num ? `${num}@s.whatsapp.net` : '',
+        num ? `${num}@c.us` : ''
+    ].filter(Boolean);
+    for (const k of candidates) {
+        if (Object.prototype.hasOwnProperty.call(userDB, k)) return k;
+    }
+    if (num) {
+        for (const k of Object.keys(userDB)) {
+            if (cleanNum(k) === num) return k;
+        }
+    }
+    return null;
+}
+
+function getContextInfo(msg) {
+    return msg?.message?.extendedTextMessage?.contextInfo
+        || msg?.message?.imageMessage?.contextInfo
+        || msg?.message?.videoMessage?.contextInfo
+        || {};
+}
+
 function getMentionedJid(msg) {
-    return msg.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
+    return getContextInfo(msg).mentionedJid || [];
 }
+
+function getBodyText(msg) {
+    return msg?.message?.conversation
+        || msg?.message?.extendedTextMessage?.text
+        || msg?.message?.imageMessage?.caption
+        || msg?.message?.videoMessage?.caption
+        || '';
+}
+
+function formatRp(num = 0) {
+    return `Rp ${Number(num || 0).toLocaleString('id-ID')}`;
+}
+
+function scrambleWord(word) {
+    const clean = String(word || '');
+    if (clean.length <= 1) return clean;
+    for (let attempt = 0; attempt < 10; attempt++) {
+        const shuffled = shuffleArray(clean.split('')).join('');
+        if (shuffled.toLowerCase() !== clean.toLowerCase()) return shuffled;
+    }
+    return clean.split('').reverse().join('');
+}
+
+function buildClueText(original = '') {
+    const chars = String(original || '').split('');
+    const clueChars = chars.map(c => (/[a-zA-Z0-9]/.test(c) ? '_' : c));
+    const revealableIndexes = [];
+    for (let i = 0; i < chars.length; i++) {
+        if (clueChars[i] === '_') revealableIndexes.push(i);
+    }
+    const targetReveal = Math.ceil(revealableIndexes.length / 2);
+    const shuffledIdx = shuffleArray(revealableIndexes).slice(0, targetReveal);
+    for (const idx of shuffledIdx) clueChars[idx] = chars[idx];
+    return clueChars.join('');
+}
+
+function notRegisteredCard() {
+    return formatGameCard('🚫', 'AKSES DITOLAK', [
+        'Kamu belum terdaftar.',
+        'Ketik `!daftar Nama | Umur` untuk mendaftar.'
+    ]);
+}
+
+const SUSUN_KATA_WORDS = [
+    'botak', 'komputer', 'internet', 'program', 'javascript', 'keyboard', 'monitor', 'server', 'database', 'terminal',
+    'printer', 'router', 'modem', 'browser', 'website', 'hosting', 'domain', 'coding', 'developer', 'frontend',
+    'backend', 'framework', 'library', 'software', 'hardware', 'algorithm', 'variable', 'function', 'object', 'array',
+    'string', 'boolean', 'integer', 'compile', 'execute', 'debug', 'syntax', 'network', 'protocol', 'firewall',
+    'linux', 'windows', 'android', 'github', 'gitlab', 'repository', 'commit', 'branch', 'merge',
+    'sekolah', 'kampus', 'belajar', 'buku', 'pensil', 'penghapus', 'kelas', 'guruku', 'murid', 'ujian',
+    'pelajaran', 'matematika', 'biologi', 'fisika', 'kimia', 'sejarah', 'geografi', 'bahasa', 'perpustakaan', 'rapor',
+    'guru', 'siswa', 'jadwal', 'pelajar', 'praktikum', 'materi', 'catatan', 'diskusi', 'tugas', 'kuliah',
+    'skripsi', 'dosen', 'seminar', 'absensi', 'nilai', 'ijazah', 'wisuda', 'akademik', 'pendidikan', 'literasi',
+    'kucing', 'anjing', 'burung', 'ikan', 'gajah', 'harimau', 'singa', 'jerapah', 'kambing', 'kuda',
+    'ayam', 'bebek', 'monyet', 'panda', 'serigala', 'ular', 'katak', 'elang', 'hiu', 'paus',
+    'badak', 'zebra', 'koala', 'kanguru', 'rakun', 'rusa', 'bison', 'iguana', 'tokek', 'belut',
+    'udang', 'kepiting', 'cumi', 'gurita', 'pari', 'lumba', 'rajawali', 'merpati', 'kakatua',
+    'nasi', 'bakso', 'sate', 'mieayam', 'rendang', 'gudeg', 'soto', 'pecel', 'ketoprak', 'martabak',
+    'roti', 'donat', 'pizza', 'burger', 'spageti', 'omelet', 'pancake', 'coklat', 'keju', 'mentega',
+    'sosis', 'nugget', 'biskuit', 'wafer', 'sirup', 'kopi', 'teh', 'susu', 'yogurt', 'eskrim',
+    'lontong', 'ketupat', 'opor', 'tongseng', 'rawon', 'pempek', 'siomay', 'batagor', 'cilok', 'cireng',
+    'jakarta', 'bandung', 'surabaya', 'makassar', 'medan', 'yogyakarta', 'semarang', 'malang', 'palembang', 'balikpapan',
+    'papua', 'kalimantan', 'sulawesi', 'sumatera', 'bali', 'lombok', 'ambon', 'manado', 'kupang', 'pontianak',
+    'aceh', 'lampung', 'bengkulu', 'jambi', 'padang', 'bogor', 'depok', 'tangerang', 'bekasi', 'cirebon',
+    'mobil', 'motor', 'sepeda', 'pesawat', 'kereta', 'kapal', 'truk', 'bus', 'taksi', 'helikopter',
+    'skuter', 'perahu', 'roket', 'drone', 'ambulans', 'bajaj', 'delman', 'becak', 'pickup', 'minibus',
+    'sedan', 'limosin', 'traktor', 'buldozer', 'forklift', 'skateboard', 'hoverboard', 'sepatu',
+    'hujan', 'petir', 'angin', 'badai', 'awan', 'panas', 'dingin', 'salju', 'pelangi', 'kabut',
+    'cuaca', 'iklim', 'musim', 'kemarau', 'tornado', 'topan', 'gelombang', 'banjir', 'longsor', 'gerimis',
+    'rumah', 'gedung', 'kantor', 'hotel', 'restoran', 'warung', 'toko', 'pasar', 'mall', 'bandara',
+    'pelabuhan', 'jembatan', 'jalan', 'taman', 'lapangan', 'stadion', 'museum', 'bioskop', 'teater',
+    'puskesmas', 'apartemen', 'asrama', 'balai', 'aula',
+    'musik', 'lagu', 'gitar', 'drum', 'piano', 'biola', 'saxophone', 'trompet', 'konser', 'album',
+    'melodi', 'irama', 'lirik', 'penyanyi', 'band', 'orchestra', 'genre', 'pop', 'rock', 'dangdut',
+    'jazz', 'metal', 'hiphop', 'reggae', 'remix', 'soundtrack', 'studio', 'produser', 'komposer',
+    'film', 'aktor', 'aktris', 'sutradara', 'kamera', 'naskah', 'adegan', 'trailer', 'komedi', 'drama',
+    'horor', 'aksi', 'fantasi', 'animasi', 'dokumenter', 'serial', 'episode', 'produksi', 'editing',
+    'proyektor', 'casting', 'audisi', 'premiere', 'sinopsis', 'subtitle',
+    'bola', 'basket', 'voli', 'tenis', 'badminton', 'renang', 'lari', 'turnamen', 'olahraga', 'juara',
+    'medali', 'pelatih', 'timnas', 'penyerang', 'kiper', 'kapten', 'wasit', 'liga', 'klub', 'transfer',
+    'dribble', 'shooting', 'passing', 'tackle', 'strategi', 'pertahanan', 'serangan',
+    'matahari', 'bulan', 'bintang', 'planet', 'galaksi', 'meteor', 'asteroid', 'komet', 'orbit', 'gravitasi',
+    'teleskop', 'astronomi', 'kosmos', 'nebula', 'supernova', 'saturnus', 'venus', 'mars', 'merkurius', 'uranus',
+    'merah', 'biru', 'kuning', 'hijau', 'ungu', 'jingga', 'hitam', 'putih', 'emas', 'perak',
+    'tembaga', 'perunggu', 'magenta', 'cyan', 'navy', 'maroon', 'turkis', 'indigo',
+    'pagi', 'siang', 'sore', 'malam', 'subuh', 'senja', 'petang', 'detik', 'menit', 'hari',
+    'minggu', 'tahun', 'dekade', 'abad',
+    'teman', 'sahabat', 'keluarga', 'ayah', 'ibu', 'kakak', 'adik', 'paman', 'bibi', 'sepupu',
+    'kakek', 'nenek', 'tetangga', 'kenalan', 'rekan', 'partner', 'mentor', 'pemimpin'
+];
+
+const FAM100_QUESTIONS = [
+    { q: 'Sebutkan sesuatu yang bisa dibuka!', hint: 'pintu, botol, hati, jendela, paket' },
+    { q: 'Sebutkan barang yang selalu dibawa saat bepergian!', hint: 'HP, dompet, charger, kunci, tas' },
+    { q: 'Sebutkan alasan klasik orang telat datang!', hint: 'macet, bangun kesiangan, ban bocor, hujan' },
+    { q: 'Sebutkan makanan yang paling sering dibeli saat malam hari!', hint: 'nasi goreng, mie instan, martabak, sate' },
+    { q: 'Sebutkan sesuatu yang bikin orang susah tidur!', hint: 'overthinking, kopi, main HP, nyamuk' },
+    { q: 'Sebutkan hal yang dilakukan pertama kali saat bangun tidur!', hint: 'cek HP, minum air, matikan alarm, ke toilet' },
+    { q: 'Sebutkan sesuatu yang ada di dalam tas sekolah!', hint: 'buku, pulpen, kotak pensil, botol minum' },
+    { q: 'Sebutkan jenis suara yang bikin kaget!', hint: 'petir, klakson, pintu dibanting, notif error' },
+    { q: 'Sebutkan minuman favorit saat cuaca panas!', hint: 'es teh, es jeruk, air dingin, es kelapa' },
+    { q: 'Sebutkan benda yang sering hilang secara misterius!', hint: 'pulpen, kaos kaki, karet rambut, remote TV' },
+    { q: 'Sebutkan tempat favorit buat nongkrong!', hint: 'kafe, warkop, mall, taman, rumah teman' },
+    { q: 'Sebutkan hal yang paling dibenci saat main game!', hint: 'lag, sinyal jelek, baterai habis, kalah beruntun' },
+    { q: 'Sebutkan hewan yang sering jadi peliharaan!', hint: 'kucing, ikan, burung, hamster, kelinci' },
+    { q: 'Sebutkan kata yang sering muncul di grup keluarga!', hint: 'selamat pagi, sudah makan, doa, info' },
+    { q: 'Sebutkan hal yang dilakukan saat hujan turun!', hint: 'tidur, minum hangat, makan mie, ngelamun' }
+];
+
+const WHOAMI_RIDDLES = [
+    { q: 'Aku berwarna kuning, sering dipakai di jalan, siapa aku?', a: ['rambu', 'rambu lalu lintas', 'marka'] },
+    { q: 'Aku punya sayap tapi tidak terbang, siapa aku?', a: ['ayam', 'bebek', 'penguin', 'pinguin'] },
+    { q: 'Aku manis dan disukai semut, siapa aku?', a: ['gula', 'permen', 'madu'] },
+    { q: 'Aku sering dipakai saat hujan, siapa aku?', a: ['payung', 'jas hujan'] },
+    { q: 'Aku bulat dan dipakai main kaki, siapa aku?', a: ['bola'] },
+    { q: 'Semakin banyak aku diambil, semakin besar jadinya. Siapa aku?', a: ['lubang'] },
+    { q: 'Aku punya jarum tapi tidak bisa menjahit, siapa aku?', a: ['jam', 'jarum jam', 'kompas', 'kaktus'] },
+    { q: 'Aku punya gigi tapi tidak bisa menggigit, siapa aku?', a: ['sisir', 'gergaji', 'resleting'] },
+    { q: 'Aku punya leher tapi tidak punya kepala, siapa aku?', a: ['botol', 'baju', 'gitar'] },
+    { q: 'Aku selalu naik tapi tidak pernah turun, siapa aku?', a: ['umur', 'usia'] },
+    { q: 'Aku pecah saat disebut namaku, siapa aku?', a: ['keheningan', 'diam', 'sunyi'] },
+    { q: 'Aku punya layar dan keyboard, sering dipakai kerja dan main game. Siapa aku?', a: ['laptop', 'komputer', 'pc'] },
+    { q: 'Aku basah saat mengeringkan, siapa aku?', a: ['handuk'] },
+    { q: 'Aku keluar di malam hari dan menghilang di siang hari, siapa aku?', a: ['bintang', 'bulan'] },
+    { q: 'Aku punya kota tapi tidak punya rumah, punya sungai tapi tidak punya air. Siapa aku?', a: ['peta'] },
+    { q: 'Aku punya mata tapi tidak bisa melihat, siapa aku?', a: ['jarum', 'nanas', 'kentang'] },
+    { q: 'Aku keras saat mentah dan empuk saat dimasak, putih warnaku. Siapa aku?', a: ['beras', 'nasi'] },
+    { q: 'Aku punya kaki empat tapi tidak bisa berjalan, siapa aku?', a: ['meja', 'kursi'] },
+    { q: 'Aku kecil, berwarna merah atau hijau, dan bikin lidah kepanasan. Siapa aku?', a: ['cabai', 'cabe'] },
+    { q: 'Aku bisa terbang tanpa sayap dan menangis tanpa mata, siapa aku?', a: ['awan'] },
+    { q: 'Aku penuh huruf tapi bukan buku, sering disentuh tiap hari. Siapa aku?', a: ['keyboard', 'papan ketik'] },
+    { q: 'Aku berdetak tanpa henti di dalam dada, siapa aku?', a: ['jantung'] },
+    { q: 'Aku selalu mengikuti ke mana pun kamu pergi saat ada cahaya, siapa aku?', a: ['bayangan'] },
+    { q: 'Aku berwarna hijau di luar, merah di dalam, dan penuh biji hitam. Siapa aku?', a: ['semangka'] },
+    { q: 'Aku punya tutup tapi tidak punya panci, menyimpan air minum setiap hari. Siapa aku?', a: ['botol', 'tumbler', 'galon'] }
+];
+
+// simpan sesi game
+const attackSessions = new Map();
+const acakSessions = new Map();
 global.tebakLaguMap = global.tebakLaguMap || {};
 global.leaderboardLagu = global.leaderboardLagu || {};
+global.tebakGambarMap = global.tebakGambarMap || {};
 
-global.tebakGambarMap = {};
-export const funCommands = async (sock, msg, from, sender, cmd, args, getName) => {
-    const mentions = msg.message?.extendedTextMessage?.contextInfo?.mentionedJid || [];
-    const userDB = getAllUserData();
-    const text = msg.message?.conversation || msg.message?.extendedTextMessage?.text || '';
-    const mentionJid = msg.mentionedJid?.[0]; // jika ada tag asli
-    let target = mentionJid;
-    const userData = userDB[sender];
+export const funCommands = async (sock, msg, from, sender, cmd, args) => {
+    const ctx = getContextInfo(msg);
+    const mentions = ctx.mentionedJid || [];
+    const text = getBodyText(msg);
+    const senderRaw = msg?.key?.participant || msg?.participant || sender || from;
+    const senderNum = cleanNum(senderRaw) || cleanNum(sender);
+    const senderJid = toCleanJid(senderRaw) || toCleanJid(sender);
+    let target = mentions[0] || ctx.participant || '';
 
     // 🎯 !comblang
-    if (cmd === "comblang") {
+    if (cmd === 'comblang') {
         if (mentions.length === 0) {
             return sock.sendMessage(from, {
-                text: `
-╭──💔 *FORMAT SALAH* ──⬣
-│❗ Tag 1 atau 2 orang untuk dicomblangkan.
-│📌 Contoh:
-│👉 *!comblang @user1*
-│👉 *!comblang @user1 @user2*
-╰⬣
-                `.trim()
+                text: formatGameCard('💘', 'CUPID COMBLANG', [
+                    'Tag 1 atau 2 orang untuk dicomblangkan.',
+                    'Contoh: `!comblang @user1` atau `!comblang @user1 @user2`'
+                ])
             }, { quoted: msg });
         }
 
-        const user1 = mentions[0];
-        const user2 = mentions[1] || (sender + "@s.whatsapp.net");
-        const username1 = user1.split('@')[0];
-        const username2 = user2.split('@')[0];
+        const user1 = toCleanJid(mentions[0]);
+        const user2 = mentions[1] ? toCleanJid(mentions[1]) : senderJid;
+        const username1 = cleanNum(user1);
+        const username2 = cleanNum(user2);
         const persen = Math.floor(Math.random() * 51) + 50;
 
         let komentar = '';
         if (persen >= 95) komentar = '💍 Wahh! Ini sih jodoh dari langit!';
-        else if (persen >= 85) komentar = '💖 Cinta sejati detected! Cepet nikah ya~';
+        else if (persen >= 85) komentar = '💖 Cinta sejati detected! Cepet jadian ya~';
         else if (persen >= 75) komentar = '💕 Cocok banget, semoga langgeng!';
         else if (persen >= 65) komentar = '😊 Lumayan, tinggal jujur aja nih.';
         else if (persen >= 55) komentar = '😅 Bisa dicoba... asal tahan mental.';
         else komentar = '💔 Fix friendzone, semangat ya!';
 
-        const hasil = `
-💘 *CUPID COMBLANG MODE ON* 💘
+        const meterFilled = Math.round(persen / 10);
+        const meterBar = '❤️'.repeat(Math.min(5, Math.ceil(meterFilled / 2))) + '🤍'.repeat(Math.max(0, 5 - Math.ceil(meterFilled / 2)));
 
-╭──💞 *Pasangan Baru* ──⬣
-│👤 @${username1}
-│❤️ *${persen}%*
-│👤 @${username2}
-╰⬣
-
-🔮 ${komentar}
-        `.trim();
-
-        return sock.sendMessage(from, { text: hasil, mentions: [user1, user2] }, { quoted: msg });
+        return sock.sendMessage(from, {
+            text: formatGameCard('💘', 'CUPID COMBLANG', [
+                `@${username1} × @${username2}`,
+                `Kecocokan: *${persen}%* ${meterBar}`,
+                komentar
+            ]),
+            mentions: [user1, user2].filter(Boolean)
+        }, { quoted: msg });
     }
 
     // 🐟 !mancing
@@ -133,395 +316,291 @@ export const funCommands = async (sock, msg, from, sender, cmd, args, getName) =
 
         const hasil = ikanList[Math.floor(Math.random() * ikanList.length)];
         const userDB = getAllUserData();
-        const userData = userDB[sender];
-
-        if (!userData) {
-            return sock.sendMessage(from, {
-                text: `╭──🚫 *AKSES DITOLAK* ──⬣\n│❗ Kamu belum terdaftar\n│📌 Ketik *!daftar Nama | Umur* untuk mendaftar\n╰⬣`
-            }, { quoted: msg });
+        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+        if (!userKey) {
+            return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
         }
 
-        userData.saldo += hasil.saldo;
-        userData.xp = (userData.xp || 0) + hasil.xp;
-
-        userDB[sender] = userData;
+        const userData = userDB[userKey];
+        userData.saldo = (Number(userData.saldo) || 0) + hasil.saldo;
+        userData.xp = (Number(userData.xp) || 0) + hasil.xp;
         setAllUserData(userDB);
 
-        const pesan = hasil.langka
-            ? `╭──🎉 *LUCKY CATCH!* ──⬣\n│🎣 Kamu mendapatkan item langka:\n│${hasil.nama}\n│+💰 Rp ${hasil.saldo.toLocaleString()} | +🎯 XP ${hasil.xp}\n╰⬣`
-            : `╭──🎣 *HASIL PANCINGAN* ──⬣\n│${hasil.nama}\n│+💰 Rp ${hasil.saldo.toLocaleString()} | +🎯 XP ${hasil.xp}\n╰⬣`;
-
-        return sock.sendMessage(from, { text: pesan }, { quoted: msg });
+        const title = hasil.langka ? 'TANGKAPAN LANGKA!' : 'HASIL PANCINGAN';
+        return sock.sendMessage(from, {
+            text: formatGameCard(hasil.langka ? '🎉' : '🎣', title, [
+                hasil.nama,
+                `Bonus: *+${formatRp(hasil.saldo)}* · *+${hasil.xp} XP*`,
+                `Saldo sekarang: *${formatRp(userData.saldo)}*`
+            ])
+        }, { quoted: msg });
     }
 
     // 🎰 !slot
-    if (cmd === "slot") {
+    if (cmd === 'slot') {
         const userDB = getAllUserData();
-        const userData = userDB[sender];
-
-        if (!userData) {
-            return sock.sendMessage(from, {
-                text: `╭──🚫 *AKSES DITOLAK* ──⬣\n│❗ Kamu belum terdaftar\n│📌 Ketik *!daftar Nama | Umur* untuk mendaftar\n╰⬣`
-            }, { quoted: msg });
+        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+        if (!userKey) {
+            return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
         }
 
+        const userData = userDB[userKey];
         const biayaMain = 50000;
-        if (userData.saldo < biayaMain) {
+        if ((Number(userData.saldo) || 0) < biayaMain) {
             return sock.sendMessage(from, {
-                text: `╭──💸 *SALDO KURANG* ──⬣\n│❌ Kamu butuh minimal Rp ${biayaMain.toLocaleString()} untuk bermain slot.\n│💰 Saldo kamu: Rp ${userData.saldo.toLocaleString()}\n╰⬣`
+                text: formatGameCard('💸', 'SALDO KURANG', [
+                    `Butuh minimal *${formatRp(biayaMain)}* untuk bermain slot.`,
+                    `Saldo kamu: *${formatRp(userData.saldo)}*`
+                ])
             }, { quoted: msg });
         }
 
-        const items = ["🍒", "🍋", "🍇", "🍊", "7️⃣"];
-        const spin = () => [0, 0, 0].map(() => items[Math.floor(Math.random() * items.length)]);
-        const hasil = spin();
-        const result = hasil.join(" | ");
+        const items = ['🍒', '🍋', '🍇', '🍊', '7️⃣'];
+        const hasil = [0, 0, 0].map(() => items[Math.floor(Math.random() * items.length)]);
+        const result = `[ ${hasil.join(' | ')} ]`;
 
         userData.saldo -= biayaMain;
 
         const hitung = {};
-        hasil.forEach(icon => {
-            hitung[icon] = (hitung[icon] || 0) + 1;
-        });
+        hasil.forEach(icon => { hitung[icon] = (hitung[icon] || 0) + 1; });
 
         let hadiah = 0;
-        let pesan = "";
-
-        if (hitung["7️⃣"] === 3) {
+        let statusLine = '';
+        if (hitung['7️⃣'] === 3) {
             hadiah = 100000000;
-            pesan = `💎 *SUPER JACKPOT!* 7️⃣ 7️⃣ 7️⃣\n+💰 Rp ${hadiah.toLocaleString()}`;
+            statusLine = `💎 *SUPER JACKPOT!* +${formatRp(hadiah)}`;
         } else if (Object.values(hitung).includes(3)) {
             hadiah = 500000;
-            pesan = `🎉 *JACKPOT!* 3 simbol sama\n+💰 Rp ${hadiah.toLocaleString()}`;
+            statusLine = `🎉 *JACKPOT!* 3 simbol sama · +${formatRp(hadiah)}`;
         } else if (Object.values(hitung).includes(2)) {
             hadiah = 100000;
-            pesan = `✨ *Lumayan!* 2 simbol sama\n+💰 Rp ${hadiah.toLocaleString()}`;
+            statusLine = `✨ *Lumayan!* 2 simbol sama · +${formatRp(hadiah)}`;
         } else {
-            pesan = "😢 *Coba lagi,* belum hoki.";
+            statusLine = '😢 Belum hoki, coba putar lagi!';
         }
 
         userData.saldo += hadiah;
-        userDB[sender] = userData;
         setAllUserData(userDB);
 
         return sock.sendMessage(from, {
-            text: `╭──🎰 *MESIN SLOT* ──⬣\n│${result}\n│${pesan}\n│💰 Saldo Sekarang: Rp ${userData.saldo.toLocaleString()}\n╰⬣`
+            text: formatGameCard('🎰', 'MESIN SLOT', [
+                result,
+                statusLine,
+                `Biaya main: ${formatRp(biayaMain)}`,
+                `Saldo sekarang: *${formatRp(userData.saldo)}*`
+            ])
         }, { quoted: msg });
     }
 
-
     // 💣 !bom
-    if (cmd === "bom") {
+    if (cmd === 'bom') {
         const userDB = getAllUserData();
-        const userData = userDB[sender];
+        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+        if (!userKey) {
+            return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
+        }
 
-        if (!userData) {
+        const userData = userDB[userKey];
+        const roll = Math.random();
+        let lines = [];
+
+        if (roll < 0.4) {
+            const rugi = 15000;
+            userData.saldo = Math.max(0, (Number(userData.saldo) || 0) - rugi);
+            lines = [
+                '💥 *BOOM!* Kamu terkena ledakan!',
+                `Saldo berkurang: *-${formatRp(rugi)}*`,
+                `Sisa saldo: *${formatRp(userData.saldo)}*`
+            ];
+        } else {
+            const bonus = Math.floor(Math.random() * 20000) + 5000;
+            userData.saldo = (Number(userData.saldo) || 0) + bonus;
+            lines = [
+                '🎉 *AMAN!* Bom tidak meledak.',
+                `Bonus didapat: *+${formatRp(bonus)}*`,
+                `Saldo sekarang: *${formatRp(userData.saldo)}*`
+            ];
+        }
+
+        setAllUserData(userDB);
+        return sock.sendMessage(from, {
+            text: formatGameCard('💣', 'MAIN BOM', lines)
+        }, { quoted: msg });
+    }
+
+    // 🎭 !tampar / !cium / !peluk / !pukul
+    if (cmd === 'tampar' || cmd === 'cium' || cmd === 'peluk' || cmd === 'pukul') {
+        const mentioned = getMentionedJid(msg);
+        const targetRaw = mentioned[0] || ctx.participant || '';
+        if (!targetRaw) {
             return sock.sendMessage(from, {
-                text: `╭──🚫 *AKSES DITOLAK* ──⬣\n│❗ Kamu belum terdaftar\n│📌 Ketik *!daftar Nama | Umur* untuk mendaftar\n╰⬣`
+                text: formatGameCard('🎭', 'AKSI SERU', [
+                    'Tag atau reply orang yang ingin kamu target.',
+                    `Contoh: \`!${cmd} @user\``
+                ])
             }, { quoted: msg });
         }
 
-        const hasil = Math.random();
-        let pesan = "";
-        let perubahanSaldo = 0;
+        const attackerJid = senderJid;
+        const targetJid = toCleanJid(targetRaw);
+        const attackerNum = cleanNum(attackerJid);
+        const targetNum = cleanNum(targetJid);
 
-        if (hasil < 0.4) {
-            // 40% meledak → rugi
-            perubahanSaldo = -15000;
-            userData.saldo += perubahanSaldo;
-            pesan = `💣 *BOOM!* Kamu terkena ledakan!\n💸 Saldo berkurang Rp 10.000\n💰 Sisa saldo: Rp ${userData.saldo.toLocaleString()}`;
-        } else {
-            // 60% aman → hadiah acak
-            perubahanSaldo = Math.floor(Math.random() * 20000) + 5000; // 5rb - 25rb
-            userData.saldo += perubahanSaldo;
-            pesan = `🎉 *Selamat!* Bom tidak meledak.\n🎁 Kamu mendapat bonus: Rp ${perubahanSaldo.toLocaleString()}\n💰 Saldo sekarang: Rp ${userData.saldo.toLocaleString()}`;
-        }
-
-        userDB[sender] = userData;
-        setAllUserData(userDB);
-
-        return sock.sendMessage(from, {
-            text: `╭──💣 *BOM!* ──⬣\n│${pesan}\n╰⬣`
-        }, { quoted: msg });
-    }
-
-    if (cmd === "tampar" || cmd === "cium" || cmd === "peluk" || cmd === "pukul") {
-
-        const mentioned = getMentionedJid(msg)
-        const isGroup = from.endsWith('@g.us')
-
-        const participant = isGroup
-            ? (msg.key.participant || msg.participant || sender)
-            : sender
-
-        if (!mentioned || mentioned.length === 0) {
+        if (attackerNum === targetNum) {
             return sock.sendMessage(from, {
-                text: "❗ Tag orang yang ingin kamu target."
-            }, { quoted: msg })
+                text: formatGameCard('😅', 'AKSI SERU', ['Masa iya menyerang diri sendiri? Tag orang lain ya!'])
+            }, { quoted: msg });
         }
-
-        const attacker = participant.split(':')[0]
-        const target = mentioned[0]
-
-        const attackerNum = attacker.split("@")[0]
-        const targetNum = target.split("@")[0]
 
         const actions = {
-            tampar: "🖐️ menampar",
-            cium: "😘 berhasil mencuri ciuman",
-            peluk: "🤗 memeluk",
-            pukul: "👊 memukul"
-        }
-
-        const actionText = actions[cmd]
-        let modeTitle = "⚔️ MODE SERANGAN"
-        let evadeText = "menghindari serangan!"
-        let successTitle = "⚔️ SERANGAN BERHASIL"
-        let successDesc = "😵 Target tidak sempat menghindar!"
-
-        if (cmd === "cium") {
-            modeTitle = "💖 MODE ROMANTIS"
-            evadeText = "menghindari ciuman!"
-            successTitle = "💘 CIUMAN BERHASIL"
-            successDesc = "😳 Target tidak sempat menghindar!"
-        }
-
-        if (cmd === "peluk") {
-            modeTitle = "🤗 MODE KEHANGATAN"
-            evadeText = "menghindari pelukan!"
-            successTitle = "🤗 PELUKAN BERHASIL"
-            successDesc = "😊 Target tidak sempat kabur!"
-        }
+            tampar: { verb: 'menampar', title: 'MODE SERANGAN', evade: 'menghindari tamparan', okTitle: 'TAMPARAN KENA!', okDesc: '😵 Target telat menghindar!' },
+            cium: { verb: 'mencuri ciuman dari', title: 'MODE ROMANTIS', evade: 'menghindari ciuman', okTitle: 'CIUMAN BERHASIL!', okDesc: '😳 Target salah tingkah nggak sempat menghindar!' },
+            peluk: { verb: 'memeluk', title: 'MODE KEHANGATAN', evade: 'menghindari pelukan', okTitle: 'PELUKAN BERHASIL!', okDesc: '🤗 Target pasrah dipeluk erat!' },
+            pukul: { verb: 'memukul', title: 'MODE SERANGAN', evade: 'menghindari pukulan', okTitle: 'PUKULAN KENA!', okDesc: '😵 Target kena telak!' }
+        };
+        const act = actions[cmd];
 
         const sent = await sock.sendMessage(from, {
-            text: `╭═══〔 🎭 *FUN REACTION* 〕═══⬣
-┃ ${modeTitle}
-┃
-┃ 👤 Pelaku  : @${attackerNum}
-┃ 🎯 Target  : @${targetNum}
-┃
-┃ ${actionText.toUpperCase()}
-┃
-┃ ⏳ Target punya *15 detik*
-┃ untuk ${evadeText}
-┃
-┃ 💬 Balas pesan ini dengan:
-┃ *eits tidak kena*
-╰════════════════════⬣
-`,
-            mentions: [attacker, target]
-        }, { quoted: msg })
+            text: formatGameCard('🎭', act.title, [
+                `@${attackerNum} mencoba ${act.verb} @${targetNum}!`,
+                `Waktu menghindar: *15 detik*`,
+                `Reply pesan ini dengan *\`eits tidak kena\`* untuk ${act.evade}.`
+            ]),
+            mentions: [attackerJid, targetJid].filter(Boolean)
+        }, { quoted: msg });
 
-        const targetNumber = target.split("@")[0]
+        const sessionKey = `${from}:${targetNum}`;
+        if (attackSessions.has(sessionKey)) {
+            clearTimeout(attackSessions.get(sessionKey).timer);
+        }
 
-        attackSessions.set(targetNumber, {
-            attacker,
-            target,
-            actionText,
+        const timer = setTimeout(async () => {
+            const session = attackSessions.get(sessionKey);
+            if (!session || session.msgId !== sent?.key?.id) return;
+            attackSessions.delete(sessionKey);
+
+            try {
+                await sock.sendMessage(from, {
+                    text: formatGameCard('💥', act.okTitle, [
+                        `@${session.attackerNum} berhasil ${act.verb} @${session.targetNum}.`,
+                        act.okDesc
+                    ]),
+                    mentions: [session.attackerJid, session.targetJid].filter(Boolean)
+                });
+            } catch {}
+        }, 15000);
+        if (typeof timer.unref === 'function') timer.unref();
+
+        attackSessions.set(sessionKey, {
+            attackerNum,
+            attackerJid,
+            targetNum,
+            targetJid,
             chat: from,
-            msgId: sent.key.id
-        })
-
-        setTimeout(async () => {
-
-            const targetNumber = target.split("@")[0]
-            const session = attackSessions.get(targetNumber)
-            if (!session) return
-
-            for (let i = 3; i >= 1; i--) {
-                await sock.sendMessage(from, { text: `⏳ ${i}...` })
-                await new Promise(r => setTimeout(r, 1000))
-            }
-
-            const a = session.attacker.split("@")[0]
-            const t = session.target.split("@")[0]
-
-            await sock.sendMessage(from, {
-                text: `
-💥 *TERLAMBAT!*
-
-╭═══〔 🎭 *FUN REACTION* 〕═══⬣
-┃ ${successTitle}
-┃
-┃ 👤 Pelaku : @${a}
-┃ 🎯 Target : @${t}
-┃
-┃ ${session.actionText}
-┃
-┃ ${successDesc}
-╰════════════════════⬣
-`,
-                mentions: [session.attacker, session.target]
-            })
-
-            attackSessions.delete(targetNumber)
-
-        }, 15000)
+            msgId: sent?.key?.id,
+            timer
+        });
+        return;
     }
 
-    const replyId =
-        msg.message?.extendedTextMessage?.contextInfo?.stanzaId ||
-        msg.message?.conversation?.contextInfo?.stanzaId
-
-    if (replyId && text?.toLowerCase() === "eits tidak kena") {
-
-        const senderNumber = sender.split("@")[0]
-        const session = attackSessions.get(senderNumber)
-        if (!session) return
-
-        if (replyId !== session.msgId) return
-
-        attackSessions.delete(senderNumber)
-
-        const a = session.attacker.split("@")[0]
-        const t = session.target.split("@")[0]
-
-        await sock.sendMessage(from, {
-            text: `😎 *BERHASIL MENGHINDAR!*
-
-@${t} berhasil menghindari serangan @${a}!`,
-            mentions: [session.attacker, session.target]
-        }, { quoted: msg })
+    const replyId = ctx?.stanzaId;
+    if (replyId && text.trim().toLowerCase() === 'eits tidak kena') {
+        const sessionKey = `${from}:${senderNum}`;
+        const session = attackSessions.get(sessionKey);
+        if (session && replyId === session.msgId) {
+            clearTimeout(session.timer);
+            attackSessions.delete(sessionKey);
+            return sock.sendMessage(from, {
+                text: formatGameCard('😎', 'BERHASIL MENGHINDAR!', [
+                    `@${session.targetNum} sukses menghindar dari @${session.attackerNum}!`
+                ]),
+                mentions: [session.attackerJid, session.targetJid].filter(Boolean)
+            }, { quoted: msg });
+        }
     }
 
     // 🧠 !fam100
-    if (cmd === "fam100") {
+    if (cmd === 'fam100') {
+        const item = FAM100_QUESTIONS[Math.floor(Math.random() * FAM100_QUESTIONS.length)];
         return sock.sendMessage(from, {
-            text: `╭──🧠 *FAM 100* ──⬣\n│Pertanyaan: Sebutkan sesuatu yang bisa dibuka!\n╰⬣`,
+            text: formatGameCard('🧠', 'FAM 100', [
+                item.q,
+                '',
+                `Ayo diskusikan bareng grup!`,
+                `Contoh jawaban: _${item.hint}_`
+            ])
         }, { quoted: msg });
     }
 
     // 🎲 !kocok
-    if (cmd === "kocok") {
+    if (cmd === 'kocok') {
         const userDB = getAllUserData();
-        const userData = userDB[sender];
-
-        if (!userData) {
-            return sock.sendMessage(from, {
-                text: `╭──🚫 *AKSES DITOLAK* ──⬣\n│❗ Kamu belum terdaftar\n│📌 Ketik *!daftar Nama | Umur* untuk mendaftar\n╰⬣`
-            }, { quoted: msg });
+        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+        if (!userKey) {
+            return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
         }
 
+        const userData = userDB[userKey];
         const biayaMain = 5000;
-        if (userData.saldo < biayaMain) {
+        if ((Number(userData.saldo) || 0) < biayaMain) {
             return sock.sendMessage(from, {
-                text: `╭──💸 *SALDO TIDAK CUKUP* ──⬣\n│💰 Butuh saldo minimal Rp 5.000 untuk main\n│💼 Saldo kamu: Rp ${userData.saldo.toLocaleString()}\n╰⬣`
+                text: formatGameCard('💸', 'SALDO KURANG', [
+                    `Butuh minimal *${formatRp(biayaMain)}* untuk main.`,
+                    `Saldo kamu: *${formatRp(userData.saldo)}*`
+                ])
             }, { quoted: msg });
         }
 
         userData.saldo -= biayaMain;
-
         const angka = Math.floor(Math.random() * 100) + 1;
-        let pesan = `│🎲 Kamu dapat angka: *${angka}*\n│💸 Biaya main: Rp 5.000`;
+        const lines = [
+            `Angka keluar: *${angka}* / 100`,
+            `Biaya main: ${formatRp(biayaMain)}`
+        ];
 
         if (angka >= 80) {
-            const hadiah = Math.floor(Math.random() * 40000) + 10000; // 10rb - 50rb
+            const hadiah = Math.floor(Math.random() * 40000) + 10000;
             userData.saldo += hadiah;
-            pesan += `\n│🎉 Selamat! Kamu menang dan dapat bonus Rp ${hadiah.toLocaleString()}`;
+            lines.push(`🎉 *MENANG!* Bonus *+${formatRp(hadiah)}*`);
         } else {
-            pesan += `\n│😢 Sayang sekali, belum beruntung kali ini.`;
+            lines.push('😢 Belum beruntung (butuh angka ≥ 80).');
         }
-
+        lines.push(`Saldo sekarang: *${formatRp(userData.saldo)}*`);
         setAllUserData(userDB);
 
         return sock.sendMessage(from, {
-            text: `╭──🎲 *KOCOK ANGKA* ──⬣\n│${pesan}\n│💼 Saldo sekarang: Rp ${userData.saldo.toLocaleString()}\n╰⬣`
+            text: formatGameCard('🎲', 'KOCOK ANGKA', lines)
         }, { quoted: msg });
     }
 
-    // ================= SAMBUNG KATA GAME =================
-
-    // simpan session
-    const acakSessions = new Map();
-
-    // random word
-    function getRandomWord(words) {
-        const word = words[Math.floor(Math.random() * words.length)];
-        const shuffled = word.split("").sort(() => Math.random() - 0.5).join("");
-        return { word, shuffled };
-    }
-    if (cmd === "sk") {
+    // ================= SUSUN KATA (!sk / !sambungkata) =================
+    const skKey = `${from}:${senderNum}`;
+    if (cmd === 'sk' || cmd === 'sambungkata' || cmd === 'susunkata') {
         const userDB = getAllUserData();
-        const userData = userDB[sender];
+        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+        if (!userKey) {
+            return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
+        }
 
-        if (!userData) return sock.sendMessage(from, { text: "⚠️ Kamu belum terdaftar", quoted: msg });
+        const userData = userDB[userKey];
         const biayaMain = 2000;
-        if (userData.saldo < biayaMain) return sock.sendMessage(from, { text: "⚠️ Saldo tidak cukup", quoted: msg });
+        if ((Number(userData.saldo) || 0) < biayaMain) {
+            return sock.sendMessage(from, {
+                text: formatGameCard('💸', 'SALDO KURANG', [
+                    `Butuh minimal *${formatRp(biayaMain)}* untuk bermain Susun Kata.`,
+                    `Saldo kamu: *${formatRp(userData.saldo)}*`
+                ])
+            }, { quoted: msg });
+        }
 
-        // Kurangi saldo
         userData.saldo -= biayaMain;
         setAllUserData(userDB);
 
-        // Kata-kata
-        const words = [
-            "botak", "komputer", "internet", "program", "javascript", "keyboard", "monitor", "server", "database", "terminal",
-            "printer", "router", "modem", "browser", "website", "hosting", "domain", "coding", "developer", "frontend",
-            "backend", "framework", "library", "software", "hardware", "algorithm", "variable", "function", "object", "array",
-            "string", "boolean", "integer", "compile", "execute", "debug", "syntax", "network", "protocol", "firewall",
-            "linux", "windows", "android", "ios", "github", "gitlab", "repository", "commit", "branch", "merge",
+        const word = SUSUN_KATA_WORDS[Math.floor(Math.random() * SUSUN_KATA_WORDS.length)];
+        const shuffled = scrambleWord(word);
 
-            "sekolah", "kampus", "belajar", "buku", "pensil", "penghapus", "kelas", "guruku", "murid", "ujian",
-            "pelajaran", "matematika", "biologi", "fisika", "kimia", "sejarah", "geografi", "bahasa", "perpustakaan", "rapor",
-            "guru", "siswa", "jadwal", "pelajar", "praktikum", "materi", "catatan", "diskusi", "tugas", "kuliah",
-            "skripsi", "dosen", "seminar", "absensi", "nilai", "ijazah", "wisuda", "akademik", "pendidikan", "literasi",
-
-            "kucing", "anjing", "burung", "ikan", "gajah", "harimau", "singa", "jerapah", "kambing", "kuda",
-            "ayam", "bebek", "monyet", "panda", "serigala", "ular", "katak", "elang", "hiu", "paus",
-            "badak", "zebra", "koala", "kanguru", "rakun", "rusa", "bison", "iguana", "tokek", "belut",
-            "udang", "kepiting", "cumi", "gurita", "pari", "lumba", "pausbiru", "rajawali", "merpati", "kakatua",
-
-            "nasi", "bakso", "sate", "mieayam", "rendang", "gudeg", "soto", "pecel", "ketoprak", "martabak",
-            "roti", "donat", "pizza", "burger", "spageti", "omelet", "pancake", "coklat", "keju", "mentega",
-            "sosis", "nugget", "biskuit", "wafer", "sirup", "kopi", "teh", "susu", "yogurt", "eskrim",
-            "lontong", "ketupat", "opor", "tongseng", "rawon", "pempek", "siomay", "batagor", "cilok", "cireng",
-
-            "jakarta", "bandung", "surabaya", "makassar", "medan", "yogyakarta", "semarang", "malang", "palembang", "balikpapan",
-            "papua", "kalimantan", "sulawesi", "sumatera", "bali", "lombok", "ambon", "manado", "kupang", "pontianak",
-            "aceh", "lampung", "bengkulu", "jambi", "padang", "bogor", "depok", "tangerang", "bekasi", "cirebon",
-
-            "mobil", "motor", "sepeda", "pesawat", "kereta", "kapal", "truk", "bus", "taksi", "helikopter",
-            "skuter", "perahu", "roket", "drone", "ambulans", "bajaj", "delman", "becak", "submarine", "pickup",
-            "minibus", "sedan", "limosin", "traktor", "buldozer", "forklift", "skateboard", "hoverboard", "sepatu", "roller",
-
-            "hujan", "petir", "angin", "badai", "awan", "panas", "dingin", "salju", "pelangi", "kabut",
-            "cuaca", "iklim", "musim", "kemarau", "tornado", "topan", "gelombang", "banjir", "longsor", "gerimis",
-            "kabuttebal", "petirmalam", "anginkencang", "langitbiru", "langitcerah", "awanputih", "awanabu", "sinarmentari",
-
-            "rumah", "gedung", "kantor", "hotel", "restoran", "warung", "toko", "pasar", "mall", "bandara",
-            "pelabuhan", "jembatan", "jalan", "gang", "taman", "lapangan", "stadion", "museum", "bioskop", "teater",
-            "perpustakaan", "kampusbesar", "kantorpos", "rumahsakit", "puskesmas", "apartemen", "asrama", "balai", "aula",
-
-            "musik", "lagu", "gitar", "drum", "piano", "biola", "saxophone", "trompet", "konser", "album",
-            "melodi", "irama", "lirik", "penyanyi", "band", "orchestra", "genre", "pop", "rock", "dangdut",
-            "jazz", "metal", "hiphop", "reggae", "remix", "djmusik", "soundtrack", "studio", "produser", "komposer",
-
-            "film", "aktor", "aktris", "sutradara", "kamera", "studio", "naskah", "adegan", "trailer", "bioskop",
-            "komedi", "drama", "horor", "aksi", "fantasi", "animasi", "dokumenter", "serial", "episode", "produksi",
-            "editing", "sinematografi", "proyektor", "layarlebar", "casting", "audisi", "premiere", "sinopsis", "subtitle",
-
-            "bola", "basket", "voli", "tenis", "badminton", "renang", "lari", "sepatu", "stadion", "turnamen",
-            "olahraga", "juara", "medali", "pelatih", "timnas", "penyerang", "bek", "kiper", "kapten", "wasit",
-            "liga", "klub", "transfer", "dribble", "shooting", "passing", "tackle", "strategi", "pertahanan", "serangan",
-
-            "matahari", "bulan", "bintang", "planet", "galaksi", "meteor", "asteroid", "komet", "orbit", "gravitasi",
-            "teleskop", "astronomi", "kosmos", "nebula", "supernova", "saturnus", "venus", "mars", "merkurius", "uranus",
-
-            "merah", "biru", "kuning", "hijau", "ungu", "jingga", "coklat", "hitam", "putih", "abuabu",
-            "emas", "perak", "tembaga", "perunggu", "magenta", "cyan", "navy", "maroon", "turkis", "indigo",
-
-            "pagi", "siang", "sore", "malam", "subuh", "senja", "dinihari", "tengahhari", "petang", "larut",
-            "detik", "menit", "jam", "hari", "minggu", "bulan", "tahun", "dekade", "abad", "milinium",
-
-            "teman", "sahabat", "keluarga", "ayah", "ibu", "kakak", "adik", "paman", "bibi", "sepupu",
-            "kakek", "nenek", "tetangga", "kenalan", "rekan", "partner", "mentor", "murid", "guru", "pemimpin"
-        ];
-
-        // Random kata pertama
-        const word = words[Math.floor(Math.random() * words.length)];
-        const shuffled = word.split("").sort(() => Math.random() - 0.5).join("");
-
-        // Simpan session user
-        acakSessions.set(sender, {
+        acakSessions.set(skKey, {
+            userKey,
             jawaban: word.toUpperCase(),
             chat: from,
             ronde: 1,
@@ -533,94 +612,134 @@ export const funCommands = async (sock, msg, from, sender, cmd, args, getName) =
         });
 
         return sock.sendMessage(from, {
-            text: `╭──🧠 *SUSUN KATA* ──⬣
-│ 🔤 ${shuffled.toUpperCase()}
-│ 💰 Hadiah tiap ronde: Rp 5.000
-│ 💡 Ketik *!clue* untuk petunjuk (maks 3x)
-│ ❤️ Nyawa: 3
-╰⬣`,
-            mentions: [sender]
+            text: formatGameCard('🧩', 'SUSUN KATA · RONDE 1/10', [
+                `Huruf acak: *${shuffled.toUpperCase().split('').join(' ')}*`,
+                `Hadiah tiap ronde: *${formatRp(5000)}*`,
+                'Nyawa: ❤️❤️❤️',
+                '',
+                'Ketik jawabannya langsung (tanpa prefix).',
+                'Bantuan: `!clue` · Menyerah: `!nyerah`'
+            ])
         }, { quoted: msg });
     }
 
-    // ======= HANDLER JAWABAN & CLUE =======
-    const session = acakSessions.get(sender);
-    if (session) {
-        const text = (msg.message?.conversation || msg.message?.extendedTextMessage?.text || '').trim().toUpperCase();
+    // ======= HANDLER JAWABAN & CLUE SUSUN KATA =======
+    const session = acakSessions.get(skKey);
+    if (session && session.chat === from) {
+        const trimmed = text.trim();
+        const lowerTrim = trimmed.toLowerCase();
+        const isClueCmd = ['!clue', '.clue', '!cluesk', '.cluesk', 'cluesk', 'clue'].includes(lowerTrim) || cmd === 'cluesk';
+        const isQuitCmd = ['!nyerah', '.nyerah', '!stopsk', '.stopsk', 'nyerah'].includes(lowerTrim) || cmd === 'stopsk';
 
-        // ====== CLUE ======
-        if (text === "!cluesk") {
-            if (session.clueCount >= 3) {
-                return sock.sendMessage(from, { text: "⚠️ Kamu sudah menggunakan 3 clue maksimal!" }, { quoted: msg });
+        if (isQuitCmd) {
+            const ans = session.jawaban;
+            const total = session.totalHadiah;
+            acakSessions.delete(skKey);
+            if (total > 0) {
+                const userDB = getAllUserData();
+                if (userDB[session.userKey]) {
+                    userDB[session.userKey].saldo = (Number(userDB[session.userKey].saldo) || 0) + total;
+                    setAllUserData(userDB);
+                }
             }
-            session.clueCount++;
+            return sock.sendMessage(from, {
+                text: formatGameCard('🏳️', 'SUSUN KATA DIHENTIKAN', [
+                    `Jawaban terakhir: *${ans}*`,
+                    total > 0 ? `Total hadiah dicairkan: *${formatRp(total)}*` : 'Belum ada hadiah terkumpul.'
+                ])
+            }, { quoted: msg });
+        }
 
-            // Huruf yang belum terbuka
-            let hiddenIndexes = [];
+        if (isClueCmd) {
+            if (session.clueCount >= 3) {
+                return sock.sendMessage(from, {
+                    text: formatGameCard('💡', 'CLUE HABIS', ['Kamu sudah memakai maksimal 3 clue di ronde ini.'])
+                }, { quoted: msg });
+            }
+            const hiddenIndexes = [];
             for (let i = 0; i < session.jawaban.length; i++) {
                 if (!session.revealedIndexes.includes(i)) hiddenIndexes.push(i);
             }
             if (hiddenIndexes.length === 0) return;
 
-            const newIndex = hiddenIndexes[Math.floor(Math.random() * hiddenIndexes.length)];
-            session.revealedIndexes.push(newIndex);
+            session.clueCount++;
+            session.revealedIndexes.push(hiddenIndexes[Math.floor(Math.random() * hiddenIndexes.length)]);
+            const clueText = session.jawaban
+                .split('')
+                .map((ch, i) => (session.revealedIndexes.includes(i) ? ch : '_'))
+                .join(' ');
 
-            let clueText = "";
-            for (let i = 0; i < session.jawaban.length; i++) {
-                clueText += session.revealedIndexes.includes(i) ? session.jawaban[i] : "_ ";
-            }
-
-            return sock.sendMessage(from, { text: `💡 Clue ${session.clueCount}/3: ${clueText}` }, { quoted: msg });
+            return sock.sendMessage(from, {
+                text: formatGameCard('💡', `CLUE ${session.clueCount}/3`, [`Petunjuk: *${clueText}*`])
+            }, { quoted: msg });
         }
 
-        // ====== CEK JAWABAN ======
-        if (text.replace(/\s+/g, '') === session.jawaban) {
+        // Abaikan command lain agar nyawa tidak berkurang saat pakai fitur lain
+        if (!trimmed || /^[!.\/#]/.test(trimmed)) return;
+
+        if (trimmed.toUpperCase().replace(/\s+/g, '') === session.jawaban) {
             session.totalHadiah += session.hadiahPerRonde;
 
-            // Ronde berikutnya
             if (session.ronde >= 10) {
-                // Game selesai
                 const userDB = getAllUserData();
-                const userData = userDB[sender];
-                userData.saldo += session.totalHadiah;
-                setAllUserData(userDB);
-                acakSessions.delete(sender);
+                let saldoNow = 0;
+                if (userDB[session.userKey]) {
+                    userDB[session.userKey].saldo = (Number(userDB[session.userKey].saldo) || 0) + session.totalHadiah;
+                    saldoNow = userDB[session.userKey].saldo;
+                    setAllUserData(userDB);
+                }
+                acakSessions.delete(skKey);
 
                 return sock.sendMessage(from, {
-                    text: `🎉 Game selesai!\n💰 Total hadiah: Rp ${session.totalHadiah.toLocaleString()}\nSaldo sekarang: Rp ${userData.saldo.toLocaleString()}`,
-                    mentions: [sender]
-                }, { quoted: msg });
-            } else {
-                // Lanjut ronde baru
-                session.ronde++;
-                session.clueCount = 0;
-                session.revealedIndexes = [];
-                const newWord = words[Math.floor(Math.random() * words.length)];
-                session.jawaban = newWord.toUpperCase();
-                const shuffled = newWord.split("").sort(() => Math.random() - 0.5).join("");
-
-                return sock.sendMessage(from, {
-                    text: `🔄 Ronde ${session.ronde}/10
-╭──🧠 *SUSUN KATA* ──⬣
-│ 🔤 ${shuffled.toUpperCase()}
-│ 💰 Hadiah tiap ronde: Rp 5.000
-│ ❤️ Nyawa: ${session.nyawa}
-╰⬣`,
-                    mentions: [sender]
+                    text: formatGameCard('🎉', 'SUSUN KATA SELESAI!', [
+                        'Hebat! Kamu menyelesaikan semua 10 ronde.',
+                        `Total hadiah: *+${formatRp(session.totalHadiah)}*`,
+                        `Saldo sekarang: *${formatRp(saldoNow)}*`
+                    ])
                 }, { quoted: msg });
             }
+
+            session.ronde++;
+            session.clueCount = 0;
+            session.revealedIndexes = [];
+            const newWord = SUSUN_KATA_WORDS[Math.floor(Math.random() * SUSUN_KATA_WORDS.length)];
+            session.jawaban = newWord.toUpperCase();
+            const shuffled = scrambleWord(newWord);
+
+            return sock.sendMessage(from, {
+                text: formatGameCard('✅', `BENAR! LANJUT RONDE ${session.ronde}/10`, [
+                    `Huruf acak: *${shuffled.toUpperCase().split('').join(' ')}*`,
+                    `Tabungan hadiah: *${formatRp(session.totalHadiah)}*`,
+                    `Nyawa: ${'❤️'.repeat(session.nyawa)}`
+                ])
+            }, { quoted: msg });
         } else {
-            // Jawaban salah
             session.nyawa--;
             if (session.nyawa <= 0) {
+                const ans = session.jawaban;
+                const total = session.totalHadiah;
+                acakSessions.delete(skKey);
+                if (total > 0) {
+                    const userDB = getAllUserData();
+                    if (userDB[session.userKey]) {
+                        userDB[session.userKey].saldo = (Number(userDB[session.userKey].saldo) || 0) + total;
+                        setAllUserData(userDB);
+                    }
+                }
                 return sock.sendMessage(from, {
-                    text: `❌ Salah! Nyawa habis. Kamu tidak bisa menjawab ronde ini lagi. Ketik *!sambungkata* untuk mulai game baru dan nyawa kembali 3.`
-                }, { quoted: msg });
-            } else {
-                return sock.sendMessage(from, {
-                    text: `❌ Salah! Nyawa tersisa: ${session.nyawa}`
+                    text: formatGameCard('💔', 'NYAWA HABIS', [
+                        `Jawaban yang benar: *${ans}*`,
+                        total > 0 ? `Hadiah tersimpan: *+${formatRp(total)}*` : 'Belum ada hadiah terkumpul.',
+                        'Ketik `!sk` untuk main lagi!'
+                    ])
                 }, { quoted: msg });
             }
+            return sock.sendMessage(from, {
+                text: formatGameCard('❌', 'JAWABAN SALAH', [
+                    `Coba lagi! Nyawa tersisa: ${'❤️'.repeat(session.nyawa)} (${session.nyawa}/3)`,
+                    'Butuh bantuan? Ketik `!clue` · Menyerah: `!nyerah`'
+                ])
+            }, { quoted: msg });
         }
     }
    
@@ -751,7 +870,11 @@ export const funCommands = async (sock, msg, from, sender, cmd, args, getName) =
             "Siapa yang kamu benci tapi gak bisa jauh darinya?",
             "Apa yang kamu harap gak pernah berubah dari dirimu?"
         ];
-        return sock.sendMessage(from, { text: `╭──🗣️ *TRUTH* ──⬣\n│${list[Math.floor(Math.random() * list.length)]}\n╰⬣` }, { quoted: msg });
+        return sock.sendMessage(from, {
+            text: formatGameCard('🗣️', 'TRUTH', [
+                list[Math.floor(Math.random() * list.length)]
+            ])
+        }, { quoted: msg });
     }
 
     // 😈 !dare
@@ -860,7 +983,11 @@ export const funCommands = async (sock, msg, from, sender, cmd, args, getName) =
             "Ketik ulang puisi cinta dari Google",
             "Chat 5 orang dan bilang ‘Aku butuh teman bicara’"
         ];
-        return sock.sendMessage(from, { text: `╭──🎯 *DARE* ──⬣\n│${list[Math.floor(Math.random() * list.length)]}\n╰⬣` }, { quoted: msg });
+        return sock.sendMessage(from, {
+            text: formatGameCard('🎯', 'DARE', [
+                list[Math.floor(Math.random() * list.length)]
+            ])
+        }, { quoted: msg });
     }
 
     // 🐚 !mister
@@ -898,31 +1025,14 @@ export const funCommands = async (sock, msg, from, sender, cmd, args, getName) =
             "Fokus ke diri sendiri", "Lanjutkan perjuangan", "Sabar adalah kunci", "Jawaban ada di kopi",
         ];
 
-        const rawText =
-            msg.message?.conversation ||
-            msg.message?.extendedTextMessage?.text ||
-            msg.message?.imageMessage?.caption ||
-            msg.message?.videoMessage?.caption ||
-            '';
-
-        // Ambil pertanyaan dari teks setelah command
-        const pertanyaan = rawText.replace(/^(!|\/)?mister\s*/i, '').trim() || 'Tidak ada pertanyaan';
-
-        // Ambil target yang di-mention
-        let target = msg.mentionedJid?.[0];
-        if (!target) {
-            const match = rawText.match(/@(\d{10,15})/); // manual tag
-            if (match) target = `${match[1]}@s.whatsapp.net`;
-        }
-
-        // Fallback ke pengirim
-        target = target || (msg.key.participant || msg.key.remoteJid);
-        const tag = '@' + target.replace('@s.whatsapp.net', '');
+        const pertanyaan = text.replace(/^[!.\/#]?mister\s*/i, '').trim() || 'Pertanyaan rahasia';
         const hasil = jawab[Math.floor(Math.random() * jawab.length)];
 
         return sock.sendMessage(from, {
-            text: `╭──🤖 *Tanya aku* ──⬣\n│ ${hasil}\n╰⬣`,
-            mentions: [target]
+            text: formatGameCard('🐚', 'KERANG AJAIB', [
+                `Pertanyaan: _${pertanyaan}_`,
+                `Jawaban: *${hasil}*`
+            ])
         }, { quoted: msg });
     }
 
@@ -1002,23 +1112,25 @@ export const funCommands = async (sock, msg, from, sender, cmd, args, getName) =
             "Lucu sih… tapi tragis.",
         ];
         if (!target) {
-            const match = text.match(/@(\d{10,15})/); // cek manual @628xxxxxx
-            if (match) {
-                target = `${match[1]}@s.whatsapp.net`;
-            }
+            const match = text.match(/@(\d{8,16})/);
+            if (match) target = `${match[1]}@s.whatsapp.net`;
         }
-
         if (!target) {
             return sock.sendMessage(from, {
-                text: '❗ Tag seseorang untuk di-roast, contoh: *!roast @kontak*',
+                text: formatGameCard('🔥', 'ROASTING', [
+                    'Tag atau reply seseorang untuk di-roast.',
+                    'Contoh: `!roast @user`'
+                ])
             }, { quoted: msg });
         }
 
+        const targetJid = toCleanJid(target);
         const pick = list[Math.floor(Math.random() * list.length)];
-
         return sock.sendMessage(from, {
-            text: `╭──🔥 *ROAST* ──⬣\n> @${target.split('@')[0]} ${pick}\n╰⬣`,
-            mentions: [target]
+            text: formatGameCard('🔥', 'ROASTING', [
+                `@${cleanNum(targetJid)}, ${pick}`
+            ]),
+            mentions: [targetJid]
         }, { quoted: msg });
     }
 
@@ -1129,164 +1241,108 @@ export const funCommands = async (sock, msg, from, sender, cmd, args, getName) =
             "Hari ini akan tersenyum, meski gak tahu alasannya."
         ];
 
-        // Ambil target dari mention atau teks manual
-        let target = msg.mentionedJid?.[0];
-        const text = msg.message?.conversation || msg.message?.extendedTextMessage?.text || '';
         if (!target) {
-            const match = text.match(/@(\d{10,15})/); // manual: @628xxxx
-            if (match) {
-                target = `${match[1]}@s.whatsapp.net`;
-            }
+            const match = text.match(/@(\d{8,16})/);
+            if (match) target = `${match[1]}@s.whatsapp.net`;
         }
-
-        // Fallback jika tidak ada target
-        if (!target) {
-            return sock.sendMessage(from, {
-                text: '❗ Tag seseorang untuk diramal, contoh: *!ramal @kontak*',
-            }, { quoted: msg });
-        }
-
-        const tag = '@' + target.replace('@s.whatsapp.net', '');
-        const hasil = ramalan[Math.floor(Math.random() * ramalan.length)].replace(/@user/g, tag);
+        const targetJid = toCleanJid(target || senderJid);
+        const targetNum = cleanNum(targetJid);
+        const hasil = ramalan[Math.floor(Math.random() * ramalan.length)].replace(/@user/g, `@${targetNum}`);
 
         return sock.sendMessage(from, {
-            text: `╭──🔮 *RAMALAN* ──⬣\n> ${hasil}\n╰⬣`,
-            mentions: [target]
+            text: formatGameCard('🔮', 'RAMALAN HARI INI', [
+                `Untuk: @${targetNum}`,
+                hasil
+            ]),
+            mentions: [targetJid]
         }, { quoted: msg });
     }
-}
+};
+
 export const whoamiCommand = async (sock, msg, from) => {
-    const quoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-    const isQuotedBot = quoted && (
-        quoted?.conversation?.startsWith('╭──🤖 STEVIA SYSTEM ONLINE') ||
-        quoted?.extendedTextMessage?.text?.startsWith('╭──🤖 STEVIA SYSTEM ONLINE')
-    );
-
-    if (!quoted) {
-        return sock.sendMessage(from, {
-            text: `╭──🤖 STEVIA SYSTEM ONLINE ──⬣
-│❌ Untuk memulai *!whoami*, balas pesan dari bot.
-╰⬣`
-        }, { quoted: msg });
-    }
-
-    if (!isQuotedBot) {
-        return sock.sendMessage(from, {
-            text: `╭──🤖 STEVIA SYSTEM ONLINE ──⬣
-│📌 Pastikan kamu *reply* pesan yang dikirim oleh bot.
-╰⬣`
-        }, { quoted: msg });
-    }
-
-    const questions = [
-        "Aku berwarna kuning, sering dipakai di jalan, siapa aku?",
-        "Aku punya sayap tapi tidak terbang, siapa aku?",
-        "Aku manis dan disukai semut, siapa aku?",
-        "Aku sering dipakai saat hujan, siapa aku?",
-        "Aku bulat dan dipakai main kaki, siapa aku?"
-    ];
-    const question = questions[Math.floor(Math.random() * questions.length)];
-
+    const pick = WHOAMI_RIDDLES[Math.floor(Math.random() * WHOAMI_RIDDLES.length)];
     return sock.sendMessage(from, {
-        text: `╭──🤖 STEVIA SYSTEM ONLINE ──⬣
-│🤔 *Siapa aku?*
-│📍 ${question}
-│✏️ Jawab dengan mereply pesan ini.
-╰⬣`
+        text: formatGameCard('🤔', 'TEBAK SIAPA AKU', [
+            pick.q,
+            '',
+            'Balas (reply) pesan ini dengan jawabanmu!',
+            'Hadiah: *Rp 50.000* + *1 Skor*'
+        ])
     }, { quoted: msg });
 };
 
 export const jawabWhoamiCommand = async (sock, msg, from, sender) => {
-    const quoted = msg.message?.extendedTextMessage?.contextInfo?.quotedMessage;
-    const text = msg.message?.conversation || msg.message?.extendedTextMessage?.text || '';
-
-    if (!quoted) return;
+    const ctx = getContextInfo(msg);
+    const quoted = ctx.quotedMessage;
+    const text = getBodyText(msg).trim();
+    if (!quoted || !text) return;
 
     const original = quoted?.extendedTextMessage?.text || quoted?.conversation || '';
-    if (!original.includes('🤔 *Siapa aku?*')) return;
+    if (!original.includes('TEBAK SIAPA AKU') && !original.includes('🤔 *Siapa aku?*')) return;
 
-    const answers = {
-        "Aku berwarna kuning, sering dipakai di jalan, siapa aku?": ["rambu", "rambu lalu lintas"],
-        "Aku punya sayap tapi tidak terbang, siapa aku?": ["ayam", "bebek"],
-        "Aku manis dan disukai semut, siapa aku?": ["gula", "permen", "madu"],
-        "Aku sering dipakai saat hujan, siapa aku?": ["payung", "jas hujan"],
-        "Aku bulat dan dipakai main kaki, siapa aku?": ["bola"]
-    };
+    const matchRiddle = WHOAMI_RIDDLES.find(r => original.includes(r.q));
+    if (!matchRiddle) return;
 
-    let benar = false;
-    let soalDitemukan = '';
+    const lower = text.toLowerCase();
+    const benar = matchRiddle.a.some(ans => lower.includes(ans.toLowerCase()));
 
-    for (const [soal, jawabans] of Object.entries(answers)) {
-        if (original.includes(soal)) {
-            soalDitemukan = soal;
-            for (const j of jawabans) {
-                if (text.toLowerCase().includes(j)) {
-                    benar = true;
-                    break;
-                }
-            }
-            break;
-        }
-    }
-
+    const senderRaw = msg?.key?.participant || msg?.participant || sender || from;
     const userDB = getAllUserData();
-    if (!userDB[sender]) userDB[sender] = { saldo: 0, score: 0 };
+    const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender) || cleanNum(senderRaw);
+    if (!userDB[userKey]) userDB[userKey] = { saldo: 0, score: 0 };
 
     if (benar) {
-        userDB[sender].score += 1;
-        userDB[sender].saldo += 50000;
+        userDB[userKey].score = (Number(userDB[userKey].score) || 0) + 1;
+        userDB[userKey].saldo = (Number(userDB[userKey].saldo) || 0) + 50000;
         setAllUserData(userDB);
 
         return sock.sendMessage(from, {
-            text: `╭──✅ *JAWABAN BENAR* ──⬣
-│🎯 Soal: ${soalDitemukan}
-│🏆 Skor: ${userDB[sender].score}
-│💰 Saldo: Rp ${userDB[sender].saldo.toLocaleString()}
-╰⬣`
-        }, { quoted: msg });
-    } else {
-        return sock.sendMessage(from, {
-            text: `╭──❌ *SALAH!* ──⬣
-│📍 Soal: ${soalDitemukan || 'Tidak ditemukan'}
-│💡 Coba lagi ya!
-╰⬣`
+            text: formatGameCard('✅', 'JAWABAN BENAR!', [
+                `Soal: ${matchRiddle.q}`,
+                `Jawabanmu: *${text}*`,
+                `Hadiah: *+Rp 50.000* · Skor: *${userDB[userKey].score}*`,
+                `Saldo sekarang: *${formatRp(userDB[userKey].saldo)}*`
+            ])
         }, { quoted: msg });
     }
+
+    return sock.sendMessage(from, {
+        text: formatGameCard('❌', 'KURANG TEPAT', [
+            `Jawaban "${text}" belum pas.`,
+            'Coba reply pesan soal dengan tebakan lain ya!'
+        ])
+    }, { quoted: msg });
 };
 
-export const tebakLagu = async (sock, msg, from, sender, cmd, args) => {
-    const isGroup = from.endsWith('@g.us');
-
-    const participant = isGroup
-        ? (msg.key.participant || msg.participant || sender)
-        : sender;
-
-    if (!participant) return;
-
-    // bersihkan JID
-    const jid = participant.split(':')[0];
-    const userNumber = jid.split('@')[0];
+export const tebakLagu = async (sock, msg, from, sender, cmd) => {
+    const senderRaw = msg?.key?.participant || msg?.participant || sender || from;
+    const jid = toCleanJid(senderRaw);
+    const userNumber = cleanNum(senderRaw);
+    if (!userNumber) return;
 
     const userDB = getAllUserData();
-    const userData = userDB[userNumber];
+    const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
 
-    // Hanya cek user terdaftar saat awal ketik !tebaklagu
-    if (cmd === "tebaklagu" && !userData) {
-        return sock.sendMessage(from, {
-            text: `╭──🚫 *AKSES DITOLAK* ──⬣
-│❗ Kamu belum terdaftar
-│📌 Ketik *!daftar Nama | Umur* untuk mendaftar
-╰⬣`
-        }, { quoted: msg });
-    }
+    if (cmd === 'tebaklagu') {
+        if (!userKey) {
+            return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
+        }
 
-    // Saat mulai game
-    if (cmd === "tebaklagu") {
         const folder = './media/audiogm';
-        const files = fs.readdirSync(folder).filter(file => file.endsWith('.mp3'));
+        if (!fs.existsSync(folder)) {
+            return sock.sendMessage(from, {
+                text: formatGameCard('📂', 'FOLDER AUDIO KOSONG', [
+                    `Folder \`${folder}\` belum tersedia di server.`
+                ])
+            }, { quoted: msg });
+        }
+
+        const files = fs.readdirSync(folder).filter(file => file.toLowerCase().endsWith('.mp3'));
         if (files.length < 5) {
             return sock.sendMessage(from, {
-                text: `📂 Lagu kurang dari 5 di folder *${folder}*. Tambah dulu.`
+                text: formatGameCard('📂', 'LAGU KURANG', [
+                    `Minimal butuh 5 file .mp3 di \`${folder}\` (saat ini: ${files.length}).`
+                ])
             }, { quoted: msg });
         }
 
@@ -1295,74 +1351,66 @@ export const tebakLagu = async (sock, msg, from, sender, cmd, args) => {
             score: 0,
             correctCount: 0,
             shuffledSongs: shuffleArray(files),
-            gameParticipants: {}
+            gameParticipants: {},
+            messageId: '',
+            answer: ''
         };
 
         await sock.sendMessage(from, {
-            text: `╭━〔🎵 *Tebak Lagu Dimulai!* 〕━╮
-> 🎧 Total Lagu : 5
-> 🎯 Tujuan     : Tebak judul lagu!
-> 💰 Hadiah     : Rp200.000
-> 📝 Cara Main  : Balas VN dengan judul lagu
-╰━━━━━━━━━━━━━━━━━━━━╯
-🎶 Mengirim lagu pertama...`
+            text: formatGameCard('🎵', 'TEBAK LAGU DIMULAI', [
+                'Total lagu: *5 ronde*',
+                `Hadiah pemenang: *${formatRp(200000)}*`,
+                'Cara main: Balas (reply) VN dengan judul lagu.',
+                'Perintah: `!cluelg` · `!skiplg` · `!stoplg`'
+            ])
         }, { quoted: msg });
 
         return await sendNextLagu(sock, from, msg);
     }
 
-    // Cek jawaban pengguna (reply ke VN)
-    const quotedMsg = msg.message?.extendedTextMessage?.contextInfo;
-    const quoted = quotedMsg?.quotedMessage;
-    const text = msg.message?.conversation || msg.message?.extendedTextMessage?.text || '';
+    const ctx = getContextInfo(msg);
+    const quoted = ctx.quotedMessage;
+    const text = getBodyText(msg).trim();
+    const game = global.tebakLaguMap[from];
 
-    if (
-        quoted &&
-        global.tebakLaguMap[from] &&
-        quotedMsg?.stanzaId === global.tebakLaguMap[from].messageId &&
-        quoted.audioMessage
-    ) {
-        // Hanya cek userData saat dia menjawab
-        if (!userData) {
-            return sock.sendMessage(from, {
-                text: `╭──🚫 *AKSES DITOLAK* ──⬣
-│❗ Kamu belum terdaftar
-│📌 Ketik *!daftar Nama | Umur* untuk mendaftar
-╰⬣`
-            }, { quoted: msg });
+    if (quoted && game && game.messageId && ctx.stanzaId === game.messageId && quoted.audioMessage) {
+        if (!userKey) {
+            return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
         }
-
-        const game = global.tebakLaguMap[from];
 
         if (!game.gameParticipants[userNumber]) {
-            game.gameParticipants[userNumber] = { score: 0, correctCount: 0 };
+            game.gameParticipants[userNumber] = { score: 0, correctCount: 0, jid, userKey };
         }
 
-        if (text.toLowerCase().includes(game.answer)) {
+        const normInput = normalizeAnswer(text);
+        const normAns = normalizeAnswer(game.answer);
+        const isCorrect = normInput.length >= 2 && (normInput === normAns || (normInput.length >= 3 && normAns.includes(normInput)));
+
+        if (isCorrect) {
             game.gameParticipants[userNumber].score += 20;
             game.gameParticipants[userNumber].correctCount += 1;
 
             await sock.sendMessage(from, {
-                text: `╭──✅ *JAWABAN BENAR!* ──⬣
-│🎶 Lagu: ${game.answer}
-│👤 @${userNumber}
-│➕ Poin: +20
-╰⬣`,
+                text: formatGameCard('✅', 'JAWABAN BENAR!', [
+                    `Lagu: *${game.answer}*`,
+                    `Penjawab: @${userNumber}`,
+                    `Poin: *+20* (Total: *${game.gameParticipants[userNumber].score}*)`
+                ]),
                 mentions: [jid]
             }, { quoted: msg });
 
             if (game.stage >= 5) return await finishGame(sock, from, msg);
             game.stage += 1;
             return await sendNextLagu(sock, from, msg);
-        } else {
-            game.gameParticipants[userNumber].score -= 10;
-            return sock.sendMessage(from, {
-                text: `╭──❌ *SALAH!* ──⬣
-│➖ Poin: -10
-│📝 Skor sekarang: ${game.gameParticipants[userNumber].score}
-╰⬣`
-            }, { quoted: msg });
         }
+
+        game.gameParticipants[userNumber].score -= 10;
+        return sock.sendMessage(from, {
+            text: formatGameCard('❌', 'JAWABAN SALAH', [
+                'Poin: *-10*',
+                `Skor kamu sekarang: *${game.gameParticipants[userNumber].score}*`
+            ])
+        }, { quoted: msg });
     }
 };
 
@@ -1373,50 +1421,57 @@ const sendNextLagu = async (sock, from, msg) => {
     const folder = './media/audiogm';
     const currentFile = game.shuffledSongs[game.stage - 1];
     const filePath = path.join(folder, currentFile);
+    const opusPath = path.join(folder, `${path.parse(currentFile).name}.opus`);
 
     let answer = path.parse(currentFile).name;
-    answer = answer.includes(' - ')
-        ? answer.split(' - ')[1].toLowerCase()
-        : answer.toLowerCase();
+    answer = (answer.includes(' - ') ? answer.split(' - ')[1] : answer).trim().toLowerCase();
 
     const instruksiMsg = await sock.sendMessage(from, {
-        text: `🎵 *Sesi ${game.stage}/5*\n↪ Balas VN ini dengan judul lagu.`
+        text: formatGameCard('🎧', `TEBAK LAGU · SESI ${game.stage}/5`, [
+            'Reply Voice Note di bawah ini dengan judul lagu!'
+        ])
     }, { quoted: msg });
 
-    const opusPath = filePath.replace(".mp3", ".opus");
+    const sendAudio = async () => {
+        if (!global.tebakLaguMap[from] || global.tebakLaguMap[from] !== game) return;
+        try {
+            const sentMsg = await sock.sendMessage(from, {
+                audio: fs.readFileSync(opusPath),
+                mimetype: 'audio/ogg; codecs=opus',
+                ptt: true
+            }, { quoted: instruksiMsg });
+            game.answer = answer;
+            game.messageId = sentMsg?.key?.id || '';
+        } catch (err) {
+            console.error('❌ Gagal kirim audio tebaklagu:', err?.message || err);
+        }
+    };
 
-    exec(`ffmpeg -y -i "${filePath}" -vn -c:a libopus -b:a 64k "${opusPath}"`, async (err) => {
+    if (fs.existsSync(opusPath)) {
+        await sendAudio();
+        return;
+    }
 
+    execFile('ffmpeg', ['-y', '-i', filePath, '-vn', '-c:a', 'libopus', '-b:a', '64k', opusPath], async (err) => {
         if (err) {
-            console.log("FFMPEG ERROR:", err);
+            console.error('❌ FFMPEG ERROR:', err?.message || err);
+            await sock.sendMessage(from, {
+                text: formatGameCard('❌', 'GAGAL MEMPROSES LAGU', ['Coba ketik `!skiplg` untuk lanjut ke lagu berikutnya.'])
+            });
             return;
         }
-
-        const sentMsg = await sock.sendMessage(from, {
-            audio: fs.readFileSync(opusPath),
-            mimetype: 'audio/ogg; codecs=opus',
-            ptt: true
-        }, { quoted: instruksiMsg });
-
-        game.answer = answer;
-        game.messageId = sentMsg.key.id;
-
-        console.log(`➡️ Lagu stage ${game.stage} untuk ${from}: Jawaban = ${game.answer}`);
+        await sendAudio();
     });
 };
 
 async function finishGame(sock, from, msg) {
     const game = global.tebakLaguMap[from];
     if (!game) return;
-
     delete global.tebakLaguMap[from];
 
     let winner = null;
     let highest = -Infinity;
-
-    if (!game.gameParticipants) game.gameParticipants = {};
-
-    for (let user in game.gameParticipants) {
+    for (const user in (game.gameParticipants || {})) {
         const p = game.gameParticipants[user];
         if (p.correctCount > 0 && p.score > highest) {
             highest = p.score;
@@ -1426,155 +1481,139 @@ async function finishGame(sock, from, msg) {
 
     if (!winner) {
         return sock.sendMessage(from, {
-            text: `❌ Tidak ada yang berhasil menjawab 😭`
+            text: formatGameCard('⛔', 'TEBAK LAGU SELESAI', [
+                'Tidak ada yang berhasil menjawab 😭'
+            ])
         }, { quoted: msg });
     }
-    const jid = game.gameParticipants[winner].jid || winner;
-    const userNumber = jid.split('@')[0];
+
+    const winnerInfo = game.gameParticipants[winner];
+    const winnerJid = winnerInfo.jid || `${winner}@s.whatsapp.net`;
     const userDB = getAllUserData();
-
-    if (!userDB[winner]) {
-        userDB[winner] = { saldo: 0 };
-    }
-
-    userDB[winner].saldo += 200000;
-
+    const userKey = winnerInfo.userKey || findUserKey(userDB, winnerJid) || winner;
+    if (!userDB[userKey]) userDB[userKey] = { saldo: 0 };
+    userDB[userKey].saldo = (Number(userDB[userKey].saldo) || 0) + 200000;
     setAllUserData(userDB);
 
-    const saldo = userDB[winner].saldo.toLocaleString();
-
-    // nomor user untuk ditampilkan
-
     return sock.sendMessage(from, {
-        text: `╭──🏆 *PERMAINAN SELESAI* ──⬣
-│👑 Pemenang: @${userNumber}
-│🎁 Hadiah: Rp200.000
-│💰 Total Saldo: Rp${saldo}
-╰⬣`,
-        mentions: [`${userNumber}@s.whatsapp.net`]
+        text: formatGameCard('🏆', 'TEBAK LAGU SELESAI', [
+            `Pemenang: @${cleanNum(winnerJid)}`,
+            `Skor akhir: *${winnerInfo.score}* (${winnerInfo.correctCount} benar)`,
+            `Hadiah: *+${formatRp(200000)}*`,
+            `Total saldo: *${formatRp(userDB[userKey].saldo)}*`
+        ]),
+        mentions: [winnerJid]
     }, { quoted: msg });
 }
 
-export const skipLagu = async (sock, msg, from, sender) => {
+export const skipLagu = async (sock, msg, from) => {
     const game = global.tebakLaguMap[from];
     if (!game) {
         return sock.sendMessage(from, {
-            text: `╭──🚫 *TIDAK ADA GAME* ──⬣
-│❌ Tidak ada game *Tebak Lagu* yang sedang berlangsung.
-╰⬣`
+            text: formatGameCard('🚫', 'TIDAK ADA GAME', [
+                'Tidak ada game *Tebak Lagu* yang sedang berlangsung.',
+                'Mulai dengan `!tebaklagu`.'
+            ])
         }, { quoted: msg });
     }
 
+    const prevAnswer = game.answer || '-';
+    game.stage += 1;
+
     await sock.sendMessage(from, {
-        text: `╭──⏭ *SKIP LAGU* ──⬣
-│🎵 Lagu saat ini dilewati!
-│➡️ Mengirim lagu berikutnya...
-╰⬣`
+        text: formatGameCard('⏭️', 'LAGU DILEWATI', [
+            `Jawaban tadi: *${prevAnswer}*`,
+            game.stage > 5 ? 'Menghitung pemenang...' : 'Mengirim lagu berikutnya...'
+        ])
     }, { quoted: msg });
 
-    game.stage += 1;
-    if (game.stage > 5) {
-        return await finishGame(sock, from, msg);
-    }
-
+    if (game.stage > 5) return await finishGame(sock, from, msg);
     return await sendNextLagu(sock, from, msg);
 };
 
-export const clueLagu = async (sock, msg, from, sender) => {
+export const clueLagu = async (sock, msg, from) => {
     const game = global.tebakLaguMap[from];
-    if (!game) {
+    if (!game || !game.answer) {
         return sock.sendMessage(from, {
-            text: `╭──🚫 *TIDAK ADA GAME* ──⬣
-│❌ Tidak ada game *Tebak Lagu* yang sedang berlangsung.
-╰⬣`
+            text: formatGameCard('🚫', 'TIDAK ADA GAME', [
+                'Tidak ada lagu aktif untuk diberi clue.'
+            ])
         }, { quoted: msg });
-    }
-
-    const original = game.answer;
-    const clueChars = original.split('').map(c => (c === ' ' ? ' ' : '_'));
-
-    // ungkapkan sekitar 50% huruf acak
-    let revealCount = Math.ceil(original.replace(/ /g, '').length / 2);
-    while (revealCount > 0) {
-        const idx = Math.floor(Math.random() * original.length);
-        if (original[idx] !== ' ' && clueChars[idx] === '_') {
-            clueChars[idx] = original[idx];
-            revealCount--;
-        }
     }
 
     return sock.sendMessage(from, {
-        text: `╭──💡 *CLUE LAGU* ──⬣
-│🎧 Petunjuk judul lagu:
-│📝 *${clueChars.join('')}*
-╰⬣`
+        text: formatGameCard('💡', 'CLUE LAGU', [
+            `Petunjuk judul: *${buildClueText(game.answer)}*`
+        ])
     }, { quoted: msg });
 };
 
-export const tebakGambar = async (sock, msg, from, sender, cmd, args) => {
-    const isGroup = from.endsWith('@g.us');
+export const tebakGambar = async (sock, msg, from, sender, cmd) => {
+    const senderRaw = msg?.key?.participant || msg?.participant || sender || from;
+    const jid = toCleanJid(senderRaw);
+    const userNumber = cleanNum(senderRaw);
+    if (!userNumber) return;
 
-    const participant = isGroup
-        ? (msg.key.participant || msg.participant || sender)
-        : sender;
-
-    if (!participant) return;
-
-    // bersihkan JID
-    const jid = participant.split(':')[0];
-    const userNumber = jid.split('@')[0];
     const userDB = getAllUserData();
-    const userData = userDB[userNumber];
+    const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
 
-    if (cmd === "tebakgambar" && !userData) {
-        return sock.sendMessage(from, {
-            text: `╭──🚫 *AKSES DITOLAK* ──⬣
-│❗ Kamu belum terdaftar
-│📌 Ketik *!daftar Nama | Umur* untuk mendaftar
-╰⬣`
-        }, { quoted: msg });
-    }
+    if (cmd === 'tebakgambar') {
+        if (!userKey) {
+            return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
+        }
 
-    if (cmd === "tebakgambar") {
         const folder = './media/gambargm';
+        if (!fs.existsSync(folder)) {
+            return sock.sendMessage(from, {
+                text: formatGameCard('📂', 'FOLDER GAMBAR KOSONG', [
+                    `Folder \`${folder}\` belum tersedia di server.`
+                ])
+            }, { quoted: msg });
+        }
+
         const files = fs.readdirSync(folder).filter(file => /\.(png|jpg|jpeg)$/i.test(file));
         if (files.length < 5) {
             return sock.sendMessage(from, {
-                text: `📂 Gambar kurang dari 5 di folder *${folder}*. Tambah dulu.`
+                text: formatGameCard('📂', 'GAMBAR KURANG', [
+                    `Minimal butuh 5 gambar di \`${folder}\` (saat ini: ${files.length}).`
+                ])
             }, { quoted: msg });
+        }
+
+        if (global.tebakGambarMap[from]?.timer) {
+            clearTimeout(global.tebakGambarMap[from].timer);
         }
 
         global.tebakGambarMap[from] = {
             stage: 1,
             shuffledImages: shuffleArray(files),
-            gameParticipants: {}
+            gameParticipants: {},
+            messageId: '',
+            answer: ''
         };
 
         await sock.sendMessage(from, {
-            text: `╭━〔🖼️ *Tebak Gambar Dimulai!* 〕━╮
-> 📷 Total Gambar : 5
-> 🎯 Tebak gambar apa itu!
-> 💰 Hadiah : Rp200.000.000
-> 📝 Cara Main : Balas gambar dengan jawabannya
-╰━━━━━━━━━━━━━━━━━━━━╯
-Mengirim gambar pertama...`
+            text: formatGameCard('🖼️', 'TEBAK GAMBAR DIMULAI', [
+                'Total gambar: *5 ronde*',
+                'Waktu per gambar: *1 menit*',
+                `Hadiah pemenang: *${formatRp(200000000)}*`,
+                'Perintah: `!cluegm` · `!skipgm` · `!stopgm`'
+            ])
         }, { quoted: msg });
 
         return await sendNextGambar(sock, from, msg);
     }
 
-    const quotedMsg = msg.message?.extendedTextMessage?.contextInfo;
-    const quoted = quotedMsg?.quotedMessage;
-    const text = msg.message?.conversation || msg.message?.extendedTextMessage?.text || '';
+    const ctx = getContextInfo(msg);
+    const quoted = ctx.quotedMessage;
+    const text = getBodyText(msg).trim();
+    const game = global.tebakGambarMap[from];
 
-    if (quoted && global.tebakGambarMap[from]) {
-
-        if (!userData) return; // user belum daftar tidak diproses
-        const game = global.tebakGambarMap[from];
-        if (!quotedMsg?.stanzaId || quotedMsg?.stanzaId !== game.messageId) return;
+    if (quoted && game && game.messageId && ctx.stanzaId === game.messageId) {
+        if (!userKey) return;
 
         if (!game.gameParticipants[userNumber]) {
-            game.gameParticipants[userNumber] = { score: 0, correctCount: 0 };
+            game.gameParticipants[userNumber] = { score: 0, correctCount: 0, jid, userKey };
         }
 
         if (normalizeAnswer(text) === normalizeAnswer(game.answer)) {
@@ -1583,26 +1622,26 @@ Mengirim gambar pertama...`
             game.gameParticipants[userNumber].correctCount += 1;
 
             await sock.sendMessage(from, {
-                text: `╭──✅ *JAWABAN BENAR!* ──⬣
-│🖼️ Jawaban: ${game.answer}
-│👤 @${userNumber}
-│➕ Poin: +20
-╰⬣`,
+                text: formatGameCard('✅', 'JAWABAN BENAR!', [
+                    `Jawaban: *${game.answer}*`,
+                    `Penjawab: @${userNumber}`,
+                    `Poin: *+20* (Total: *${game.gameParticipants[userNumber].score}*)`
+                ]),
                 mentions: [jid]
             }, { quoted: msg });
 
             if (game.stage >= 5) return await finishGameGambar(sock, from, msg);
             game.stage += 1;
             return await sendNextGambar(sock, from, msg);
-        } else {
-            game.gameParticipants[userNumber].score -= 10;
-            return sock.sendMessage(from, {
-                text: `╭──❌ *SALAH!* ──⬣
-│➖ Poin: -10
-│📝 Skor sekarang: ${game.gameParticipants[userNumber].score}
-╰⬣`
-            }, { quoted: msg });
         }
+
+        game.gameParticipants[userNumber].score -= 10;
+        return sock.sendMessage(from, {
+            text: formatGameCard('❌', 'JAWABAN SALAH', [
+                'Poin: *-10*',
+                `Skor kamu sekarang: *${game.gameParticipants[userNumber].score}*`
+            ])
+        }, { quoted: msg });
     }
 };
 
@@ -1610,61 +1649,59 @@ const sendNextGambar = async (sock, from, msg) => {
     const game = global.tebakGambarMap[from];
     if (!game || game.stage > 5) return;
 
+    if (game.timer) clearTimeout(game.timer);
+
     const folder = './media/gambargm';
     const currentFile = game.shuffledImages[game.stage - 1];
     const filePath = path.join(folder, currentFile);
-
-    let answer = path.parse(currentFile).name.toLowerCase();
+    const answer = path.parse(currentFile).name.trim().toLowerCase();
 
     const instruksiMsg = await sock.sendMessage(from, {
-        text: `🖼️ *Sesi ${game.stage}/5*\n⏱ Waktu menjawab: *1 menit*\n↪ Balas gambar ini dengan jawabannya.`
+        text: formatGameCard('🖼️', `TEBAK GAMBAR · SESI ${game.stage}/5`, [
+            'Waktu menjawab: *1 menit*',
+            'Reply gambar di bawah dengan jawabannya!'
+        ])
     }, { quoted: msg });
 
     const sentMsg = await sock.sendMessage(from, {
         image: fs.readFileSync(filePath),
-        caption: `Tebak gambar apa ini?`
+        caption: `Tebak gambar apa ini? (Sesi ${game.stage}/5)`
     }, { quoted: instruksiMsg });
 
     game.answer = answer;
-    game.messageId = sentMsg.key.id;
+    game.messageId = sentMsg?.key?.id || '';
 
-    // 🔥 TIMER 15 DETIK
+    // Timer 1 menit
     game.timer = setTimeout(async () => {
-
-        if (!global.tebakGambarMap[from]) return;
-
+        if (!global.tebakGambarMap[from] || global.tebakGambarMap[from] !== game) return;
         await sock.sendMessage(from, {
-            text: `⏰ Waktu habis!\nJawaban yang benar: *${game.answer}*`
+            text: formatGameCard('⏰', 'WAKTU HABIS', [
+                `Jawaban yang benar: *${game.answer}*`
+            ])
         });
-
         game.stage += 1;
-
-        if (game.stage > 5) {
-            return finishGameGambar(sock, from, msg);
-        }
-
+        if (game.stage > 5) return finishGameGambar(sock, from, msg);
         return sendNextGambar(sock, from, msg);
-
     }, 60000);
-
+    if (typeof game.timer.unref === 'function') game.timer.unref();
 };
 
 function normalizeAnswer(text) {
-    return text
+    return String(text || '')
         .toLowerCase()
-        .replace(/[^a-z0-9]/g, '') // hilangkan semua tanda baca DAN spasi
+        .replace(/[^a-z0-9]/g, '')
         .trim();
 }
 
-
 async function finishGameGambar(sock, from, msg) {
     const game = global.tebakGambarMap[from];
+    if (!game) return;
+    if (game.timer) clearTimeout(game.timer);
     delete global.tebakGambarMap[from];
 
     let winner = null;
     let highest = -Infinity;
-
-    for (let user in game.gameParticipants) {
+    for (const user in (game.gameParticipants || {})) {
         const p = game.gameParticipants[user];
         if (p.correctCount > 0 && p.score > highest) {
             highest = p.score;
@@ -1674,128 +1711,115 @@ async function finishGameGambar(sock, from, msg) {
 
     if (!winner) {
         return sock.sendMessage(from, {
-            text: `╭──⛔ GAME BERAKHIR ──⬣
-│ Tidak ada yang berhasil menjawab 😢
-│ Game dihentikan otomatis
-╰⬣`
+            text: formatGameCard('⛔', 'TEBAK GAMBAR SELESAI', [
+                'Tidak ada yang berhasil menjawab 😢'
+            ])
         }, { quoted: msg });
     }
 
+    const winnerInfo = game.gameParticipants[winner];
+    const winnerJid = winnerInfo.jid || `${winner}@s.whatsapp.net`;
     const userDB = getAllUserData();
-    if (!userDB[winner]) userDB[winner] = { saldo: 0 };
-    userDB[winner].saldo += 200_000_000;
+    const userKey = winnerInfo.userKey || findUserKey(userDB, winnerJid) || winner;
+    if (!userDB[userKey]) userDB[userKey] = { saldo: 0 };
+    userDB[userKey].saldo = (Number(userDB[userKey].saldo) || 0) + 200_000_000;
     setAllUserData(userDB);
 
     return sock.sendMessage(from, {
-        text: `╭──🏆 *PERMAINAN SELESAI* ──⬣
-│👑 Pemenang: @${winner}
-│🎁 Hadiah: Rp200.000.000
-│💰 Total Saldo: Rp${userDB[winner].saldo.toLocaleString()}
-╰⬣`,
-        mentions: [`${winner}@s.whatsapp.net`]
+        text: formatGameCard('🏆', 'TEBAK GAMBAR SELESAI', [
+            `Pemenang: @${cleanNum(winnerJid)}`,
+            `Skor akhir: *${winnerInfo.score}* (${winnerInfo.correctCount} benar)`,
+            `Hadiah: *+${formatRp(200_000_000)}*`,
+            `Total saldo: *${formatRp(userDB[userKey].saldo)}*`
+        ]),
+        mentions: [winnerJid]
     }, { quoted: msg });
 }
 
-export const skipGambar = async (sock, msg, from, sender, cmd) => {
-    if (!global.tebakGambarMap[from]) {
-        return sock.sendMessage(from, {
-            text: `╭──🚫 *TIDAK ADA GAME* ──⬣
-│⚠️ Tidak ada game *Tebak Gambar* yang sedang berlangsung.
-╰⬣`
-        }, { quoted: msg });
-    }
-
-    const game = global.tebakGambarMap[from];
-    game.stage += 1;
-
-    if (game.stage > 5) {
-        return await finishGameGambar(sock, from, msg);
-    }
-
-    await sock.sendMessage(from, {
-        text: `╭──⏭ *LEWATI GAMBAR* ──⬣
-│⏩ Soal dilewati!
-│🖼️ Mengirim gambar berikutnya...
-╰⬣`
-    }, { quoted: msg });
-
-    return await sendNextGambar(sock, from, msg);
-};
-
-
-export const clueGambar = async (sock, msg, from, sender, cmd) => {
+export const skipGambar = async (sock, msg, from) => {
     const game = global.tebakGambarMap[from];
     if (!game) {
         return sock.sendMessage(from, {
-            text: `╭──🚫 *TIDAK ADA GAME* ──⬣
-│⚠️ Tidak ada game *Tebak Gambar* yang sedang berlangsung.
-╰⬣`
+            text: formatGameCard('🚫', 'TIDAK ADA GAME', [
+                'Tidak ada game *Tebak Gambar* yang sedang berlangsung.',
+                'Mulai dengan `!tebakgambar`.'
+            ])
         }, { quoted: msg });
     }
 
-    const original = game.answer;
-    const clueChars = original.split('').map(c => (c === ' ' ? ' ' : '_'));
+    if (game.timer) clearTimeout(game.timer);
+    const prevAnswer = game.answer || '-';
+    game.stage += 1;
 
-    // ungkapkan 50% huruf acak
-    let revealCount = Math.ceil(original.replace(/ /g, '').length / 2);
-    while (revealCount > 0) {
-        const idx = Math.floor(Math.random() * original.length);
-        if (original[idx] !== ' ' && clueChars[idx] === '_') {
-            clueChars[idx] = original[idx];
-            revealCount--;
-        }
+    await sock.sendMessage(from, {
+        text: formatGameCard('⏭️', 'GAMBAR DILEWATI', [
+            `Jawaban tadi: *${prevAnswer}*`,
+            game.stage > 5 ? 'Menghitung pemenang...' : 'Mengirim gambar berikutnya...'
+        ])
+    }, { quoted: msg });
+
+    if (game.stage > 5) return await finishGameGambar(sock, from, msg);
+    return await sendNextGambar(sock, from, msg);
+};
+
+export const clueGambar = async (sock, msg, from) => {
+    const game = global.tebakGambarMap[from];
+    if (!game || !game.answer) {
+        return sock.sendMessage(from, {
+            text: formatGameCard('🚫', 'TIDAK ADA GAME', [
+                'Tidak ada gambar aktif untuk diberi clue.'
+            ])
+        }, { quoted: msg });
     }
 
     return sock.sendMessage(from, {
-        text: `╭──💡 *CLUE GAMBAR* ──⬣
-│🔍 Petunjuk: *${clueChars.join('')}*
-╰⬣`
+        text: formatGameCard('💡', 'CLUE GAMBAR', [
+            `Petunjuk: *${buildClueText(game.answer)}*`
+        ])
     }, { quoted: msg });
 };
 
-export const stoplg = async (sock, msg, from, sender, cmd, args) => {
-    const pushName = msg.pushName || sender.split('@')[0];
+export const stoplg = async (sock, msg, from, sender) => {
+    const senderRaw = msg?.key?.participant || msg?.participant || sender || from;
+    const senderJid = toCleanJid(senderRaw);
+    const senderNum = cleanNum(senderJid);
 
     if (global.tebakLaguMap[from]) {
         delete global.tebakLaguMap[from];
         return sock.sendMessage(from, {
-            text: `╭──⛔ *GAME DIHENTIKAN* ──⬣
-│🎵 *Tebak Lagu* telah dihentikan oleh @${pushName}.
-╰⬣`,
-            mentions: [sender]
-        }, { quoted: msg });
-    } else {
-        return sock.sendMessage(from, {
-            text: `╭──🚫 *TIDAK ADA GAME* ──⬣
-│⚠️ Tidak ada game *Tebak Lagu* yang sedang berjalan.
-│👤 Diminta oleh: @${pushName}
-╰⬣`,
-            mentions: [sender]
+            text: formatGameCard('⛔', 'TEBAK LAGU DIHENTIKAN', [
+                `Dihentikan oleh @${senderNum}.`
+            ]),
+            mentions: [senderJid].filter(Boolean)
         }, { quoted: msg });
     }
+    return sock.sendMessage(from, {
+        text: formatGameCard('🚫', 'TIDAK ADA GAME', [
+            'Tidak ada game *Tebak Lagu* yang sedang berjalan.'
+        ])
+    }, { quoted: msg });
 };
 
-export const stopgm = async (sock, msg, from, sender, cmd, args) => {
-    const userNumber = sender.split('@')[0];
-    const pushName = msg.pushName || userNumber;
+export const stopgm = async (sock, msg, from, sender) => {
+    const senderRaw = msg?.key?.participant || msg?.participant || sender || from;
+    const senderJid = toCleanJid(senderRaw);
+    const senderNum = cleanNum(senderJid);
 
     if (global.tebakGambarMap[from]) {
+        if (global.tebakGambarMap[from].timer) clearTimeout(global.tebakGambarMap[from].timer);
         delete global.tebakGambarMap[from];
         return sock.sendMessage(from, {
-            text: `╭──⛔ *GAME DIHENTIKAN* ──⬣
-│🖼️ *Tebak Gambar* telah dihentikan oleh @${pushName}.
-╰⬣`,
-            mentions: [sender]
-        }, { quoted: msg });
-    } else {
-        return sock.sendMessage(from, {
-            text: `╭──🚫 *TIDAK ADA GAME* ──⬣
-│⚠️ Tidak ada game *Tebak Gambar* yang sedang berjalan.
-│👤 Diminta oleh: @${pushName}
-╰⬣`,
-            mentions: [sender]
+            text: formatGameCard('⛔', 'TEBAK GAMBAR DIHENTIKAN', [
+                `Dihentikan oleh @${senderNum}.`
+            ]),
+            mentions: [senderJid].filter(Boolean)
         }, { quoted: msg });
     }
+    return sock.sendMessage(from, {
+        text: formatGameCard('🚫', 'TIDAK ADA GAME', [
+            'Tidak ada game *Tebak Gambar* yang sedang berjalan.'
+        ])
+    }, { quoted: msg });
 };
 
 

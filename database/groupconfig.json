@@ -1201,5 +1201,15 @@
     "introcard": "",
     "outcrad": "",
     "notif": ""
+  },
+  "628111111111@s.whatsapp.net": {
+    "antibot": false,
+    "antilink": false,
+    "antistatus": false,
+    "badword": false,
+    "notif": false,
+    "adzan": false,
+    "introcard": "",
+    "outcard": ""
   }
 }

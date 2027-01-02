@@ -187,6 +187,10 @@
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
             <span>Grup &amp; Proteksi</span>
           </button>
+          <button data-tab="profilcard" onclick="switchUserTab('profilcard')" class="user-nav w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-zinc-400 hover:bg-[#23272B]/5 hover:text-white">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+            <span>Desain Profil Card</span>
+          </button>
           <button data-tab="fitur" onclick="switchUserTab('fitur')" class="user-nav w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap text-zinc-400 hover:bg-[#23272B]/5 hover:text-white">
             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
             <span>Fitur &amp; Status</span>
@@ -289,12 +293,18 @@
             </div>
 
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <div class="lg:col-span-5 space-y-2">
-                <label for="userBotNameInput" class="block text-xs font-semibold text-[#D4D4D8]">Nama Bot</label>
-                <input id="userBotNameInput" type="text" maxlength="32" oninput="updateUserBotNamePreview()" placeholder="Contoh: Yuji, Rina, Asistenku..." class="w-full px-3.5 py-2.5 text-sm bg-[#131517]/90 border border-[#2A2E33] rounded-xl text-[#F4F4F5] focus:bg-[#16181A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 focus:border-[#0F766E]" />
-                <p id="userBotNameHint" class="text-[11px] text-[#8E959E]">
-                  Panggil di WhatsApp dengan <span class="font-mono font-semibold text-[#F4F4F5]">Stevia halo</span> atau <span class="font-mono font-semibold text-[#F4F4F5]">.stevia halo</span>.
-                </p>
+              <div class="lg:col-span-5 space-y-3">
+                <div class="space-y-1.5">
+                  <label for="userDisplayNameInput" class="block text-xs font-semibold text-[#D4D4D8]">Nama Tampilan Panel</label>
+                  <input id="userDisplayNameInput" type="text" maxlength="60" placeholder="Nama pemilik nomor..." class="w-full px-3.5 py-2 text-sm bg-[#131517]/90 border border-[#2A2E33] rounded-xl text-[#F4F4F5] focus:bg-[#16181A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 focus:border-[#0F766E]" />
+                </div>
+                <div class="space-y-1.5">
+                  <label for="userBotNameInput" class="block text-xs font-semibold text-[#D4D4D8]">Nama Bot</label>
+                  <input id="userBotNameInput" type="text" maxlength="32" oninput="updateUserBotNamePreview()" placeholder="Contoh: Yuji, Rina, Asistenku..." class="w-full px-3.5 py-2 text-sm bg-[#131517]/90 border border-[#2A2E33] rounded-xl text-[#F4F4F5] focus:bg-[#16181A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25 focus:border-[#0F766E]" />
+                  <p id="userBotNameHint" class="text-[11px] text-[#8E959E]">
+                    Panggil di WhatsApp dengan <span class="font-mono font-semibold text-[#F4F4F5]">Stevia halo</span> atau <span class="font-mono font-semibold text-[#F4F4F5]">.stevia halo</span>.
+                  </p>
+                </div>
               </div>
 
               <div class="lg:col-span-7 space-y-2">
@@ -509,7 +519,16 @@
           </div>
         </section>
 
-        <!-- TAB: FITUR & STATUS (Read-only, diatur penuh oleh Owner) -->
+        <!-- TAB: DESAIN PROFIL CARD -->
+        <section id="utab-profilcard" class="hidden space-y-6">
+          <div>
+            <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F5]">Desain Profil Card</h1>
+            <p class="mt-1 text-sm text-[#A1A1AA]">Atur latar belakang, gambar kustom, posisi teks, ukuran, font, dan warna kartu profil WhatsApp bot Anda.</p>
+          </div>
+          <div id="userProfileCardStudio"></div>
+        </section>
+
+        <!-- TAB: FITUR & STATUS -->
         <section id="utab-fitur" class="hidden space-y-6">
           <div>
             <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F5]">Fitur &amp; Status Bot</h1>
@@ -562,9 +581,11 @@
       tautkan: 'Tautkan WhatsApp',
       stevia: 'Kontrol AI Stevia',
       grup: 'Grup & Proteksi',
+      profilcard: 'Desain Profil Card',
       fitur: 'Fitur & Status',
       perintah: 'Daftar Perintah'
     };
+    let userProfileCardStudio = null;
 
     function escapeHtml(str) {
       return String(str || '')
@@ -637,7 +658,24 @@
       toggleMobileSidebar(false);
       if (tab === 'stevia') loadUserStevia(true);
       if (tab === 'grup') loadUserGroups(true);
+      if (tab === 'profilcard') initAndLoadUserCardStudio();
       if (tab === 'perintah') loadUserCommands(true);
+    }
+
+    function initAndLoadUserCardStudio() {
+      if (!window.createProfileCardStudio) return;
+      if (!userProfileCardStudio) {
+        userProfileCardStudio = window.createProfileCardStudio({
+          containerId: 'userProfileCardStudio',
+          mode: 'user',
+          apiFetch: (url, opts = {}) => apiUser(url, {
+            ...opts,
+            headers: opts.body ? { 'Content-Type': 'application/json', ...(opts.headers || {}) } : (opts.headers || {})
+          }),
+          toast: (msg, isErr) => showToast(msg, isErr ? 'error' : 'success')
+        });
+      }
+      userProfileCardStudio.load();
     }
 
     function setUserLinkMode(mode) {
@@ -786,6 +824,10 @@
       document.getElementById('sidebarDisplayName').textContent = bot.displayName || bot.phone;
       document.getElementById('sidebarPhone').textContent = `+${bot.phone}`;
 
+      const dispInput = document.getElementById('userDisplayNameInput');
+      if (dispInput && document.activeElement !== dispInput) {
+        dispInput.value = bot.displayName || '';
+      }
       const nameInput = document.getElementById('userBotNameInput');
       if (nameInput && document.activeElement !== nameInput) {
         nameInput.value = activeBotName;
@@ -803,20 +845,31 @@
         headerBtn.className = 'px-4 py-2 text-xs font-semibold text-white bg-[#15803D] hover:bg-[#166534] rounded-lg transition-colors whitespace-nowrap shrink-0';
       }
 
+      const formatShortUptime = (sec) => {
+        const s = Math.max(0, Number(sec || 0));
+        if (s < 60) return `${s}d`;
+        const m = Math.floor(s / 60);
+        if (m < 60) return `${m}m`;
+        const h = Math.floor(m / 60);
+        return `${h}j ${m % 60}m`;
+      };
       const stEl = document.getElementById('ukpiStatus');
       const stSub = document.getElementById('ukpiStatusSub');
       if (isConn) {
         stEl.textContent = 'Terhubung';
         stEl.className = 'mt-2 font-display text-2xl font-bold text-[#4ADE80]';
-        stSub.textContent = bot.accountName ? `+${bot.phone} · ${bot.accountName}` : `Nomor +${bot.phone}`;
+        const upLabel = bot.uptimeSec ? ` · Aktif ${formatShortUptime(bot.uptimeSec)}` : '';
+        stSub.textContent = (bot.accountName ? `+${bot.phone} · ${bot.accountName}` : `Nomor +${bot.phone}`) + upLabel;
       } else if (bot.status === 'pairing' || bot.status === 'qr' || bot.status === 'starting' || bot.status === 'reconnecting') {
         stEl.textContent = bot.status === 'pairing' ? 'Menunggu Pairing' : (bot.status === 'qr' ? 'Menunggu QR' : 'Menghubungkan');
         stEl.className = 'mt-2 font-display text-2xl font-bold text-[#FBBF24]';
-        stSub.textContent = 'Buka tab Tautkan WhatsApp';
+        stSub.textContent = bot.pairingCooldownRemainingSec > 0
+          ? `Jeda pairing ${bot.pairingCooldownRemainingSec}d · Tab Tautkan`
+          : 'Buka tab Tautkan WhatsApp';
       } else {
         stEl.textContent = 'Offline';
         stEl.className = 'mt-2 font-display text-2xl font-bold text-[#8E959E]';
-        stSub.textContent = bot.lastError || 'Belum terhubung';
+        stSub.textContent = bot.lastError || (bot.hasSession ? 'Sesi tersimpan · Siap dinyalakan' : 'Belum tertaut');
       }
 
       document.getElementById('ukpiGroups').textContent = Number(bot.groupsCount || 0).toLocaleString('id-ID');
@@ -877,20 +930,27 @@
     }
 
     function buildUserFeatureRowsHtml(bot, items) {
+      const canGlobalToggle = Boolean(bot.features?.allowUserFeatureToggle);
       const rows = items.map(f => {
-        const active = bot.effectiveFeatures?.[f.key] !== false && bot.features?.[f.key] !== false;
+        const ownerAllowed = bot.features?.[f.key] !== false;
+        const userUnlocked = canGlobalToggle && ownerAllowed && Boolean(bot.userEditableFeatures?.[f.key]);
+        const active = ownerAllowed && bot.effectiveFeatures?.[f.key] !== false;
         const descText = f.desc || f.description || '';
-        const statusHtml = active
-          ? `<span class="text-xs font-semibold text-[#4ADE80] whitespace-nowrap">Aktif</span>`
-          : `<span class="text-xs font-medium text-[#8E959E] whitespace-nowrap">Nonaktif (Owner)</span>`;
+        const controlHtml = userUnlocked
+          ? `<button type="button" onclick="toggleUserFeature('${escapeHtml(f.key)}', ${active ? 'false' : 'true'})" aria-label="Ubah ${escapeHtml(f.label)}" class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${active ? 'bg-[#0F766E]' : 'bg-[#343A42]'}">
+               <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${active ? 'translate-x-5' : 'translate-x-0'}"></span>
+             </button>`
+          : (active
+              ? `<span class="text-xs font-semibold text-[#4ADE80] whitespace-nowrap">${ownerAllowed ? 'Aktif (Dikunci)' : 'Aktif'}</span>`
+              : `<span class="text-xs font-medium text-[#8E959E] whitespace-nowrap">Nonaktif (Owner)</span>`);
 
         return `
           <div class="bg-[#1C1F22]/90 p-4 sm:p-5 flex items-center justify-between gap-4">
             <div class="min-w-0">
               <div class="text-sm font-semibold text-[#F4F4F5]">${escapeHtml(f.label)}</div>
-              <div class="mt-0.5 text-xs text-[#8E959E]">${escapeHtml(descText)}</div>
+              <div class="mt-0.5 text-xs text-[#8E959E]">${escapeHtml(descText)}${userUnlocked ? ' · <span class="text-[#5EEAD4]">Bisa diubah</span>' : ''}</div>
             </div>
-            ${statusHtml}
+            ${controlHtml}
           </div>
         `;
       });
@@ -898,6 +958,23 @@
         rows.push(`<div class="hidden md:block bg-[#131517]/90"></div>`);
       }
       return rows.join('');
+    }
+
+    async function toggleUserFeature(key, nextVal) {
+      try {
+        const res = await apiUser('/api/user/bot/features', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ features: { [key]: Boolean(nextVal) } })
+        });
+        if (res.bot) {
+          cachedUserBot = { ...cachedUserBot, ...res.bot };
+        }
+        renderAllUserSections();
+        showToast(`Fitur ${nextVal ? 'diaktifkan' : 'dinonaktifkan'}.`);
+      } catch (err) {
+        showToast(err?.message || 'Gagal mengubah status fitur.', 'error');
+      }
     }
 
     function renderUserFeatures() {
@@ -908,8 +985,11 @@
 
       const hiddenMetaKeys = new Set(['allowUserDashboard', 'allowUserFeatureToggle']);
       const items = (cachedCatalog || []).filter(f => !hiddenMetaKeys.has(f.key));
+      const anyUnlocked = Boolean(bot.features?.allowUserFeatureToggle) && items.some(f => bot.features?.[f.key] !== false && bot.userEditableFeatures?.[f.key]);
 
-      const subtitleText = 'Status modul utama dikelola penuh oleh Owner (hanya lihat). Gunakan Identitas & Suara, Kontrol AI, serta Grup & Proteksi untuk mengatur bot Anda.';
+      const subtitleText = anyUnlocked
+        ? 'Fitur bertanda "Bisa diubah" dapat Anda nyalakan atau matikan sendiri. Modul lainnya tetap dikunci oleh Owner.'
+        : 'Status modul utama dikelola penuh oleh Owner (hanya lihat). Gunakan Identitas & Suara, Desain Profil Card, Kontrol AI, serta Grup & Proteksi.';
       const subEl = document.getElementById('userFeatureSubtitle');
       if (subEl) subEl.textContent = subtitleText;
       const sumHintEl = document.getElementById('userSummaryFeatureHint');
@@ -958,6 +1038,7 @@
 
     async function saveUserBotProfile() {
       const btn = document.getElementById('saveBotProfileBtn');
+      const rawDisplay = String(document.getElementById('userDisplayNameInput')?.value || '').trim();
       const rawName = String(document.getElementById('userBotNameInput')?.value || '').trim();
       const botName = rawName || 'Stevia';
       const voiceProfile = userSelectedVoiceProfile === 'male' ? 'male' : 'stevia';
@@ -969,7 +1050,7 @@
         const res = await apiUser('/api/user/bot/profile', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ botName, voiceProfile })
+          body: JSON.stringify({ botName, voiceProfile, ...(rawDisplay ? { displayName: rawDisplay } : {}) })
         });
         if (res.bot) {
           cachedUserBot = { ...cachedUserBot, ...res.bot };
@@ -1454,5 +1535,6 @@
     }
     initUserPortal();
   </script>
+  <script src="/profileCardStudio.js"></script>
 </body>
 </html>

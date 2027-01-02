@@ -8,7 +8,20 @@ import { steviaCommand, handleIncomingVoiceNote, gambarCommand, cuacaCommand, vi
 import { recordCommandBurst, getUserActiveTask, pickBusyScold, isApologyMessage, isUserInAngryMode } from '../lib/steviaTemper.js';
 import { downloaderCommand, play, handlePlaySelection, Apk } from '../commands/downloader.js';
 import { lirik } from '../commands/lirik_ai.js';
-import { userCommands, claimVidCommand, tflimitCommand, addLimitCommand, setLimitCommand, remLimitCommand, grantAutoXp, isOwner } from "../commands/user.js";
+import {
+    userCommands,
+    claimVidCommand,
+    tflimitCommand,
+    addLimitCommand,
+    setLimitCommand,
+    remLimitCommand,
+    dailyCommand,
+    tokoCommand,
+    beliCommand,
+    koleksiCommand,
+    grantAutoXp,
+    isOwner
+} from "../commands/user.js";
 import { bucinCommands } from "../commands/bucin.js";
 import {
     funCommands,
@@ -783,6 +796,18 @@ export default async function messageHandler(m, sock, botContext = null) {
     if (cmd === "lmclaim") {
         return await claimVidCommand({ sock, msg, from });
     }
+    if (cmd === "daily" || cmd === "absen") {
+        return await dailyCommand({ sock, msg, from });
+    }
+    if (cmd === "toko" || cmd === "shop") {
+        return await tokoCommand({ sock, msg, from });
+    }
+    if (cmd === "beli" || cmd === "buy") {
+        return await beliCommand({ sock, msg, from, args });
+    }
+    if (cmd === "koleksi" || cmd === "tas") {
+        return await koleksiCommand({ sock, msg, from });
+    }
     if (cmd === "tflimit") {
         return tflimitCommand({ sock, msg, from, args });
     }
@@ -802,14 +827,14 @@ export default async function messageHandler(m, sock, botContext = null) {
 
     // BUCIN & GAME
     if (isFeatOn('games')) {
-        if (['pacaran', 'putus'].includes(cmd)) {
+        if (['pacaran', 'putus', 'pasangan', 'statuscinta', 'jadian', 'bucin', 'gombal'].includes(cmd)) {
             await bucinCommands(sock, msg, from, sender, cmd, args);
         }
 
-        const safeText = typeof text === 'string' ? text.toLowerCase() : "";
-        if (["aku mau", "yaudah ayo"].includes(safeText)) {
-            handledByRule = true;
-            await bucinCommands(sock, msg, from, sender, "", text);
+        const safeText = typeof text === 'string' ? text.trim().toLowerCase() : "";
+        if (["aku mau", "yaudah ayo", "mau", "gak mau", "ga mau", "tidak mau", "tolak", "batal"].includes(safeText)) {
+            const handledBucin = await bucinCommands(sock, msg, from, sender, "", text);
+            if (handledBucin) handledByRule = true;
         }
 
         // FUN COMMANDS
@@ -832,54 +857,39 @@ export default async function messageHandler(m, sock, botContext = null) {
         if (cmd === "stopgm") return await stopgm(sock, msg, from, sender, cmd, args);
 
         if (cmd === "waifu") {
-            await sock.sendMessage(from, {
-                react: {
-                    text: "⏳",
-                    key: msg.key
-                }
-            });
-
-            const img = await getRandomWaifu();
-
-            await sock.sendMessage(from, {
-                image: { url: img },
-                caption: "Random Waifu 💖"
-            }, { quoted: msg });
-
-            await sock.sendMessage(from, {
-                react: {
-                    text: "✅",
-                    key: msg.key
-                }
-            });
+            await sock.sendMessage(from, { react: { text: "⏳", key: msg.key } });
+            try {
+                const img = await getRandomWaifu();
+                await sock.sendMessage(from, {
+                    image: { url: img },
+                    caption: "💖 *RANDOM WAIFU*\n> Ketik `!waifu` lagi untuk gambar lain."
+                }, { quoted: msg });
+                await sock.sendMessage(from, { react: { text: "✅", key: msg.key } });
+            } catch (err) {
+                console.error("❌ Gagal ambil waifu:", err?.message || err);
+                await sock.sendMessage(from, {
+                    text: "❌ *GAGAL*\n> Server gambar waifu sedang sibuk, coba lagi sebentar ya."
+                }, { quoted: msg });
+            }
         }
         if (cmd === "anime") {
-            await sock.sendMessage(from, {
-                react: {
-                    text: "⏳",
-                    key: msg.key
-                }
-            });
-
-            const anime = await getRandomAnime();
-
-            await sock.sendMessage(from, {
-                image: { url: anime.image },
-                caption:
-                    `🎬 *${anime.title}*
-
-            ${anime.synopsis || "Sinopsis tidak tersedia"}
-            🔗 ${anime.url}`
-            }, { quoted: msg });
-
-            await sock.sendMessage(from, {
-                react: {
-                    text: "✅",
-                    key: msg.key
-                }
-            });
+            await sock.sendMessage(from, { react: { text: "⏳", key: msg.key } });
+            try {
+                const anime = await getRandomAnime();
+                const shortSynopsis = String(anime.synopsis || "Sinopsis tidak tersedia").slice(0, 600);
+                await sock.sendMessage(from, {
+                    image: { url: anime.image },
+                    caption: `🎬 *${anime.title}*\n> ${shortSynopsis.replace(/\n+/g, "\n> ")}\n> 🔗 ${anime.url}`
+                }, { quoted: msg });
+                await sock.sendMessage(from, { react: { text: "✅", key: msg.key } });
+            } catch (err) {
+                console.error("❌ Gagal ambil anime:", err?.message || err);
+                await sock.sendMessage(from, {
+                    text: "❌ *GAGAL*\n> Server rekomendasi anime sedang sibuk, coba lagi sebentar ya."
+                }, { quoted: msg });
+            }
         }
-    } else if (['pacaran', 'putus', 'whoami', 'tebaklagu', 'tebakgambar', 'sambungkata', 'mancing', 'slot', 'bom', 'fam100', 'truth', 'dare', 'waifu', 'anime'].includes(cmd)) {
+    } else if (['pacaran', 'putus', 'pasangan', 'statuscinta', 'jadian', 'bucin', 'gombal', 'whoami', 'tebaklagu', 'tebakgambar', 'sambungkata', 'susunkata', 'sk', 'comblang', 'kocok', 'tampar', 'cium', 'peluk', 'pukul', 'mister', 'roast', 'ramal', 'mancing', 'slot', 'bom', 'fam100', 'truth', 'dare', 'waifu', 'anime'].includes(cmd)) {
         return await notifyFeatOff('Game & Hiburan');
     }
 
