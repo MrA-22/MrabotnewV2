@@ -6,6 +6,7 @@ bot.log
 .env
 node_modules
 models
+tools
 database/tts_cache
 database/sing_karaoke_cache
 database/sing_svc_cache

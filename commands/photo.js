@@ -47,7 +47,7 @@ export async function photoStudioMenuCommand({ sock, msg, from }) {
         '> `.hdr` / `.hd ultra` — Naikkan resolusi + warna HDR jernih & tajam',
         '> `.hd 3x` / `.hd --doc` — Paksa perbesar 3x (maks 2560px) atau kirim file asli tanpa kompresi WA',
         '',
-        '*Edit Foto Gaya AI (FLUX.1-Kontext AI)*',
+        '*Edit Foto Gaya AI (SD 1.5 Lokal + FLUX.1-Kontext)*',
         '> `.toanime` — Anime Jepang 2D jernih & ekspresif',
         '> `.to3d` / `.pixar` — Karakter animasi 3D Pixar / Disney',
         '> `.manhwa` / `.webtoon` — Ilustrasi hand-drawn ala komik Korea',
