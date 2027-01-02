@@ -525,17 +525,44 @@ function extractQuotedTextFromMsg(msg) {
     ).trim()
 }
 
-const BRAT_THEMES = Object.freeze({
-    white: { bg: '#FFFFFF', fg: '#0B0B0B', label: 'Putih' },
-    green: { bg: '#8ACE00', fg: '#0B0B0B', label: 'Hijau' },
-    black: { bg: '#0B0B0B', fg: '#FFFFFF', label: 'Hitam' }
+const STRSS_THEMES = Object.freeze({
+    white: {
+        bg: '#FFFFFF',
+        fg: '#BCA6AF',
+        pink: '#F9CCE0',
+        pinkSoft: '#FCDCEB',
+        sunCore: '#FFF066',
+        sunRay: '#FFF7A8',
+        boxBg: '#FFFCE3',
+        label: 'Putih Pastel'
+    },
+    green: {
+        bg: '#F3FBDC',
+        fg: '#607E28',
+        pink: '#B6DF66',
+        pinkSoft: '#CFEFA0',
+        sunCore: '#FFE659',
+        sunRay: '#FFF4A3',
+        boxBg: '#FFFCE3',
+        label: 'Hijau Pastel'
+    },
+    black: {
+        bg: '#151318',
+        fg: '#F2DCE6',
+        pink: '#F5A6CA',
+        pinkSoft: '#F8C0DA',
+        sunCore: '#FFE869',
+        sunRay: '#FFF2A6',
+        boxBg: '#2B232A',
+        label: 'Hitam Pastel'
+    }
 })
 
 export function parseBratStickerOptions(rawText = '', quotedText = '', { defaultTheme = 'white', defaultAnimated = false } = {}) {
     let working = String(rawText || '').trim()
     let theme = defaultTheme
     let animated = Boolean(defaultAnimated)
-    let preserveCase = false
+    let forceLower = false
 
     const flagTokens = working.split(/\s+/)
     let consumed = 0
@@ -554,7 +581,10 @@ export function parseBratStickerOptions(rawText = '', quotedText = '', { default
             animated = true
             consumed += 1
         } else if (['--asli', '--case', '--normal'].includes(low)) {
-            preserveCase = true
+            forceLower = false
+            consumed += 1
+        } else if (['--kecil', '--lower'].includes(low)) {
+            forceLower = true
             consumed += 1
         } else {
             break
@@ -568,174 +598,400 @@ export function parseBratStickerOptions(rawText = '', quotedText = '', { default
         working = String(quotedText).trim()
     }
 
-    const finalText = preserveCase ? working : working.toLowerCase()
+    const finalText = forceLower ? working.toLowerCase() : working
     return { text: finalText, theme, animated }
 }
 
-function estimateBratTokenWidth(token, fontSizePx) {
+function estimateStrssTokenWidth(token, fontSizePx) {
     if (token.type === 'emoji') {
-        return fontSizePx * 1.06
+        return fontSizePx * 1.08
     }
     let units = 0
     for (const ch of token.value) {
-        if (ch === ' ') units += 0.28
-        else if (/[ilI1.,!':;|`jtf]/.test(ch)) units += 0.34
-        else if (/[mwMW@]/.test(ch)) units += 0.82
-        else if (/[A-Z]/.test(ch)) units += 0.64
-        else units += 0.50
+        if (ch === ' ') units += 0.30
+        else if (/[ilI1.,!':;|`j]/.test(ch)) units += 0.28
+        else if (/[frtJ]/.test(ch)) units += 0.38
+        else if (/[mw]/.test(ch)) units += 0.90
+        else if (/[MW@OQG]/.test(ch)) units += 0.92
+        else if (/[A-Z]/.test(ch)) units += 0.70
+        else if (/[bdghknopq]/.test(ch)) units += 0.62
+        else units += 0.54
     }
     return units * fontSizePx
 }
 
-function measureBratWordWidth(word, fontSizePx) {
+function measureStrssWordWidth(word, fontSizePx) {
     const tokens = tokenizeLineWithEmoji(word)
-    return tokens.reduce((sum, t) => sum + estimateBratTokenWidth(t, fontSizePx), 0)
+    return tokens.reduce((sum, t) => sum + estimateStrssTokenWidth(t, fontSizePx), 0)
 }
 
-function wrapBratLines(text, fontSizePx, maxWidth = 436, maxLines = 9) {
-    const paragraphs = String(text || '').trim().split(/\r?\n/)
-    const spaceW = fontSizePx * 0.28
-    const lines = []
-
-    for (const para of paragraphs) {
-        const words = para.trim().split(/\s+/).filter(Boolean)
-        if (!words.length) continue
-        let currentWords = []
-        let currentW = 0
-
-        for (const word of words) {
-            const wordW = measureBratWordWidth(word, fontSizePx)
-            if (currentWords.length === 0) {
-                currentWords.push(word)
-                currentW = wordW
-            } else if (currentW + spaceW + wordW <= maxWidth) {
-                currentWords.push(word)
-                currentW += spaceW + wordW
-            } else {
-                lines.push(currentWords)
-                currentWords = [word]
-                currentW = wordW
-            }
-        }
-        if (currentWords.length) lines.push(currentWords)
+function measureStrssLineWidth(words, fontSizePx, spaceRatio = 0.32) {
+    if (!words || !words.length) return 0
+    const spaceW = fontSizePx * spaceRatio
+    let total = 0
+    for (let i = 0; i < words.length; i++) {
+        total += measureStrssWordWidth(words[i], fontSizePx)
+        if (i > 0) total += spaceW
     }
+    return total
+}
+
+function wrapStrssLines(text, fontSizePx, maxTopW, maxW, maxLines = 7) {
+    const rawParas = String(text || '').trim().split(/\r?\n/).map(p => p.trim()).filter(Boolean)
+    if (!rawParas.length) return []
+
+    // Jika user menulis baris baru manual, pertahankan struktur barisnya (wrap jika terlalu lebar)
+    if (rawParas.length > 1) {
+        const lines = []
+        const spaceW = fontSizePx * 0.32
+        for (let pIdx = 0; pIdx < rawParas.length; pIdx++) {
+            const words = rawParas[pIdx].split(/\s+/).filter(Boolean)
+            let cur = []
+            let curW = 0
+            for (const word of words) {
+                const limitW = lines.length === 0 ? maxTopW : maxW
+                const ww = measureStrssWordWidth(word, fontSizePx)
+                if (cur.length === 0) {
+                    cur.push(word)
+                    curW = ww
+                } else if (curW + spaceW + ww <= limitW) {
+                    cur.push(word)
+                    curW += spaceW + ww
+                } else {
+                    lines.push(cur)
+                    cur = [word]
+                    curW = ww
+                }
+            }
+            if (cur.length) lines.push(cur)
+        }
+        return lines.slice(0, maxLines)
+    }
+
+    const allWords = rawParas[0].split(/\s+/).filter(Boolean)
+    if (allWords.length === 1) {
+        return [[allWords[0]]]
+    }
+    if (allWords.length === 2) {
+        // Gaya khas screenshot: baris atas 1 kata, baris bawah 1 kata di dalam kotak highlight
+        return [[allWords[0]], [allWords[1]]]
+    }
+
+    // 3+ kata: wrap alami, namun baris 0 menyisakan ruang untuk matahari kuning di kanan atas
+    const lines = []
+    const spaceW = fontSizePx * 0.32
+    let cur = []
+    let curW = 0
+    for (let i = 0; i < allWords.length; i++) {
+        const word = allWords[i]
+        const limitW = lines.length === 0 ? maxTopW : maxW
+        const ww = measureStrssWordWidth(word, fontSizePx)
+        if (cur.length === 0) {
+            cur.push(word)
+            curW = ww
+        } else if (curW + spaceW + ww <= limitW) {
+            // Sisakan minimal 1 kata terakhir agar masuk ke kotak bawah jika masih di baris pertama & sudah >=2 kata
+            const isLastWord = i === allWords.length - 1
+            if (isLastWord && lines.length === 0 && cur.length >= 1) {
+                lines.push(cur)
+                cur = [word]
+                curW = ww
+            } else {
+                cur.push(word)
+                curW += spaceW + ww
+            }
+        } else {
+            lines.push(cur)
+            cur = [word]
+            curW = ww
+        }
+    }
+    if (cur.length) lines.push(cur)
 
     return lines.slice(0, maxLines)
 }
 
-function computeBratLayout(text, { canvasSize = 512, pad = 38 } = {}) {
+function computeStrssLayout(text, { canvasSize = 512, pad = 40 } = {}) {
     const maxW = canvasSize - pad * 2
-    const maxH = canvasSize - pad * 2
+    const sunReserveW = 114
+    const maxTopW = maxW - sunReserveW
+    const boxMaxTextW = maxW - 44
     const totalWords = String(text || '').trim().split(/\s+/).filter(Boolean).length
 
-    for (let fsSize = 98; fsSize >= 28; fsSize -= 2) {
-        const lines = wrapBratLines(text, fsSize, maxW, 10)
+    for (let fsSize = 90; fsSize >= 28; fsSize -= 2) {
+        const lines = wrapStrssLines(text, fsSize, maxTopW, boxMaxTextW, 7)
         if (!lines.length) continue
         const renderedWords = lines.reduce((acc, l) => acc + l.length, 0)
         if (renderedWords < totalWords && fsSize > 30) continue
 
-        const lineH = Math.round(fsSize * 1.12)
-        const totalH = lines.length * lineH
-        if (totalH > maxH) continue
+        const boxPadX = Math.max(20, Math.round(fsSize * 0.28))
+        const boxPadY = Math.max(10, Math.round(fsSize * 0.14))
+        const lineH = Math.round(fsSize * 1.26)
+        const extraBoxGap = lines.length > 1 ? Math.round(fsSize * 0.24) : 0
+        const sparkleTopSpace = lines.length === 1 ? 82 : Math.round(fsSize * 0.36)
+        const bottomDashSpace = 30
+        const totalContentH = sparkleTopSpace + (lines.length * lineH) + extraBoxGap + (boxPadY * 2) + bottomDashSpace
+        if (totalContentH > canvasSize - pad * 1.3 && fsSize > 30) continue
 
         let fitsAllWidth = true
-        for (const words of lines) {
-            const wSum = words.reduce((s, w) => s + measureBratWordWidth(w, fsSize), 0) + Math.max(0, words.length - 1) * (fsSize * 0.24)
-            if (wSum > maxW * 1.03) {
+        for (let idx = 0; idx < lines.length; idx++) {
+            const w = measureStrssLineWidth(lines[idx], fsSize, 0.32)
+            const limit = (lines.length > 1 && idx === 0)
+                ? maxTopW
+                : (idx === lines.length - 1 ? boxMaxTextW : maxW)
+            if (w > limit) {
                 fitsAllWidth = false
                 break
             }
         }
         if (!fitsAllWidth && fsSize > 30) continue
 
-        return { fsSize, lineH, lines, pad, maxW, canvasSize }
+        return {
+            fsSize,
+            lineH,
+            lines,
+            pad,
+            maxW,
+            sunReserveW,
+            boxPadX,
+            boxPadY,
+            extraBoxGap,
+            canvasSize
+        }
     }
 
     const fallbackSize = 28
     return {
         fsSize: fallbackSize,
-        lineH: Math.round(fallbackSize * 1.12),
-        lines: wrapBratLines(text, fallbackSize, maxW, 12),
+        lineH: Math.round(fallbackSize * 1.26),
+        lines: wrapStrssLines(text, fallbackSize, maxTopW, boxMaxTextW, 9),
         pad,
         maxW,
+        sunReserveW,
+        boxPadX: 18,
+        boxPadY: 8,
+        extraBoxGap: 10,
         canvasSize
     }
 }
 
-async function renderBratFramePng(visibleWordCount = null, layout, themeObj, emojiCache = new Map()) {
-    const { fsSize, lineH, lines, pad, maxW, canvasSize } = layout
-    const totalH = lines.length * lineH
-    const startY = lines.length === 1
-        ? Math.round((canvasSize - totalH) / 2 + fsSize * 0.82)
-        : Math.round(Math.max(pad + fsSize * 0.84, (canvasSize - totalH) / 2 + fsSize * 0.80))
+function buildSunSvg(cx, cy, radius, themeObj) {
+    const rays = []
+    const rayCount = 10
+    const innerR = radius + 8
+    const outerR = radius + 17
+    for (let i = 0; i < rayCount; i++) {
+        const angle = (i * 2 * Math.PI) / rayCount - Math.PI / 2
+        const x1 = cx + Math.cos(angle) * innerR
+        const y1 = cy + Math.sin(angle) * innerR
+        const x2 = cx + Math.cos(angle) * outerR
+        const y2 = cy + Math.sin(angle) * outerR
+        rays.push(
+            `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${themeObj.sunRay}" stroke-width="6" stroke-linecap="round" opacity="0.92"/>`
+        )
+    }
+    return `
+        <g>
+            <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(radius + 6).toFixed(1)}" fill="${themeObj.sunRay}" opacity="0.45"/>
+            ${rays.join('\n            ')}
+            <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${radius.toFixed(1)}" fill="${themeObj.sunCore}"/>
+        </g>
+    `
+}
 
-    const svgNodes = []
+function buildSparkleDashesSvg(anchorX, anchorY, scale = 1, color = '#F9CCE0') {
+    // 3 coretan garis miring pastel pink di kiri-atas huruf pertama (seperti stiker gOod mowning)
+    const strokes = [
+        { angleDeg: -102, dist: 14 * scale, len: 14 * scale },
+        { angleDeg: -135, dist: 16 * scale, len: 17 * scale },
+        { angleDeg: -168, dist: 14 * scale, len: 14 * scale }
+    ]
+    return strokes.map(s => {
+        const rad = (s.angleDeg * Math.PI) / 180
+        const x1 = anchorX + Math.cos(rad) * s.dist
+        const y1 = anchorY + Math.sin(rad) * s.dist
+        const x2 = anchorX + Math.cos(rad) * (s.dist + s.len)
+        const y2 = anchorY + Math.sin(rad) * (s.dist + s.len)
+        const sw = Math.max(5.5, 7.5 * scale)
+        return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${color}" stroke-width="${sw.toFixed(1)}" stroke-linecap="round"/>`
+    }).join('\n')
+}
+
+async function renderStrssFramePng(visibleWordCount = null, layout, themeObj, emojiCache = new Map()) {
+    const { fsSize, lineH, lines, pad, sunReserveW, boxPadX, boxPadY, extraBoxGap, canvasSize } = layout
+    const lastIdx = lines.length - 1
+    const hasTopLines = lines.length > 1
+
+    const totalTextH = lines.length * lineH + extraBoxGap + (boxPadY * 2)
+    const singleSunHeadroom = hasTopLines ? 0 : 34
+    const topVisualPad = Math.max(pad + 16 + singleSunHeadroom, Math.round((canvasSize - totalTextH - 18) / 2) + singleSunHeadroom)
+    const fontFamily = "'Noto Sans', 'Liberation Sans', 'DejaVu Sans', sans-serif"
+    const emojiPx = Math.max(18, Math.round(fsSize * 0.94))
+    const normalSpace = fsSize * 0.32
+
+    // Hitung lebar tiap baris terlebih dahulu untuk menentukan posisi seimbang
+    const lineWidths = lines.map(words => measureStrssLineWidth(words, fsSize, 0.32))
+    const bottomBoxW = Math.min(
+        canvasSize - pad * 1.1,
+        Math.max(lineWidths[lastIdx] + boxPadX * 2, hasTopLines ? Math.min(canvasSize - pad * 1.4, lineWidths[0] + sunReserveW * 0.88) : 190)
+    )
+    const blockLeft = Math.max(pad - 6, Math.round((canvasSize - bottomBoxW) / 2))
+
+    // Hitung batas kiri dan kanan komposisi agar rapi
+    const topShiftX = hasTopLines
+        ? Math.max(blockLeft + 10, Math.round((canvasSize - (lineWidths[0] + sunReserveW * 0.78)) / 2))
+        : blockLeft + boxPadX
+
+    const bgDoodles = []
+    const fgNodes = []
     const emojiOverlays = []
-    const emojiPx = Math.max(16, Math.round(fsSize * 0.98))
-    const fontFamily = 'Liberation Sans Narrow, Arial Narrow, Liberation Sans, Noto Sans, sans-serif'
 
     let wordsLeft = visibleWordCount === null ? Infinity : Math.max(0, visibleWordCount)
 
+    // Posisi koordinat box baris terakhir
+    const boxY = topVisualPad + (lastIdx * lineH) + extraBoxGap
+    const boxH = Math.round(fsSize * 1.12) + boxPadY * 2
+    const boxX = Math.max(20, Math.round((canvasSize - bottomBoxW) / 2))
+
+    // Tentukan kapan highlight box & garis bawah muncul pada mode animasi
+    let wordsBeforeLastLine = 0
+    for (let i = 0; i < lastIdx; i++) wordsBeforeLastLine += lines[i].length
+    const showBottomBox = visibleWordCount === null || visibleWordCount > wordsBeforeLastLine
+
+    // 1) Gambar matahari kuning di kanan atas (sejajar baris pertama / mengambang bersih di atas kanan box jika 1 baris)
+    const sunRadius = Math.max(26, Math.min(44, Math.round(fsSize * 0.56)))
+    const sunCx = hasTopLines
+        ? Math.min(canvasSize - pad - sunRadius * 0.55, Math.max(topShiftX + lineWidths[0] + sunRadius + 16, boxX + bottomBoxW - sunRadius * 0.65))
+        : Math.min(canvasSize - pad - sunRadius * 0.6, boxX + bottomBoxW - sunRadius * 0.45)
+    const sunCy = hasTopLines
+        ? Math.max(pad + sunRadius * 0.65, topVisualPad + Math.round(fsSize * 0.48))
+        : Math.max(pad + sunRadius * 0.75, boxY - sunRadius - 18)
+    bgDoodles.push(buildSunSvg(sunCx, sunCy, sunRadius, themeObj))
+
+    // 2) Gambar kotak pastel kuning berbingkai pink di baris terakhir
+    if (showBottomBox) {
+        bgDoodles.push(
+            `<rect x="${boxX}" y="${boxY}" width="${bottomBoxW.toFixed(1)}" height="${boxH}" rx="7" fill="${themeObj.boxBg}" stroke="${themeObj.pink}" stroke-width="5.5"/>`
+        )
+        // Coretan pink pendek di kanan bawah box
+        const dashY = boxY + boxH + 17
+        const dashW = Math.min(115, Math.max(58, bottomBoxW * 0.30))
+        const dashX2 = boxX + bottomBoxW - 6
+        const dashX1 = dashX2 - dashW
+        bgDoodles.push(
+            `<line x1="${dashX1.toFixed(1)}" y1="${dashY.toFixed(1)}" x2="${dashX2.toFixed(1)}" y2="${dashY.toFixed(1)}" stroke="${themeObj.pink}" stroke-width="9" stroke-linecap="round"/>`
+        )
+    }
+
+    // 3) Render 3 goresan sparkle pink di kiri atas huruf pertama
+    const firstAnchorX = hasTopLines ? topShiftX + 2 : boxX + 8
+    const firstAnchorY = hasTopLines ? topVisualPad + Math.round(fsSize * 0.14) : boxY + 6
+    const sparkleScale = Math.max(0.75, Math.min(1.15, fsSize / 76))
+    if (visibleWordCount === null || visibleWordCount >= 1) {
+        bgDoodles.push(buildSparkleDashesSvg(firstAnchorX, firstAnchorY, sparkleScale, themeObj.pinkSoft))
+    }
+
+    // 4) Render setiap baris & kata
     for (let i = 0; i < lines.length; i++) {
         if (wordsLeft <= 0) break
         const words = lines[i]
-        const baselineY = startY + i * lineH
-        const wordWidths = words.map(w => measureBratWordWidth(w, fsSize))
-        const sumWordsW = wordWidths.reduce((a, b) => a + b, 0)
-        const normalSpace = fsSize * 0.28
+        const isLast = i === lastIdx
+        const lineW = lineWidths[i]
 
-        let cursorX
-        let wordGap = normalSpace
-        if (lines.length === 1) {
-            const totalW = sumWordsW + Math.max(0, words.length - 1) * normalSpace
-            cursorX = Math.max(pad, (canvasSize - totalW) / 2)
-        } else {
-            cursorX = pad
-            if (i < lines.length - 1 && words.length >= 2) {
-                const free = Math.max(0, maxW - sumWordsW)
-                wordGap = Math.min(fsSize * 1.55, Math.max(fsSize * 0.22, free / (words.length - 1)))
-            }
-        }
+        const baselineY = isLast
+            ? boxY + boxPadY + Math.round(fsSize * 0.88)
+            : topVisualPad + (i * lineH) + Math.round(fsSize * 0.86)
 
+        // Kumpulkan kata yang terlihat pada baris ini
+        const visibleWords = []
         for (let wIdx = 0; wIdx < words.length; wIdx++) {
             if (wordsLeft <= 0) break
             wordsLeft -= 1
-            const word = words[wIdx]
-            const tokens = tokenizeLineWithEmoji(word)
-            for (const tok of tokens) {
-                const tw = estimateBratTokenWidth(tok, fsSize)
-                if (tok.type === 'text') {
-                    if (tok.value.trim()) {
-                        const safe = escapeXml(tok.value)
-                        svgNodes.push(
-                            `<text x="${cursorX.toFixed(1)}" y="${baselineY}" text-anchor="start" fill="${themeObj.fg}" xml:space="preserve" font-family="${fontFamily}" font-size="${fsSize}" font-weight="500" letter-spacing="-0.015em">${safe}</text>`
-                        )
-                    }
-                } else {
-                    let rawPng = emojiCache.get(tok.value)
-                    if (rawPng === undefined) {
-                        rawPng = await getTwemojiPngBuffer(tok.value)
-                        emojiCache.set(tok.value, rawPng)
-                    }
-                    if (rawPng) {
-                        const resized = await sharp(rawPng)
-                            .resize(emojiPx, emojiPx, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
-                            .png()
-                            .toBuffer()
-                        const left = Math.max(0, Math.min(canvasSize - emojiPx, Math.round(cursorX + (tw - emojiPx) / 2)))
-                        const top = Math.max(0, Math.min(canvasSize - emojiPx, Math.round(baselineY - fsSize * 0.82)))
-                        emojiOverlays.push({ input: resized, left, top })
-                    }
-                }
-                cursorX += tw
+            visibleWords.push(words[wIdx])
+        }
+        if (!visibleWords.length) break
+
+        // Cek apakah baris berisi emoji — jika murni teks, render dalam 1 <text> agar spasi antar kata alami sempurna
+        const joinedVisible = visibleWords.join(' ')
+        const lineTokens = tokenizeLineWithEmoji(joinedVisible)
+        const hasEmoji = lineTokens.some(t => t.type === 'emoji')
+
+        let startLineX
+        if (isLast) {
+            startLineX = boxX + (bottomBoxW - lineW) / 2
+        } else if (i === 0) {
+            startLineX = topShiftX
+        } else {
+            startLineX = Math.max(blockLeft, (canvasSize - lineW) / 2)
+        }
+
+        let renderedWidthOnThisLine = 0
+
+        if (!hasEmoji) {
+            if (isLast) {
+                fgNodes.push(
+                    `<text x="${(boxX + bottomBoxW / 2).toFixed(1)}" y="${baselineY}" text-anchor="middle" fill="${themeObj.fg}" xml:space="preserve" font-family="${fontFamily}" font-size="${fsSize}" font-weight="500" letter-spacing="-0.01em">${escapeXml(joinedVisible)}</text>`
+                )
+            } else if (i === 0) {
+                fgNodes.push(
+                    `<text x="${startLineX.toFixed(1)}" y="${baselineY}" text-anchor="start" fill="${themeObj.fg}" xml:space="preserve" font-family="${fontFamily}" font-size="${fsSize}" font-weight="500" letter-spacing="-0.01em">${escapeXml(joinedVisible)}</text>`
+                )
+            } else {
+                fgNodes.push(
+                    `<text x="${(canvasSize / 2).toFixed(1)}" y="${baselineY}" text-anchor="middle" fill="${themeObj.fg}" xml:space="preserve" font-family="${fontFamily}" font-size="${fsSize}" font-weight="500" letter-spacing="-0.01em">${escapeXml(joinedVisible)}</text>`
+                )
             }
-            cursorX += wordGap
+            renderedWidthOnThisLine = measureStrssLineWidth(visibleWords, fsSize, 0.32)
+        } else {
+            let cursorX = startLineX
+            for (let wIdx = 0; wIdx < visibleWords.length; wIdx++) {
+                const tokens = tokenizeLineWithEmoji(visibleWords[wIdx])
+                for (const tok of tokens) {
+                    const tw = estimateStrssTokenWidth(tok, fsSize)
+                    if (tok.type === 'text') {
+                        if (tok.value.trim()) {
+                            fgNodes.push(
+                                `<text x="${cursorX.toFixed(1)}" y="${baselineY}" text-anchor="start" fill="${themeObj.fg}" xml:space="preserve" font-family="${fontFamily}" font-size="${fsSize}" font-weight="500" letter-spacing="-0.01em">${escapeXml(tok.value)}</text>`
+                            )
+                        }
+                    } else {
+                        let rawPng = emojiCache.get(tok.value)
+                        if (rawPng === undefined) {
+                            rawPng = await getTwemojiPngBuffer(tok.value)
+                            emojiCache.set(tok.value, rawPng)
+                        }
+                        if (rawPng) {
+                            const resized = await sharp(rawPng)
+                                .resize(emojiPx, emojiPx, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+                                .png()
+                                .toBuffer()
+                            const left = Math.max(0, Math.min(canvasSize - emojiPx, Math.round(cursorX + (tw - emojiPx) / 2)))
+                            const top = Math.max(0, Math.min(canvasSize - emojiPx, Math.round(baselineY - fsSize * 0.80)))
+                            emojiOverlays.push({ input: resized, left, top })
+                        }
+                    }
+                    cursorX += tw
+                }
+                renderedWidthOnThisLine = cursorX - startLineX
+                cursorX += normalSpace
+            }
+        }
+
+        // Garis bawah pink pastel di bawah baris pertama (bila ada lebih dari 1 baris)
+        if (hasTopLines && i === 0 && renderedWidthOnThisLine > 8) {
+            const ulY = baselineY + Math.max(13, Math.round(fsSize * 0.19))
+            const ulStart = startLineX + 2
+            const ulEnd = startLineX + Math.max(24, renderedWidthOnThisLine - 2)
+            bgDoodles.push(
+                `<line x1="${ulStart.toFixed(1)}" y1="${ulY}" x2="${ulEnd.toFixed(1)}" y2="${ulY}" stroke="${themeObj.pink}" stroke-width="${Math.max(5.5, Math.round(fsSize * 0.085))}" stroke-linecap="round"/>`
+            )
         }
     }
 
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${canvasSize}" height="${canvasSize}" viewBox="0 0 ${canvasSize} ${canvasSize}">
         <rect x="0" y="0" width="${canvasSize}" height="${canvasSize}" fill="${themeObj.bg}"/>
-        ${svgNodes.join('\n')}
+        ${bgDoodles.join('\n        ')}
+        ${fgNodes.join('\n        ')}
     </svg>`
 
     const basePng = await sharp(Buffer.from(svg)).png().toBuffer()
@@ -743,11 +999,11 @@ async function renderBratFramePng(visibleWordCount = null, layout, themeObj, emo
         ? await sharp(basePng).composite(emojiOverlays).png().toBuffer()
         : basePng
 
-    // Sentuhan khas Brat: sedikit low-res & blur lembut agar identik dengan stiker brat
+    // Sentuhan lembut agar teks & ornamen pastel menyatu halus seperti stiker WhatsApp aesthetic
     return await sharp(composited)
-        .resize(280, 280, { kernel: sharp.kernel.cubic })
+        .resize(340, 340, { kernel: sharp.kernel.cubic })
         .resize(canvasSize, canvasSize, { kernel: sharp.kernel.cubic })
-        .blur(0.55)
+        .blur(0.45)
         .png()
         .toBuffer()
 }
@@ -755,18 +1011,18 @@ async function renderBratFramePng(visibleWordCount = null, layout, themeObj, emo
 export async function buildBratStickerBuffer({ text = '', theme = 'white', animated = false } = {}) {
     const cleanText = String(text || '').trim()
     if (!cleanText) throw new Error('Teks stiker kosong.')
-    const themeObj = BRAT_THEMES[theme] || BRAT_THEMES.white
-    const layout = computeBratLayout(cleanText, { canvasSize: 512, pad: 38 })
+    const themeObj = STRSS_THEMES[theme] || STRSS_THEMES.white
+    const layout = computeStrssLayout(cleanText, { canvasSize: 512, pad: 42 })
     const emojiCache = new Map()
     const totalRenderedWords = layout.lines.reduce((acc, l) => acc + l.length, 0)
 
     if (!animated || totalRenderedWords <= 1) {
-        const pngBuf = await renderBratFramePng(null, layout, themeObj, emojiCache)
+        const pngBuf = await renderStrssFramePng(null, layout, themeObj, emojiCache)
         const sticker = new Sticker(pngBuf, {
             pack: 'Stevia',
             author: 'Strss Sticker',
             type: 'full',
-            quality: 85
+            quality: 88
         })
         return { buffer: await sticker.toBuffer(), animated: false, theme: themeObj.label }
     }
@@ -783,15 +1039,15 @@ export async function buildBratStickerBuffer({ text = '', theme = 'white', anima
     }
 
     const stamp = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
-    const frameDir = path.join(tmpDir, `brat_anim_${stamp}`)
-    const outWebpPath = path.join(tmpDir, `brat_anim_${stamp}.webp`)
+    const frameDir = path.join(tmpDir, `strss_anim_${stamp}`)
+    const outWebpPath = path.join(tmpDir, `strss_anim_${stamp}.webp`)
     await fs.ensureDir(frameDir)
 
     try {
         let frameIndex = 0
         let lastFrameBuf = null
         for (const wc of stepTargets) {
-            lastFrameBuf = await renderBratFramePng(wc, layout, themeObj, emojiCache)
+            lastFrameBuf = await renderStrssFramePng(wc, layout, themeObj, emojiCache)
             await fs.writeFile(path.join(frameDir, `frame_${String(frameIndex).padStart(3, '0')}.png`), lastFrameBuf)
             frameIndex += 1
         }
@@ -801,7 +1057,7 @@ export async function buildBratStickerBuffer({ text = '', theme = 'white', anima
             frameIndex += 1
         }
 
-        const qualities = ['72', '52', '35']
+        const qualities = ['75', '56', '38']
         let webpBuf = null
         for (const q of qualities) {
             await execFilePromise('ffmpeg', [
@@ -831,7 +1087,7 @@ export async function buildBratStickerBuffer({ text = '', theme = 'white', anima
             pack: 'Stevia',
             author: 'Strss Anim',
             type: 'full',
-            quality: 80,
+            quality: 82,
             animated: true
         })
         return { buffer: await sticker.toBuffer(), animated: true, theme: themeObj.label }
@@ -842,7 +1098,7 @@ export async function buildBratStickerBuffer({ text = '', theme = 'white', anima
 }
 
 /**
- * ✅ Stiker Teks Gaya Brat (gabungan .strss + brat, support emoji, warna, reply & animasi)
+ * ✅ Stiker Teks Strss (gaya pastel cute + matahari & highlight box, support emoji, warna, reply & animasi)
  */
 export async function stickerFromText({ sock, msg, from, text, defaultTheme = 'white', defaultAnimated = false }) {
     const quotedText = extractQuotedTextFromMsg(msg)
@@ -852,9 +1108,9 @@ export async function stickerFromText({ sock, msg, from, text, defaultTheme = 'w
         return await sock.sendMessage(from, {
             text: [
                 '✨ *Stiker Teks Strss*',
-                '> `.strss lagi capek banget 😎` (latar putih)',
-                '> `.strss --hijau menyala abangkuh` / `.strsshijau ...` (hijau)',
-                '> `.strss --hitam mode malam` / `.strsshitam ...` (hitam)',
+                '> `.strss gOod mowning` (gaya pastel default)',
+                '> `.strss --hijau menyala abangkuh` / `.strsshijau ...` (hijau pastel)',
+                '> `.strss --hitam mode malam` / `.strsshitam ...` (hitam pastel)',
                 '> `.strssvid kata demi kata` / `.strss --anim ...` (stiker gerak)',
                 '> Bisa juga reply pesan teman lalu ketik `.strss` atau `.strssvid`'
             ].join('\n')
