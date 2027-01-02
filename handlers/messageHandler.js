@@ -47,7 +47,7 @@ import {
 } from '../commands/game.js';
 import { handleQuickQuizCommand, handleQuickQuizAnswer } from '../lib/quickQuizzes.js';
 import { handleMenfessCommand, handleIncomingMenfessReply } from '../lib/menfess.js';
-import { stickerFromImage, stickerFromText, memeSticker, stickerAnimasi, stickerReply, toImg, stikerAudio, stikerMusik, replyStickerAudio, handlePendingRstAudio, cekLinkCommand, shortLinkCommand, imgToPdfCommand, qrCodeCommand, quoteChatStickerCommand } from '../commands/tools.js'
+import { stickerFromImage, stickerFromText, doodleStickerFromText, memeSticker, stickerAnimasi, stickerReply, toImg, stikerAudio, stikerMusik, replyStickerAudio, handlePendingRstAudio, cekLinkCommand, shortLinkCommand, imgToPdfCommand, qrCodeCommand, quoteChatStickerCommand } from '../commands/tools.js'
 import { vidsCommand } from "../commands/vids.js";
 import { handleGroupFeatures, groupTagHandler, handlePendingCardReply } from '../commands/fiturgrup.js';
 import { handleVerificationMessage } from '../lib/groupModeration.js';
@@ -471,7 +471,7 @@ export default async function messageHandler(m, sock, botContext = null) {
             await sendTemperReply({ sock, msg, from, temper: burst });
             if (burst.block) return;
         }
-        const heavyCmds = ["media", "play", "gam", "vid", "vids", "apk", "lirik", "cuaca", "stiker", "s", "sticker", "strss", "strssvid", "strssvideo", "strssgif", "strsshijau", "strsshitam", "stmm", "stnim", "stkrnim", "toimg"];
+        const heavyCmds = ["media", "play", "gam", "vid", "vids", "apk", "lirik", "cuaca", "stiker", "s", "sticker", "strss", "strssvid", "strssvideo", "strssgif", "strsshijau", "strsshitam", "strsscute", "strsscutevid", "stkcute", "stkcutevid", "strssdoodle", "strssbadas", "strssbadasvid", "stkbadas", "stkbadasvid", "badas", "badasvid", "stmm", "stnim", "stkrnim", "toimg"];
         if (heavyCmds.includes(cmd)) {
             const activeTask = getUserActiveTask(from, senderJid);
             if (activeTask && cmd !== "media" && cmd !== "play") {
@@ -752,7 +752,7 @@ export default async function messageHandler(m, sock, botContext = null) {
         return await groupTagHandler({ sock, msg, from, cmd, args, groupId });
     }
 
-    if (["stkr", "strss", "strssvid", "strssvideo", "strssgif", "strsshijau", "strsshitam", "stmm", "stnim", "stkrnim", "rstkr", "stikeraudio", "stkaudio", "stikersuara", "stiksuara", "stsuara", "stikermusik", "stkmusik", "stmusik", "rstaudio", "rsta", "toimg", "qc", "quotechat"].includes(cmd)) {
+    if (["stkr", "strss", "strssvid", "strssvideo", "strssgif", "strsshijau", "strsshitam", "strsscute", "strsscutevid", "stkcute", "stkcutevid", "strssdoodle", "strssbadas", "strssbadasvid", "stkbadas", "stkbadasvid", "badas", "badasvid", "stmm", "stnim", "stkrnim", "rstkr", "stikeraudio", "stkaudio", "stikersuara", "stiksuara", "stsuara", "stikermusik", "stkmusik", "stmusik", "rstaudio", "rsta", "toimg", "qc", "quotechat"].includes(cmd)) {
         if (!isFeatOn('stickers')) return await notifyFeatOff('Stiker');
     }
     if (cmd === "stkr") {
@@ -762,6 +762,11 @@ export default async function messageHandler(m, sock, botContext = null) {
         const defaultTheme = cmd === "strsshijau" ? "green" : (cmd === "strsshitam" ? "black" : "white")
         const defaultAnimated = ["strssvid", "strssvideo", "strssgif"].includes(cmd)
         await stickerFromText({ sock, msg, from, text: textSticker, defaultTheme, defaultAnimated })
+    } else if (["strsscute", "strsscutevid", "stkcute", "stkcutevid", "strssdoodle", "strssbadas", "strssbadasvid", "stkbadas", "stkbadasvid", "badas", "badasvid"].includes(cmd)) {
+        const textSticker = args.join(" ")
+        const defaultStyle = ["strssbadas", "strssbadasvid", "stkbadas", "stkbadasvid", "badas", "badasvid"].includes(cmd) ? "badas" : "cute"
+        const defaultAnimated = cmd.endsWith("vid")
+        await doodleStickerFromText({ sock, msg, from, text: textSticker, defaultStyle, defaultAnimated })
     } else if (cmd === "stmm") {
         const textMeme = args.join(" ")
         await memeSticker({ sock, msg, from, text: textMeme })

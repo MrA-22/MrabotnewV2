@@ -334,7 +334,8 @@ Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
 *Stiker*
 > \`.stkr\` · \`.toimg\` gambar ↔ stiker
 > \`.qc <teks/reply>\` stiker gelembung Quote Chat WA
-> \`.strss <teks>\` stiker teks (\`.strssvid\` gerak · \`--hijau\` / \`--hitam\`)
+> \`.strss <teks>\` stiker teks klasik (\`.strssvid\` gerak · \`--hijau\` / \`--hitam\`)
+> \`.strsscute <teks>\` · \`.strssbadas <teks>\` stiker teks hias (elemen adaptif + \`vid\`)
 > \`.stmm <atas>|<bawah>\` stiker meme
 > \`.stnim\` stiker animasi video/GIF
 > \`.rstkr <pack>|<author>\` ubah pack stiker
@@ -422,7 +423,8 @@ Cara singkat pakai semua fitur ✨
 *Stiker & Audio*
 > \`.stkr\` reply foto/video → stiker · \`.toimg\` → PNG
 > \`.qc <teks/reply>\` stiker Quote Chat WA
-> \`.strss <teks>\` stiker teks (\`.strssvid\` gerak · \`--hijau\` / \`--hitam\`)
+> \`.strss <teks>\` stiker teks klasik (\`.strssvid\` gerak · \`--hijau\` / \`--hitam\`)
+> \`.strsscute <teks>\` · \`.strssbadas <teks>\` stiker teks hias cute/badas (bisa \`vid\`)
 > \`.stmm <atas>|<bawah>\` stiker meme
 > \`.stnim\` stiker animasi · \`.rstkr <pack>|<author>\`
 > \`.stkaudio <teks/reply>\` stiker suara WA
@@ -452,7 +454,9 @@ Pilih format stiker favoritmu ✨
 > \`.stkr\` balas/kirim gambar jadi stiker
 > \`.toimg\` ubah stiker jadi gambar PNG
 > \`.qc <teks/reply>\` stiker gelembung Quote Chat WA
-> \`.strss <teks>\` stiker teks (\`.strssvid\` gerak · \`--hijau\` / \`--hitam\`)
+> \`.strss <teks>\` stiker teks klasik (\`.strssvid\` gerak · \`--hijau\` / \`--hitam\`)
+> \`.strsscute <teks>\` stiker teks pastel lucu (elemen otomatis ikut teks · \`vid\`)
+> \`.strssbadas <teks>\` stiker teks gelap tegas & garang (bisa \`--merah/--gold/--cyber\` · \`vid\`)
 > \`.stmm <atas>|<bawah>\` stiker meme teks
 > \`.stnim\` stiker animasi video atau GIF
 > \`.rstkr <pack>|<author>\` ganti pack stiker

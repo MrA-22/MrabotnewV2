@@ -525,44 +525,17 @@ function extractQuotedTextFromMsg(msg) {
     ).trim()
 }
 
-const STRSS_THEMES = Object.freeze({
-    white: {
-        bg: '#FFFFFF',
-        fg: '#BCA6AF',
-        pink: '#F9CCE0',
-        pinkSoft: '#FCDCEB',
-        sunCore: '#FFF066',
-        sunRay: '#FFF7A8',
-        boxBg: '#FFFCE3',
-        label: 'Putih Pastel'
-    },
-    green: {
-        bg: '#F3FBDC',
-        fg: '#607E28',
-        pink: '#B6DF66',
-        pinkSoft: '#CFEFA0',
-        sunCore: '#FFE659',
-        sunRay: '#FFF4A3',
-        boxBg: '#FFFCE3',
-        label: 'Hijau Pastel'
-    },
-    black: {
-        bg: '#151318',
-        fg: '#F2DCE6',
-        pink: '#F5A6CA',
-        pinkSoft: '#F8C0DA',
-        sunCore: '#FFE869',
-        sunRay: '#FFF2A6',
-        boxBg: '#2B232A',
-        label: 'Hitam Pastel'
-    }
+const BRAT_THEMES = Object.freeze({
+    white: { bg: '#FFFFFF', fg: '#0B0B0B', label: 'Putih' },
+    green: { bg: '#8ACE00', fg: '#0B0B0B', label: 'Hijau' },
+    black: { bg: '#0B0B0B', fg: '#FFFFFF', label: 'Hitam' }
 })
 
 export function parseBratStickerOptions(rawText = '', quotedText = '', { defaultTheme = 'white', defaultAnimated = false } = {}) {
     let working = String(rawText || '').trim()
     let theme = defaultTheme
     let animated = Boolean(defaultAnimated)
-    let forceLower = false
+    let preserveCase = false
 
     const flagTokens = working.split(/\s+/)
     let consumed = 0
@@ -581,10 +554,7 @@ export function parseBratStickerOptions(rawText = '', quotedText = '', { default
             animated = true
             consumed += 1
         } else if (['--asli', '--case', '--normal'].includes(low)) {
-            forceLower = false
-            consumed += 1
-        } else if (['--kecil', '--lower'].includes(low)) {
-            forceLower = true
+            preserveCase = true
             consumed += 1
         } else {
             break
@@ -598,59 +568,629 @@ export function parseBratStickerOptions(rawText = '', quotedText = '', { default
         working = String(quotedText).trim()
     }
 
-    const finalText = forceLower ? working.toLowerCase() : working
+    const finalText = preserveCase ? working : working.toLowerCase()
     return { text: finalText, theme, animated }
 }
 
-function estimateStrssTokenWidth(token, fontSizePx) {
+function estimateBratTokenWidth(token, fontSizePx) {
     if (token.type === 'emoji') {
-        return fontSizePx * 1.08
+        return fontSizePx * 1.06
     }
     let units = 0
     for (const ch of token.value) {
-        if (ch === ' ') units += 0.30
-        else if (/[ilI1.,!':;|`j]/.test(ch)) units += 0.28
-        else if (/[frtJ]/.test(ch)) units += 0.38
-        else if (/[mw]/.test(ch)) units += 0.90
-        else if (/[MW@OQG]/.test(ch)) units += 0.92
-        else if (/[A-Z]/.test(ch)) units += 0.70
-        else if (/[bdghknopq]/.test(ch)) units += 0.62
-        else units += 0.54
+        if (ch === ' ') units += 0.28
+        else if (/[ilI1.,!':;|`jtf]/.test(ch)) units += 0.34
+        else if (/[mwMW@]/.test(ch)) units += 0.82
+        else if (/[A-Z]/.test(ch)) units += 0.64
+        else units += 0.50
     }
     return units * fontSizePx
 }
 
-function measureStrssWordWidth(word, fontSizePx) {
+function measureBratWordWidth(word, fontSizePx) {
     const tokens = tokenizeLineWithEmoji(word)
-    return tokens.reduce((sum, t) => sum + estimateStrssTokenWidth(t, fontSizePx), 0)
+    return tokens.reduce((sum, t) => sum + estimateBratTokenWidth(t, fontSizePx), 0)
 }
 
-function measureStrssLineWidth(words, fontSizePx, spaceRatio = 0.32) {
+function wrapBratLines(text, fontSizePx, maxWidth = 436, maxLines = 9) {
+    const paragraphs = String(text || '').trim().split(/\r?\n/)
+    const spaceW = fontSizePx * 0.28
+    const lines = []
+
+    for (const para of paragraphs) {
+        const words = para.trim().split(/\s+/).filter(Boolean)
+        if (!words.length) continue
+        let currentWords = []
+        let currentW = 0
+
+        for (const word of words) {
+            const wordW = measureBratWordWidth(word, fontSizePx)
+            if (currentWords.length === 0) {
+                currentWords.push(word)
+                currentW = wordW
+            } else if (currentW + spaceW + wordW <= maxWidth) {
+                currentWords.push(word)
+                currentW += spaceW + wordW
+            } else {
+                lines.push(currentWords)
+                currentWords = [word]
+                currentW = wordW
+            }
+        }
+        if (currentWords.length) lines.push(currentWords)
+    }
+
+    return lines.slice(0, maxLines)
+}
+
+function computeBratLayout(text, { canvasSize = 512, pad = 38 } = {}) {
+    const maxW = canvasSize - pad * 2
+    const maxH = canvasSize - pad * 2
+    const totalWords = String(text || '').trim().split(/\s+/).filter(Boolean).length
+
+    for (let fsSize = 98; fsSize >= 28; fsSize -= 2) {
+        const lines = wrapBratLines(text, fsSize, maxW, 10)
+        if (!lines.length) continue
+        const renderedWords = lines.reduce((acc, l) => acc + l.length, 0)
+        if (renderedWords < totalWords && fsSize > 30) continue
+
+        const lineH = Math.round(fsSize * 1.12)
+        const totalH = lines.length * lineH
+        if (totalH > maxH) continue
+
+        let fitsAllWidth = true
+        for (const words of lines) {
+            const wSum = words.reduce((s, w) => s + measureBratWordWidth(w, fsSize), 0) + Math.max(0, words.length - 1) * (fsSize * 0.24)
+            if (wSum > maxW * 1.03) {
+                fitsAllWidth = false
+                break
+            }
+        }
+        if (!fitsAllWidth && fsSize > 30) continue
+
+        return { fsSize, lineH, lines, pad, maxW, canvasSize }
+    }
+
+    const fallbackSize = 28
+    return {
+        fsSize: fallbackSize,
+        lineH: Math.round(fallbackSize * 1.12),
+        lines: wrapBratLines(text, fallbackSize, maxW, 12),
+        pad,
+        maxW,
+        canvasSize
+    }
+}
+
+async function renderBratFramePng(visibleWordCount = null, layout, themeObj, emojiCache = new Map()) {
+    const { fsSize, lineH, lines, pad, maxW, canvasSize } = layout
+    const totalH = lines.length * lineH
+    const startY = lines.length === 1
+        ? Math.round((canvasSize - totalH) / 2 + fsSize * 0.82)
+        : Math.round(Math.max(pad + fsSize * 0.84, (canvasSize - totalH) / 2 + fsSize * 0.80))
+
+    const svgNodes = []
+    const emojiOverlays = []
+    const emojiPx = Math.max(16, Math.round(fsSize * 0.98))
+    const fontFamily = 'Liberation Sans Narrow, Arial Narrow, Liberation Sans, Noto Sans, sans-serif'
+
+    let wordsLeft = visibleWordCount === null ? Infinity : Math.max(0, visibleWordCount)
+
+    for (let i = 0; i < lines.length; i++) {
+        if (wordsLeft <= 0) break
+        const words = lines[i]
+        const baselineY = startY + i * lineH
+        const wordWidths = words.map(w => measureBratWordWidth(w, fsSize))
+        const sumWordsW = wordWidths.reduce((a, b) => a + b, 0)
+        const normalSpace = fsSize * 0.28
+
+        let cursorX
+        let wordGap = normalSpace
+        if (lines.length === 1) {
+            const totalW = sumWordsW + Math.max(0, words.length - 1) * normalSpace
+            cursorX = Math.max(pad, (canvasSize - totalW) / 2)
+        } else {
+            cursorX = pad
+            if (i < lines.length - 1 && words.length >= 2) {
+                const free = Math.max(0, maxW - sumWordsW)
+                wordGap = Math.min(fsSize * 1.55, Math.max(fsSize * 0.22, free / (words.length - 1)))
+            }
+        }
+
+        for (let wIdx = 0; wIdx < words.length; wIdx++) {
+            if (wordsLeft <= 0) break
+            wordsLeft -= 1
+            const word = words[wIdx]
+            const tokens = tokenizeLineWithEmoji(word)
+            for (const tok of tokens) {
+                const tw = estimateBratTokenWidth(tok, fsSize)
+                if (tok.type === 'text') {
+                    if (tok.value.trim()) {
+                        const safe = escapeXml(tok.value)
+                        svgNodes.push(
+                            `<text x="${cursorX.toFixed(1)}" y="${baselineY}" text-anchor="start" fill="${themeObj.fg}" xml:space="preserve" font-family="${fontFamily}" font-size="${fsSize}" font-weight="500" letter-spacing="-0.015em">${safe}</text>`
+                        )
+                    }
+                } else {
+                    let rawPng = emojiCache.get(tok.value)
+                    if (rawPng === undefined) {
+                        rawPng = await getTwemojiPngBuffer(tok.value)
+                        emojiCache.set(tok.value, rawPng)
+                    }
+                    if (rawPng) {
+                        const resized = await sharp(rawPng)
+                            .resize(emojiPx, emojiPx, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+                            .png()
+                            .toBuffer()
+                        const left = Math.max(0, Math.min(canvasSize - emojiPx, Math.round(cursorX + (tw - emojiPx) / 2)))
+                        const top = Math.max(0, Math.min(canvasSize - emojiPx, Math.round(baselineY - fsSize * 0.82)))
+                        emojiOverlays.push({ input: resized, left, top })
+                    }
+                }
+                cursorX += tw
+            }
+            cursorX += wordGap
+        }
+    }
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${canvasSize}" height="${canvasSize}" viewBox="0 0 ${canvasSize} ${canvasSize}">
+        <rect x="0" y="0" width="${canvasSize}" height="${canvasSize}" fill="${themeObj.bg}"/>
+        ${svgNodes.join('\n')}
+    </svg>`
+
+    const basePng = await sharp(Buffer.from(svg)).png().toBuffer()
+    const composited = emojiOverlays.length > 0
+        ? await sharp(basePng).composite(emojiOverlays).png().toBuffer()
+        : basePng
+
+    // Sentuhan khas Strss klasik: sedikit low-res & blur lembut
+    return await sharp(composited)
+        .resize(280, 280, { kernel: sharp.kernel.cubic })
+        .resize(canvasSize, canvasSize, { kernel: sharp.kernel.cubic })
+        .blur(0.55)
+        .png()
+        .toBuffer()
+}
+
+async function encodeAnimatedFramesToSticker(frames, { author = 'Strss Anim', fps = 2.6, holdCount = 9 } = {}) {
+    const stamp = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+    const frameDir = path.join(tmpDir, `strss_anim_${stamp}`)
+    const outWebpPath = path.join(tmpDir, `strss_anim_${stamp}.webp`)
+    await fs.ensureDir(frameDir)
+
+    try {
+        let frameIndex = 0
+        let lastFrameBuf = null
+        for (const buf of frames) {
+            lastFrameBuf = buf
+            await fs.writeFile(path.join(frameDir, `frame_${String(frameIndex).padStart(3, '0')}.png`), buf)
+            frameIndex += 1
+        }
+        // Tahan frame penuh terakhir cukup lama (~3.5 detik) agar tidak berkedip cepat di akhir
+        const maxSafeFrames = Math.max(frames.length + 4, Math.floor(9.4 * fps))
+        const finalHoldCount = Math.max(5, Math.min(holdCount, maxSafeFrames - frames.length))
+        for (let hold = 0; hold < finalHoldCount && lastFrameBuf; hold++) {
+            await fs.writeFile(path.join(frameDir, `frame_${String(frameIndex).padStart(3, '0')}.png`), lastFrameBuf)
+            frameIndex += 1
+        }
+
+        const qualities = ['74', '54', '36']
+        let webpBuf = null
+        for (const q of qualities) {
+            await execFilePromise('ffmpeg', [
+                '-y',
+                '-framerate', String(fps),
+                '-i', path.join(frameDir, 'frame_%03d.png'),
+                '-loop', '0',
+                '-an',
+                '-c:v', 'libwebp',
+                '-compression_level', '4',
+                '-q:v', q,
+                outWebpPath
+            ], { timeout: 60_000 })
+
+            if (await fs.pathExists(outWebpPath)) {
+                const candidate = await fs.readFile(outWebpPath)
+                webpBuf = candidate
+                if (candidate.length <= MAX_ANIMATED_STICKER_BYTES) break
+            }
+        }
+
+        if (!webpBuf || !webpBuf.length) {
+            throw new Error('Gagal membuat frame animasi stiker.')
+        }
+
+        const sticker = new Sticker(webpBuf, {
+            pack: 'Stevia',
+            author,
+            type: 'full',
+            quality: 82,
+            animated: true
+        })
+        return await sticker.toBuffer()
+    } finally {
+        await fs.remove(frameDir).catch(() => {})
+        await safeUnlinkFiles([outWebpPath])
+    }
+}
+
+export async function buildBratStickerBuffer({ text = '', theme = 'white', animated = false } = {}) {
+    const cleanText = String(text || '').trim()
+    if (!cleanText) throw new Error('Teks stiker kosong.')
+    const themeObj = BRAT_THEMES[theme] || BRAT_THEMES.white
+    const layout = computeBratLayout(cleanText, { canvasSize: 512, pad: 38 })
+    const emojiCache = new Map()
+    const totalRenderedWords = layout.lines.reduce((acc, l) => acc + l.length, 0)
+
+    if (!animated || totalRenderedWords <= 1) {
+        const pngBuf = await renderBratFramePng(null, layout, themeObj, emojiCache)
+        const sticker = new Sticker(pngBuf, {
+            pack: 'Stevia',
+            author: 'Strss Sticker',
+            type: 'full',
+            quality: 85
+        })
+        return { buffer: await sticker.toBuffer(), animated: false, theme: themeObj.label }
+    }
+
+    const stepTargets = []
+    if (totalRenderedWords <= 13) {
+        for (let w = 1; w <= totalRenderedWords; w++) stepTargets.push(w)
+    } else {
+        for (let i = 1; i <= 13; i++) {
+            const count = Math.max(1, Math.min(totalRenderedWords, Math.round((i / 13) * totalRenderedWords)))
+            if (!stepTargets.includes(count)) stepTargets.push(count)
+        }
+        if (stepTargets[stepTargets.length - 1] !== totalRenderedWords) stepTargets.push(totalRenderedWords)
+    }
+
+    const frames = []
+    for (const wc of stepTargets) {
+        frames.push(await renderBratFramePng(wc, layout, themeObj, emojiCache))
+    }
+
+    const webpStickerBuf = await encodeAnimatedFramesToSticker(frames, {
+        author: 'Strss Anim',
+        fps: 2.6,
+        holdCount: 10
+    })
+    return { buffer: webpStickerBuf, animated: true, theme: themeObj.label }
+}
+
+/**
+ * ✅ Stiker Teks Strss Klasik (support emoji, warna, reply & animasi)
+ */
+export async function stickerFromText({ sock, msg, from, text, defaultTheme = 'white', defaultAnimated = false }) {
+    const quotedText = extractQuotedTextFromMsg(msg)
+    const parsed = parseBratStickerOptions(text, quotedText, { defaultTheme, defaultAnimated })
+
+    if (!parsed.text) {
+        return await sock.sendMessage(from, {
+            text: [
+                '✨ *Stiker Teks Strss*',
+                '> `.strss lagi capek banget 😎` (latar putih)',
+                '> `.strss --hijau menyala abangkuh` / `.strsshijau ...` (hijau)',
+                '> `.strss --hitam mode malam` / `.strsshitam ...` (hitam)',
+                '> `.strssvid kata demi kata` / `.strss --anim ...` (stiker gerak)',
+                '> Mau gaya hias lucu atau gelap? Coba `.strsscute` atau `.strssbadas` ✨🔥'
+            ].join('\n')
+        }, { quoted: msg })
+    }
+
+    await sock.sendMessage(from, {
+        react: { text: '⏳', key: msg.key }
+    }).catch(() => {})
+
+    try {
+        const res = await buildBratStickerBuffer(parsed)
+        await sock.sendMessage(from, { sticker: res.buffer }, { quoted: msg })
+
+        await sock.sendMessage(from, {
+            react: { text: '✅', key: msg.key }
+        }).catch(() => {})
+    } catch (e) {
+        console.error('❌ Error stickerFromText:', e)
+        await sock.sendMessage(from, {
+            react: { text: '❌', key: msg.key }
+        }).catch(() => {})
+        await sock.sendMessage(from, {
+            text: `⚠️ Gagal membuat stiker teks.`
+        }, { quoted: msg })
+    }
+}
+
+// =========================================================================
+// ✨ STIKER TEKS HIAS CUTE & BADAS (Adaptif sesuai isi teks, variasi ornamen)
+// =========================================================================
+
+function hashTextSeed(str) {
+    let h = 2166136261
+    const s = String(str || '')
+    for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i)
+        h = Math.imul(h, 16777619)
+    }
+    return (h >>> 0)
+}
+
+function detectDoodleMood(text) {
+    const low = String(text || '').toLowerCase()
+    if (/(pagi|morning|mowning|morn|selamat\s*pagi|\bgm\b|bangun|matahari|sun|☀️|🌞|🌅)/.test(low)) return 'morning'
+    if (/(malam|malem|night|tidur|bobok|bobo|ngantuk|mimpi|\bgn\b|bulan|moon|bintang|🌙|🌌|😴|💤)/.test(low)) return 'night'
+    if (/(makan|nomnom|nom|lapar|laper|minum|kopi|boba|mie|bakso|nasi|jajan|sarapan|kuliner|🍜|🍔|🍕|🍰|☕|🧋|🥄|🍴)/.test(low)) return 'food'
+    if (/(bye|bai|dadah|daa|pamit|pulang|otw|pergi|cabut|jalan|brb|👋|💨|🏃)/.test(low)) return 'bye'
+    if (/(sayang|cinta|love|kangen|rindu|imut|cantik|ganteng|lucu|princess|prince|babe|baby|bucin|peluk|❤️|💕|🩷|💖|🥺|🥰)/.test(low)) return 'love'
+    if (/(capek|lelah|pusing|stress|stres|strss|kerja|kuliah|sekolah|tugas|deadline|nguli|penat|cape|😵|💀|😫|🥵)/.test(low)) return 'tired'
+    if (/(boss|bos|kelas|king|queen|menyala|gacor|gaskeun|mantap|badas|savage|sigma|juara|menang|🔥|⚡|👑|😎|💥)/.test(low)) return 'royal'
+    return 'general'
+}
+
+const CUTE_PALETTES = Object.freeze({
+    morning: {
+        bg: '#FFFFFF',
+        fg: '#BCA6AF',
+        accent: '#F9CCE0',
+        accentSoft: '#FCDCEB',
+        ornamentMain: '#FFF066',
+        ornamentSub: '#FFF7A8',
+        boxBg: '#FFFCE3',
+        boxStyle: 'rounded',
+        label: 'Cute Morning'
+    },
+    night: {
+        bg: '#FFFFFF',
+        fg: '#9D93B8',
+        accent: '#DDD6FE',
+        accentSoft: '#EDE9FE',
+        ornamentMain: '#FDE68A',
+        ornamentSub: '#FBCFE8',
+        boxBg: '#F8F6FF',
+        boxStyle: 'dashed',
+        label: 'Cute Night'
+    },
+    food: {
+        bg: '#FFFFFF',
+        fg: '#C499A9',
+        accent: '#FBCFE8',
+        accentSoft: '#BAE6FD',
+        ornamentMain: '#F9A8D4',
+        ornamentSub: '#E5E7EB',
+        boxBg: '#FFF7FA',
+        boxStyle: 'rounded',
+        label: 'Cute Food'
+    },
+    bye: {
+        bg: '#FFFFFF',
+        fg: '#93A6C0',
+        accent: '#BAE6FD',
+        accentSoft: '#FBCFE8',
+        ornamentMain: '#FED7AA',
+        ornamentSub: '#DBEAFE',
+        boxBg: '#F5FAFF',
+        boxStyle: 'double',
+        label: 'Cute Bye'
+    },
+    love: {
+        bg: '#FFFFFF',
+        fg: '#C58FA3',
+        accent: '#F9A8D4',
+        accentSoft: '#FBCFE8',
+        ornamentMain: '#F472B6',
+        ornamentSub: '#FFE4E6',
+        boxBg: '#FFF5F8',
+        boxStyle: 'pill',
+        label: 'Cute Love'
+    },
+    tired: {
+        bg: '#FFFFFF',
+        fg: '#8EA69B',
+        accent: '#A7F3D0',
+        accentSoft: '#BAE6FD',
+        ornamentMain: '#93C5FD',
+        ornamentSub: '#FDE68A',
+        boxBg: '#F4FDF8',
+        boxStyle: 'rounded',
+        label: 'Cute Chill'
+    },
+    royal: {
+        bg: '#FFFFFF',
+        fg: '#B699A4',
+        accent: '#F9A8D4',
+        accentSoft: '#FDE68A',
+        ornamentMain: '#FACC15',
+        ornamentSub: '#FBCFE8',
+        boxBg: '#FFFBEB',
+        boxStyle: 'double',
+        label: 'Cute Queen'
+    }
+})
+
+const BADAS_PALETTES = Object.freeze({
+    crimson: {
+        bg: '#09090D',
+        grid: '#18131A',
+        fg: '#F8FAFC',
+        accent: '#EF4444',
+        accentSoft: '#991B1B',
+        ornamentMain: '#FACC15',
+        ornamentSub: '#EF4444',
+        boxBg: '#1D090D',
+        boxFg: '#FEE2E2',
+        boxStyle: 'brackets',
+        label: 'Badas Crimson'
+    },
+    gold: {
+        bg: '#0B0A08',
+        grid: '#1A1710',
+        fg: '#FAF5E8',
+        accent: '#F59E0B',
+        accentSoft: '#92400E',
+        ornamentMain: '#FBBF24',
+        ornamentSub: '#FDE68A',
+        boxBg: '#1C1608',
+        boxFg: '#FEF3C7',
+        boxStyle: 'bevel',
+        label: 'Badas Gold'
+    },
+    cyber: {
+        bg: '#080B12',
+        grid: '#101A2B',
+        fg: '#F0FDFA',
+        accent: '#22D3EE',
+        accentSoft: '#A855F7',
+        ornamentMain: '#22D3EE',
+        ornamentSub: '#E879F9',
+        boxBg: '#091926',
+        boxFg: '#CFFAFE',
+        boxStyle: 'tech',
+        label: 'Badas Cyber'
+    },
+    violet: {
+        bg: '#0B0914',
+        grid: '#181229',
+        fg: '#F1F5F9',
+        accent: '#A855F7',
+        accentSoft: '#6B21A8',
+        ornamentMain: '#C084FC',
+        ornamentSub: '#F43F5E',
+        boxBg: '#180E29',
+        boxFg: '#F3E8FF',
+        boxStyle: 'brackets',
+        label: 'Badas Violet'
+    }
+})
+
+export function parseDoodleStickerOptions(rawText = '', quotedText = '', { defaultStyle = 'cute', defaultAnimated = false } = {}) {
+    let working = String(rawText || '').trim()
+    let style = defaultStyle
+    let colorVariant = 'auto'
+    let animated = Boolean(defaultAnimated)
+
+    const flagTokens = working.split(/\s+/)
+    let consumed = 0
+    for (const tok of flagTokens) {
+        const low = tok.toLowerCase()
+        if (['--cute', '--pastel', '--imut'].includes(low)) {
+            style = 'cute'
+            consumed += 1
+        } else if (['--badas', '--dark', '--edgy', '--garang'].includes(low)) {
+            style = 'badas'
+            consumed += 1
+        } else if (['--merah', '--red', '--crimson'].includes(low)) {
+            colorVariant = 'crimson'
+            consumed += 1
+        } else if (['--gold', '--emas'].includes(low)) {
+            colorVariant = 'gold'
+            consumed += 1
+        } else if (['--cyber', '--neon', '--biru', '--blue'].includes(low)) {
+            colorVariant = style === 'badas' ? 'cyber' : 'bye'
+            consumed += 1
+        } else if (['--ungu', '--violet', '--lilac'].includes(low)) {
+            colorVariant = style === 'badas' ? 'violet' : 'night'
+            consumed += 1
+        } else if (['--pink', '--love'].includes(low)) {
+            colorVariant = 'love'
+            consumed += 1
+        } else if (['--hijau', '--mint'].includes(low)) {
+            colorVariant = 'tired'
+            consumed += 1
+        } else if (['--anim', '--animasi', '--vid', '--gif'].includes(low)) {
+            animated = true
+            consumed += 1
+        } else {
+            break
+        }
+    }
+
+    if (consumed > 0) {
+        working = flagTokens.slice(consumed).join(' ').trim()
+    }
+    if (!working && quotedText) {
+        working = String(quotedText).trim()
+    }
+
+    return { text: working, style, colorVariant, animated }
+}
+
+function resolveDoodleTheme(text, style, colorVariant) {
+    const mood = detectDoodleMood(text)
+    const hash = hashTextSeed(text)
+
+    if (style === 'badas') {
+        let paletteKey = colorVariant
+        if (!BADAS_PALETTES[paletteKey]) {
+            if (mood === 'royal') paletteKey = 'gold'
+            else if (mood === 'night') paletteKey = 'violet'
+            else if (mood === 'bye' || mood === 'food') paletteKey = 'cyber'
+            else if (mood === 'tired' || mood === 'love' || mood === 'morning') paletteKey = 'crimson'
+            else {
+                const keys = ['crimson', 'gold', 'cyber', 'violet']
+                paletteKey = keys[hash % keys.length]
+            }
+        }
+        const palette = BADAS_PALETTES[paletteKey] || BADAS_PALETTES.crimson
+        return { style: 'badas', mood, hash, palette }
+    }
+
+    let paletteKey = colorVariant
+    if (!CUTE_PALETTES[paletteKey]) {
+        if (mood !== 'general' && CUTE_PALETTES[mood]) {
+            paletteKey = mood
+        } else {
+            const keys = ['morning', 'bye', 'love', 'night', 'tired']
+            paletteKey = keys[hash % keys.length]
+        }
+    }
+    const palette = CUTE_PALETTES[paletteKey] || CUTE_PALETTES.morning
+    return { style: 'cute', mood, hash, palette }
+}
+
+function estimateDoodleTokenWidth(token, fontSizePx, bold = false) {
+    if (token.type === 'emoji') return fontSizePx * 1.08
+    const mul = bold ? 1.04 : 1.0
+    let units = 0
+    for (const ch of token.value) {
+        if (ch === ' ') units += 0.30
+        else if (/[ilI1.,!':;|`j]/.test(ch)) units += 0.28 * mul
+        else if (/[frtJ]/.test(ch)) units += 0.38 * mul
+        else if (/[mw]/.test(ch)) units += 0.90 * mul
+        else if (/[MW@OQG]/.test(ch)) units += 0.92 * mul
+        else if (/[A-Z]/.test(ch)) units += 0.71 * mul
+        else if (/[bdghknopq]/.test(ch)) units += 0.62 * mul
+        else units += 0.54 * mul
+    }
+    return units * fontSizePx
+}
+
+function measureDoodleWordWidth(word, fontSizePx, bold = false) {
+    return tokenizeLineWithEmoji(word).reduce((sum, t) => sum + estimateDoodleTokenWidth(t, fontSizePx, bold), 0)
+}
+
+function measureDoodleLineWidth(words, fontSizePx, spaceRatio = 0.32, bold = false) {
     if (!words || !words.length) return 0
     const spaceW = fontSizePx * spaceRatio
     let total = 0
     for (let i = 0; i < words.length; i++) {
-        total += measureStrssWordWidth(words[i], fontSizePx)
+        total += measureDoodleWordWidth(words[i], fontSizePx, bold)
         if (i > 0) total += spaceW
     }
     return total
 }
 
-function wrapStrssLines(text, fontSizePx, maxTopW, maxW, maxLines = 7) {
+function wrapDoodleLines(text, fontSizePx, maxTopW, maxW, bold = false, maxLines = 6) {
     const rawParas = String(text || '').trim().split(/\r?\n/).map(p => p.trim()).filter(Boolean)
     if (!rawParas.length) return []
 
-    // Jika user menulis baris baru manual, pertahankan struktur barisnya (wrap jika terlalu lebar)
+    const spaceW = fontSizePx * 0.32
     if (rawParas.length > 1) {
         const lines = []
-        const spaceW = fontSizePx * 0.32
-        for (let pIdx = 0; pIdx < rawParas.length; pIdx++) {
-            const words = rawParas[pIdx].split(/\s+/).filter(Boolean)
+        for (const para of rawParas) {
+            const words = para.split(/\s+/).filter(Boolean)
             let cur = []
             let curW = 0
             for (const word of words) {
                 const limitW = lines.length === 0 ? maxTopW : maxW
-                const ww = measureStrssWordWidth(word, fontSizePx)
+                const ww = measureDoodleWordWidth(word, fontSizePx, bold)
                 if (cur.length === 0) {
                     cur.push(word)
                     curW = ww
@@ -669,28 +1209,20 @@ function wrapStrssLines(text, fontSizePx, maxTopW, maxW, maxLines = 7) {
     }
 
     const allWords = rawParas[0].split(/\s+/).filter(Boolean)
-    if (allWords.length === 1) {
-        return [[allWords[0]]]
-    }
-    if (allWords.length === 2) {
-        // Gaya khas screenshot: baris atas 1 kata, baris bawah 1 kata di dalam kotak highlight
-        return [[allWords[0]], [allWords[1]]]
-    }
+    if (allWords.length === 1) return [[allWords[0]]]
+    if (allWords.length === 2) return [[allWords[0]], [allWords[1]]]
 
-    // 3+ kata: wrap alami, namun baris 0 menyisakan ruang untuk matahari kuning di kanan atas
     const lines = []
-    const spaceW = fontSizePx * 0.32
     let cur = []
     let curW = 0
     for (let i = 0; i < allWords.length; i++) {
         const word = allWords[i]
         const limitW = lines.length === 0 ? maxTopW : maxW
-        const ww = measureStrssWordWidth(word, fontSizePx)
+        const ww = measureDoodleWordWidth(word, fontSizePx, bold)
         if (cur.length === 0) {
             cur.push(word)
             curW = ww
         } else if (curW + spaceW + ww <= limitW) {
-            // Sisakan minimal 1 kata terakhir agar masuk ke kotak bawah jika masih di baris pertama & sudah >=2 kata
             const isLastWord = i === allWords.length - 1
             if (isLastWord && lines.length === 0 && cur.length >= 1) {
                 lines.push(cur)
@@ -707,19 +1239,18 @@ function wrapStrssLines(text, fontSizePx, maxTopW, maxW, maxLines = 7) {
         }
     }
     if (cur.length) lines.push(cur)
-
     return lines.slice(0, maxLines)
 }
 
-function computeStrssLayout(text, { canvasSize = 512, pad = 40 } = {}) {
+function computeDoodleLayout(text, { canvasSize = 512, pad = 42, bold = false } = {}) {
     const maxW = canvasSize - pad * 2
-    const sunReserveW = 114
-    const maxTopW = maxW - sunReserveW
-    const boxMaxTextW = maxW - 44
+    const sideOrnamentReserveW = 112
+    const maxTopW = maxW - sideOrnamentReserveW
+    const boxMaxTextW = maxW - 46
     const totalWords = String(text || '').trim().split(/\s+/).filter(Boolean).length
 
-    for (let fsSize = 90; fsSize >= 28; fsSize -= 2) {
-        const lines = wrapStrssLines(text, fsSize, maxTopW, boxMaxTextW, 7)
+    for (let fsSize = 86; fsSize >= 28; fsSize -= 2) {
+        const lines = wrapDoodleLines(text, fsSize, maxTopW, boxMaxTextW, bold, 6)
         if (!lines.length) continue
         const renderedWords = lines.reduce((acc, l) => acc + l.length, 0)
         if (renderedWords < totalWords && fsSize > 30) continue
@@ -727,182 +1258,370 @@ function computeStrssLayout(text, { canvasSize = 512, pad = 40 } = {}) {
         const boxPadX = Math.max(20, Math.round(fsSize * 0.28))
         const boxPadY = Math.max(10, Math.round(fsSize * 0.14))
         const lineH = Math.round(fsSize * 1.26)
-        const extraBoxGap = lines.length > 1 ? Math.round(fsSize * 0.24) : 0
-        const sparkleTopSpace = lines.length === 1 ? 82 : Math.round(fsSize * 0.36)
-        const bottomDashSpace = 30
-        const totalContentH = sparkleTopSpace + (lines.length * lineH) + extraBoxGap + (boxPadY * 2) + bottomDashSpace
+        const extraBoxGap = lines.length > 1 ? Math.round(fsSize * 0.22) : 0
+        const topHeadroom = lines.length === 1 ? 82 : Math.round(fsSize * 0.36)
+        const totalContentH = topHeadroom + (lines.length * lineH) + extraBoxGap + (boxPadY * 2) + 30
         if (totalContentH > canvasSize - pad * 1.3 && fsSize > 30) continue
 
-        let fitsAllWidth = true
+        let fits = true
         for (let idx = 0; idx < lines.length; idx++) {
-            const w = measureStrssLineWidth(lines[idx], fsSize, 0.32)
+            const w = measureDoodleLineWidth(lines[idx], fsSize, 0.32, bold)
             const limit = (lines.length > 1 && idx === 0)
                 ? maxTopW
                 : (idx === lines.length - 1 ? boxMaxTextW : maxW)
             if (w > limit) {
-                fitsAllWidth = false
+                fits = false
                 break
             }
         }
-        if (!fitsAllWidth && fsSize > 30) continue
+        if (!fits && fsSize > 30) continue
 
-        return {
-            fsSize,
-            lineH,
-            lines,
-            pad,
-            maxW,
-            sunReserveW,
-            boxPadX,
-            boxPadY,
-            extraBoxGap,
-            canvasSize
-        }
+        return { fsSize, lineH, lines, pad, maxW, sideOrnamentReserveW, boxPadX, boxPadY, extraBoxGap, canvasSize, bold }
     }
 
     const fallbackSize = 28
     return {
         fsSize: fallbackSize,
         lineH: Math.round(fallbackSize * 1.26),
-        lines: wrapStrssLines(text, fallbackSize, maxTopW, boxMaxTextW, 9),
+        lines: wrapDoodleLines(text, fallbackSize, maxTopW, boxMaxTextW, bold, 8),
         pad,
         maxW,
-        sunReserveW,
+        sideOrnamentReserveW,
         boxPadX: 18,
         boxPadY: 8,
         extraBoxGap: 10,
-        canvasSize
+        canvasSize,
+        bold
     }
 }
 
-function buildSunSvg(cx, cy, radius, themeObj) {
-    const rays = []
-    const rayCount = 10
-    const innerR = radius + 8
-    const outerR = radius + 17
-    for (let i = 0; i < rayCount; i++) {
-        const angle = (i * 2 * Math.PI) / rayCount - Math.PI / 2
-        const x1 = cx + Math.cos(angle) * innerR
-        const y1 = cy + Math.sin(angle) * innerR
-        const x2 = cx + Math.cos(angle) * outerR
-        const y2 = cy + Math.sin(angle) * outerR
-        rays.push(
-            `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${themeObj.sunRay}" stroke-width="6" stroke-linecap="round" opacity="0.92"/>`
-        )
+function buildDoodleOrnamentsSvg({ style, mood, hash, palette, firstAnchorX, firstAnchorY, ornX, ornY, scale, boxX, boxY, bottomBoxW, boxH, hasTopLines }) {
+    const parts = []
+
+    if (style === 'cute') {
+        // 1) Aksen sudut kiri atas berbeda-beda sesuai mood/hash
+        const leftVariant = mood === 'love' ? 'heart'
+            : (mood === 'night' ? 'stars'
+            : (mood === 'tired' ? 'drops'
+            : (mood === 'bye' ? 'puff' : (hash % 2 === 0 ? 'sparkles' : 'minihearts'))))
+
+        if (leftVariant === 'sparkles') {
+            const strokes = [
+                { a: -102, d: 14 * scale, l: 14 * scale },
+                { a: -135, d: 16 * scale, l: 17 * scale },
+                { a: -168, d: 14 * scale, l: 14 * scale }
+            ]
+            for (const s of strokes) {
+                const rad = (s.a * Math.PI) / 180
+                parts.push(`<line x1="${(firstAnchorX + Math.cos(rad) * s.d).toFixed(1)}" y1="${(firstAnchorY + Math.sin(rad) * s.d).toFixed(1)}" x2="${(firstAnchorX + Math.cos(rad) * (s.d + s.l)).toFixed(1)}" y2="${(firstAnchorY + Math.sin(rad) * (s.d + s.l)).toFixed(1)}" stroke="${palette.accentSoft}" stroke-width="${Math.max(5.5, 7 * scale).toFixed(1)}" stroke-linecap="round"/>`)
+            }
+        } else if (leftVariant === 'heart' || leftVariant === 'minihearts') {
+            const hx = firstAnchorX - 18 * scale
+            const hy = firstAnchorY - 12 * scale
+            const r = 8 * scale
+            parts.push(`<path d="M ${hx} ${hy + r * 0.4} C ${hx - r * 1.4} ${hy - r}, ${hx - r * 2.2} ${hy + r * 0.8}, ${hx} ${hy + r * 2.1} C ${hx + r * 2.2} ${hy + r * 0.8}, ${hx + r * 1.4} ${hy - r}, ${hx} ${hy + r * 0.4} Z" fill="${palette.accent}" opacity="0.9"/>`)
+            parts.push(`<circle cx="${hx - 14 * scale}" cy="${hy - 10 * scale}" r="${3.5 * scale}" fill="${palette.ornamentMain}"/>`)
+        } else if (leftVariant === 'stars') {
+            const sx = firstAnchorX - 16 * scale
+            const sy = firstAnchorY - 10 * scale
+            const d = 12 * scale
+            parts.push(`<path d="M ${sx} ${sy - d} Q ${sx} ${sy} ${sx + d} ${sy} Q ${sx} ${sy} ${sx} ${sy + d} Q ${sx} ${sy} ${sx - d} ${sy} Q ${sx} ${sy} ${sx} ${sy - d} Z" fill="${palette.ornamentMain}"/>`)
+            parts.push(`<circle cx="${sx - 15 * scale}" cy="${sy + 10 * scale}" r="${3.2 * scale}" fill="${palette.accent}"/>`)
+        } else if (leftVariant === 'drops') {
+            const dx = firstAnchorX - 14 * scale
+            const dy = firstAnchorY - 8 * scale
+            parts.push(`<path d="M ${dx} ${dy - 10 * scale} Q ${dx + 8 * scale} ${dy + 4 * scale} ${dx} ${dy + 8 * scale} Q ${dx - 8 * scale} ${dy + 4 * scale} ${dx} ${dy - 10 * scale} Z" fill="${palette.ornamentMain}"/>`)
+            parts.push(`<circle cx="${dx - 12 * scale}" cy="${dy + 10 * scale}" r="${4 * scale}" fill="${palette.accent}"/>`)
+        } else {
+            // puff / wind lines
+            parts.push(`<path d="M ${firstAnchorX - 24 * scale} ${firstAnchorY - 8 * scale} Q ${firstAnchorX - 14 * scale} ${firstAnchorY - 18 * scale} ${firstAnchorX - 4 * scale} ${firstAnchorY - 6 * scale}" fill="none" stroke="${palette.accent}" stroke-width="5" stroke-linecap="round"/>`)
+            parts.push(`<circle cx="${firstAnchorX - 22 * scale}" cy="${firstAnchorY + 6 * scale}" r="${4 * scale}" fill="${palette.accentSoft}"/>`)
+        }
+
+        // 2) Ornamen utama di kanan atas (berubah-ubah sesuai isi teks!)
+        const rightKind = mood === 'morning' ? 'sun'
+            : (mood === 'night' ? 'moon'
+            : (mood === 'food' ? 'cutlery'
+            : (mood === 'bye' ? 'bang'
+            : (mood === 'love' ? 'bow'
+            : (mood === 'tired' ? 'cloud'
+            : (mood === 'royal' ? 'crown' : ['sun', 'bow', 'moon', 'sparkles'][(hash >> 2) % 4]))))))
+
+        const r = Math.max(24, Math.min(40, Math.round(32 * scale)))
+        if (rightKind === 'sun') {
+            for (let i = 0; i < 10; i++) {
+                const a = (i * 2 * Math.PI) / 10 - Math.PI / 2
+                parts.push(`<line x1="${(ornX + Math.cos(a) * (r + 7)).toFixed(1)}" y1="${(ornY + Math.sin(a) * (r + 7)).toFixed(1)}" x2="${(ornX + Math.cos(a) * (r + 16)).toFixed(1)}" y2="${(ornY + Math.sin(a) * (r + 16)).toFixed(1)}" stroke="${palette.ornamentSub}" stroke-width="5.5" stroke-linecap="round"/>`)
+            }
+            parts.push(`<circle cx="${ornX}" cy="${ornY}" r="${r + 5}" fill="${palette.ornamentSub}" opacity="0.45"/>`)
+            parts.push(`<circle cx="${ornX}" cy="${ornY}" r="${r}" fill="${palette.ornamentMain}"/>`)
+        } else if (rightKind === 'moon') {
+            parts.push(`<circle cx="${ornX}" cy="${ornY}" r="${r}" fill="${palette.ornamentMain}"/>`)
+            parts.push(`<circle cx="${ornX + r * 0.42}" cy="${ornY - r * 0.25}" r="${r * 0.85}" fill="${palette.bg}"/>`)
+            const sx = ornX + r * 0.65
+            const sy = ornY - r * 0.45
+            parts.push(`<path d="M ${sx} ${sy - 11} Q ${sx} ${sy} ${sx + 11} ${sy} Q ${sx} ${sy} ${sx} ${sy + 11} Q ${sx} ${sy} ${sx - 11} ${sy} Q ${sx} ${sy} ${sx} ${sy - 11} Z" fill="${palette.accent}"/>`)
+            parts.push(`<circle cx="${ornX - r * 0.8}" cy="${ornY + r * 0.6}" r="4.5" fill="${palette.ornamentSub}"/>`)
+        } else if (rightKind === 'cutlery') {
+            // Sendok & garpu menyilang dengan pita pink di tengah (gaya stiker nomnom)
+            parts.push(`<g transform="translate(${ornX}, ${ornY})">
+                <g transform="rotate(-28)">
+                    <line x1="0" y1="-26" x2="0" y2="30" stroke="#D1D5DB" stroke-width="5.5" stroke-linecap="round"/>
+                    <ellipse cx="0" cy="-22" rx="10" ry="13" fill="#E5E7EB" stroke="#D1D5DB" stroke-width="2"/>
+                </g>
+                <g transform="rotate(28)">
+                    <line x1="0" y1="-24" x2="0" y2="30" stroke="#D1D5DB" stroke-width="5.5" stroke-linecap="round"/>
+                    <line x1="-6" y1="-29" x2="-6" y2="-16" stroke="#D1D5DB" stroke-width="3.5" stroke-linecap="round"/>
+                    <line x1="0" y1="-30" x2="0" y2="-16" stroke="#D1D5DB" stroke-width="3.5" stroke-linecap="round"/>
+                    <line x1="6" y1="-29" x2="6" y2="-16" stroke="#D1D5DB" stroke-width="3.5" stroke-linecap="round"/>
+                </g>
+                <path d="M 0 3 C -18 -10 -24 12 -4 7 Z" fill="${palette.accent}"/>
+                <path d="M 0 3 C 18 -10 24 12 4 7 Z" fill="${palette.accent}"/>
+                <line x1="-2" y1="6" x2="-11" y2="23" stroke="${palette.ornamentMain}" stroke-width="4" stroke-linecap="round"/>
+                <line x1="2" y1="6" x2="11" y2="23" stroke="${palette.ornamentMain}" stroke-width="4" stroke-linecap="round"/>
+                <circle cx="0" cy="4" r="5" fill="${palette.ornamentMain}"/>
+            </g>`)
+        } else if (rightKind === 'bang') {
+            // Tanda seru pastel miring + hembusan angin lucu (gaya stiker bai bai)
+            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(14)">
+                <rect x="-12" y="-26" width="10" height="32" rx="5" fill="${palette.accent}"/>
+                <circle cx="-7" cy="15" r="5.5" fill="${palette.accent}"/>
+                <rect x="6" y="-18" width="9" height="24" rx="4.5" fill="${palette.accentSoft}"/>
+                <circle cx="10.5" cy="15" r="4.5" fill="${palette.accentSoft}"/>
+            </g>`)
+        } else if (rightKind === 'bow') {
+            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(-10)">
+                <path d="M 0 0 C -26 -22 -34 18 -4 7 Z" fill="${palette.accent}"/>
+                <path d="M 0 0 C 26 -22 34 18 4 7 Z" fill="${palette.accent}"/>
+                <line x1="-3" y1="5" x2="-16" y2="28" stroke="${palette.accent}" stroke-width="5.5" stroke-linecap="round"/>
+                <line x1="3" y1="5" x2="16" y2="28" stroke="${palette.accent}" stroke-width="5.5" stroke-linecap="round"/>
+                <circle cx="0" cy="2" r="7" fill="${palette.ornamentMain}"/>
+            </g>`)
+        } else if (rightKind === 'cloud') {
+            parts.push(`<g transform="translate(${ornX}, ${ornY})">
+                <circle cx="-14" cy="4" r="15" fill="${palette.accentSoft}"/>
+                <circle cx="4" cy="-6" r="19" fill="${palette.accentSoft}"/>
+                <circle cx="20" cy="5" r="14" fill="${palette.accentSoft}"/>
+                <rect x="-18" y="3" width="42" height="16" rx="8" fill="${palette.accentSoft}"/>
+                <circle cx="-20" cy="-16" r="4" fill="${palette.ornamentSub}"/>
+            </g>`)
+        } else if (rightKind === 'crown') {
+            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(8)">
+                <path d="M -24 14 L -28 -12 L -10 2 L 0 -18 L 10 2 L 28 -12 L 24 14 Z" fill="${palette.ornamentMain}" stroke="${palette.accent}" stroke-width="3.5" stroke-linejoin="round"/>
+                <circle cx="0" cy="-21" r="4" fill="${palette.accent}"/>
+                <circle cx="-28" cy="-15" r="3.5" fill="${palette.accent}"/>
+                <circle cx="28" cy="-15" r="3.5" fill="${palette.accent}"/>
+            </g>`)
+        } else {
+            // Sparkle cluster
+            const drawStar = (x, y, s, col) => `<path d="M ${x} ${y - s} Q ${x} ${y} ${x + s} ${y} Q ${x} ${y} ${x} ${y + s} Q ${x} ${y} ${x - s} ${y} Q ${x} ${y} ${x} ${y - s} Z" fill="${col}"/>`
+            parts.push(drawStar(ornX, ornY - 4, 22, palette.ornamentMain))
+            parts.push(drawStar(ornX - 24, ornY + 18, 11, palette.accent))
+            parts.push(drawStar(ornX + 24, ornY - 22, 9, palette.accentSoft))
+        }
+
+        // 3) Variasi dekorasi sudut bawah box
+        if (!hasTopLines || hash % 2 === 0) {
+            const dashY = boxY + boxH + 16
+            const dashW = Math.min(115, Math.max(58, bottomBoxW * 0.28))
+            const dashX2 = boxX + bottomBoxW - 6
+            parts.push(`<line x1="${(dashX2 - dashW).toFixed(1)}" y1="${dashY}" x2="${dashX2.toFixed(1)}" y2="${dashY}" stroke="${palette.accent}" stroke-width="8.5" stroke-linecap="round"/>`)
+        } else {
+            // Tiga titik pastel di kiri bawah box
+            const dy = boxY + boxH + 16
+            parts.push(`<circle cx="${boxX + 18}" cy="${dy}" r="4.5" fill="${palette.accent}"/>`)
+            parts.push(`<circle cx="${boxX + 36}" cy="${dy}" r="4.5" fill="${palette.accentSoft}"/>`)
+            parts.push(`<circle cx="${boxX + 54}" cy="${dy}" r="4.5" fill="${palette.ornamentMain}"/>`)
+        }
+    } else {
+        // ===== BADAS STYLE =====
+        // 1) Aksen sudut kiri atas yang tajam & garang
+        const leftKind = mood === 'royal' ? 'spikes'
+            : (mood === 'tired' ? 'bang'
+            : (hash % 2 === 0 ? 'slashes' : 'reticle'))
+
+        if (leftKind === 'slashes') {
+            for (let k = 0; k < 3; k++) {
+                const ox = firstAnchorX - 26 * scale + k * 11 * scale
+                const oy = firstAnchorY - 4 * scale
+                parts.push(`<line x1="${ox.toFixed(1)}" y1="${(oy + 10 * scale).toFixed(1)}" x2="${(ox + 10 * scale).toFixed(1)}" y2="${(oy - 14 * scale).toFixed(1)}" stroke="${palette.accent}" stroke-width="${Math.max(4, 5.5 * scale).toFixed(1)}" stroke-linecap="square"/>`)
+            }
+        } else if (leftKind === 'spikes') {
+            parts.push(`<polygon points="${firstAnchorX - 26},${firstAnchorY + 6} ${firstAnchorX - 18},${firstAnchorY - 14} ${firstAnchorX - 10},${firstAnchorY + 4} ${firstAnchorX - 2},${firstAnchorY - 12} ${firstAnchorX + 4},${firstAnchorY + 6}" fill="none" stroke="${palette.ornamentMain}" stroke-width="4" stroke-linejoin="miter"/>`)
+        } else if (leftKind === 'bang') {
+            parts.push(`<polygon points="${firstAnchorX - 20},${firstAnchorY - 18} ${firstAnchorX - 11},${firstAnchorY - 18} ${firstAnchorX - 14},${firstAnchorY + 4} ${firstAnchorX - 19},${firstAnchorY + 4}" fill="${palette.accent}"/>`)
+            parts.push(`<rect x="${firstAnchorX - 20}" y="${firstAnchorY + 9}" width="6" height="6" fill="${palette.ornamentMain}"/>`)
+        } else {
+            const rx = firstAnchorX - 16
+            const ry = firstAnchorY - 6
+            parts.push(`<line x1="${rx - 9}" y1="${ry - 9}" x2="${rx + 9}" y2="${ry + 9}" stroke="${palette.accent}" stroke-width="4.5"/>`)
+            parts.push(`<line x1="${rx + 9}" y1="${ry - 9}" x2="${rx - 9}" y2="${ry + 9}" stroke="${palette.ornamentMain}" stroke-width="4.5"/>`)
+        }
+
+        // 2) Ornamen badas kanan atas (adaptif berdasarkan isi teks!)
+        const rightKind = mood === 'royal' ? 'crown'
+            : (mood === 'tired' || mood === 'morning' ? 'bolt'
+            : (mood === 'night' ? 'darkmoon'
+            : (mood === 'love' ? 'thorns'
+            : (mood === 'bye' || mood === 'food' ? 'blade' : ['bolt', 'crown', 'crosshair', 'horns'][hash % 4]))))
+
+        if (rightKind === 'bolt') {
+            parts.push(`<polygon points="${ornX + 6},${ornY - 34} ${ornX - 16},${ornY + 2} ${ornX - 2},${ornY + 2} ${ornX - 10},${ornY + 34} ${ornX + 18},${ornY - 4} ${ornX + 3},${ornY - 4}" fill="${palette.ornamentMain}" stroke="${palette.accent}" stroke-width="3" stroke-linejoin="miter"/>`)
+        } else if (rightKind === 'crown') {
+            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(8)">
+                <polygon points="-28,16 -32,-16 -12,0 0,-26 12,0 32,-16 28,16" fill="${palette.ornamentMain}" stroke="${palette.fg}" stroke-width="3" stroke-linejoin="miter"/>
+                <rect x="-28" y="20" width="56" height="5" fill="${palette.accent}"/>
+            </g>`)
+        } else if (rightKind === 'darkmoon') {
+            parts.push(`<circle cx="${ornX}" cy="${ornY}" r="28" fill="${palette.accent}"/>`)
+            parts.push(`<circle cx="${ornX + 12}" cy="${ornY - 8}" r="24" fill="${palette.bg}"/>`)
+            parts.push(`<polygon points="${ornX + 16},${ornY - 24} ${ornX + 20},${ornY - 14} ${ornX + 30},${ornY - 10} ${ornX + 20},${ornY - 6} ${ornX + 16},${ornY + 4} ${ornX + 12},${ornY - 6} ${ornX + 2},${ornY - 10} ${ornX + 12},${ornY - 14}" fill="${palette.ornamentMain}"/>`)
+        } else if (rightKind === 'thorns') {
+            parts.push(`<path d="M ${ornX} ${ornY - 6} L ${ornX - 22} ${ornY - 22} L ${ornX - 30} ${ornY + 2} L ${ornX} ${ornY + 28} L ${ornX + 30} ${ornY + 2} L ${ornX + 22} ${ornY - 22} Z" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="4.5" stroke-linejoin="miter"/>`)
+            parts.push(`<line x1="${ornX - 28}" y1="${ornY + 18}" x2="${ornX + 28}" y2="${ornY - 18}" stroke="${palette.fg}" stroke-width="4"/>`)
+        } else if (rightKind === 'blade') {
+            parts.push(`<g transform="translate(${ornX}, ${ornY})">
+                <line x1="-26" y1="22" x2="26" y2="-22" stroke="${palette.accent}" stroke-width="6"/>
+                <line x1="-18" y1="28" x2="28" y2="-10" stroke="${palette.ornamentMain}" stroke-width="3.5"/>
+                <circle cx="0" cy="0" r="20" fill="none" stroke="${palette.fg}" stroke-width="2.5" stroke-dasharray="10 6"/>
+            </g>`)
+        } else if (rightKind === 'horns') {
+            parts.push(`<g transform="translate(${ornX}, ${ornY})">
+                <path d="M -24 14 Q -32 -14 -10 -24 Q -18 -2 -6 10 Z" fill="${palette.accent}"/>
+                <path d="M 24 14 Q 32 -14 10 -24 Q 18 -2 6 10 Z" fill="${palette.accent}"/>
+                <polygon points="0,-10 8,4 0,18 -8,4" fill="${palette.ornamentMain}"/>
+            </g>`)
+        } else {
+            // Crosshair reticle
+            parts.push(`<circle cx="${ornX}" cy="${ornY}" r="22" fill="none" stroke="${palette.accent}" stroke-width="4"/>`)
+            parts.push(`<line x1="${ornX - 30}" y1="${ornY}" x2="${ornX + 30}" y2="${ornY}" stroke="${palette.ornamentMain}" stroke-width="3"/>`)
+            parts.push(`<line x1="${ornX}" y1="${ornY - 30}" x2="${ornX}" y2="${ornY + 30}" stroke="${palette.ornamentMain}" stroke-width="3"/>`)
+        }
+
+        // 3) Hazard bar / garis tegas badas di bawah box
+        const barY = boxY + boxH + 15
+        const barW = Math.min(145, Math.max(70, bottomBoxW * 0.34))
+        const barX2 = boxX + bottomBoxW
+        const barX1 = barX2 - barW
+        parts.push(`<polygon points="${barX1},${barY} ${barX2},${barY} ${barX2 - 8},${barY + 8} ${barX1 - 8},${barY + 8}" fill="${palette.accent}"/>`)
+        parts.push(`<rect x="${boxX}" y="${barY + 2}" width="26" height="4" fill="${palette.ornamentMain}"/>`)
     }
-    return `
-        <g>
-            <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(radius + 6).toFixed(1)}" fill="${themeObj.sunRay}" opacity="0.45"/>
-            ${rays.join('\n            ')}
-            <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${radius.toFixed(1)}" fill="${themeObj.sunCore}"/>
-        </g>
-    `
+
+    return parts.join('\n        ')
 }
 
-function buildSparkleDashesSvg(anchorX, anchorY, scale = 1, color = '#F9CCE0') {
-    // 3 coretan garis miring pastel pink di kiri-atas huruf pertama (seperti stiker gOod mowning)
-    const strokes = [
-        { angleDeg: -102, dist: 14 * scale, len: 14 * scale },
-        { angleDeg: -135, dist: 16 * scale, len: 17 * scale },
-        { angleDeg: -168, dist: 14 * scale, len: 14 * scale }
-    ]
-    return strokes.map(s => {
-        const rad = (s.angleDeg * Math.PI) / 180
-        const x1 = anchorX + Math.cos(rad) * s.dist
-        const y1 = anchorY + Math.sin(rad) * s.dist
-        const x2 = anchorX + Math.cos(rad) * (s.dist + s.len)
-        const y2 = anchorY + Math.sin(rad) * (s.dist + s.len)
-        const sw = Math.max(5.5, 7.5 * scale)
-        return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${color}" stroke-width="${sw.toFixed(1)}" stroke-linecap="round"/>`
-    }).join('\n')
-}
-
-async function renderStrssFramePng(visibleWordCount = null, layout, themeObj, emojiCache = new Map()) {
-    const { fsSize, lineH, lines, pad, sunReserveW, boxPadX, boxPadY, extraBoxGap, canvasSize } = layout
+async function renderDoodleFramePng(visibleWordCount = null, layout, themeMeta, emojiCache = new Map()) {
+    const { fsSize, lineH, lines, pad, sideOrnamentReserveW, boxPadX, boxPadY, extraBoxGap, canvasSize, bold } = layout
+    const { style, mood, hash, palette } = themeMeta
     const lastIdx = lines.length - 1
     const hasTopLines = lines.length > 1
 
     const totalTextH = lines.length * lineH + extraBoxGap + (boxPadY * 2)
-    const singleSunHeadroom = hasTopLines ? 0 : 34
-    const topVisualPad = Math.max(pad + 16 + singleSunHeadroom, Math.round((canvasSize - totalTextH - 18) / 2) + singleSunHeadroom)
+    const singleHeadroom = hasTopLines ? 0 : 34
+    const topVisualPad = Math.max(pad + 16 + singleHeadroom, Math.round((canvasSize - totalTextH - 18) / 2) + singleHeadroom)
     const fontFamily = "'Noto Sans', 'Liberation Sans', 'DejaVu Sans', sans-serif"
+    const fontWeight = bold ? '800' : '500'
     const emojiPx = Math.max(18, Math.round(fsSize * 0.94))
     const normalSpace = fsSize * 0.32
 
-    // Hitung lebar tiap baris terlebih dahulu untuk menentukan posisi seimbang
-    const lineWidths = lines.map(words => measureStrssLineWidth(words, fsSize, 0.32))
+    const lineWidths = lines.map(words => measureDoodleLineWidth(words, fsSize, 0.32, bold))
     const bottomBoxW = Math.min(
         canvasSize - pad * 1.1,
-        Math.max(lineWidths[lastIdx] + boxPadX * 2, hasTopLines ? Math.min(canvasSize - pad * 1.4, lineWidths[0] + sunReserveW * 0.88) : 190)
+        Math.max(lineWidths[lastIdx] + boxPadX * 2, hasTopLines ? Math.min(canvasSize - pad * 1.4, lineWidths[0] + sideOrnamentReserveW * 0.88) : 200)
     )
     const blockLeft = Math.max(pad - 6, Math.round((canvasSize - bottomBoxW) / 2))
-
-    // Hitung batas kiri dan kanan komposisi agar rapi
     const topShiftX = hasTopLines
-        ? Math.max(blockLeft + 10, Math.round((canvasSize - (lineWidths[0] + sunReserveW * 0.78)) / 2))
+        ? Math.max(blockLeft + 10, Math.round((canvasSize - (lineWidths[0] + sideOrnamentReserveW * 0.78)) / 2))
         : blockLeft + boxPadX
 
-    const bgDoodles = []
-    const fgNodes = []
-    const emojiOverlays = []
-
-    let wordsLeft = visibleWordCount === null ? Infinity : Math.max(0, visibleWordCount)
-
-    // Posisi koordinat box baris terakhir
     const boxY = topVisualPad + (lastIdx * lineH) + extraBoxGap
     const boxH = Math.round(fsSize * 1.12) + boxPadY * 2
     const boxX = Math.max(20, Math.round((canvasSize - bottomBoxW) / 2))
 
-    // Tentukan kapan highlight box & garis bawah muncul pada mode animasi
     let wordsBeforeLastLine = 0
     for (let i = 0; i < lastIdx; i++) wordsBeforeLastLine += lines[i].length
     const showBottomBox = visibleWordCount === null || visibleWordCount > wordsBeforeLastLine
 
-    // 1) Gambar matahari kuning di kanan atas (sejajar baris pertama / mengambang bersih di atas kanan box jika 1 baris)
-    const sunRadius = Math.max(26, Math.min(44, Math.round(fsSize * 0.56)))
-    const sunCx = hasTopLines
-        ? Math.min(canvasSize - pad - sunRadius * 0.55, Math.max(topShiftX + lineWidths[0] + sunRadius + 16, boxX + bottomBoxW - sunRadius * 0.65))
-        : Math.min(canvasSize - pad - sunRadius * 0.6, boxX + bottomBoxW - sunRadius * 0.45)
-    const sunCy = hasTopLines
-        ? Math.max(pad + sunRadius * 0.65, topVisualPad + Math.round(fsSize * 0.48))
-        : Math.max(pad + sunRadius * 0.75, boxY - sunRadius - 18)
-    bgDoodles.push(buildSunSvg(sunCx, sunCy, sunRadius, themeObj))
-
-    // 2) Gambar kotak pastel kuning berbingkai pink di baris terakhir
-    if (showBottomBox) {
-        bgDoodles.push(
-            `<rect x="${boxX}" y="${boxY}" width="${bottomBoxW.toFixed(1)}" height="${boxH}" rx="7" fill="${themeObj.boxBg}" stroke="${themeObj.pink}" stroke-width="5.5"/>`
-        )
-        // Coretan pink pendek di kanan bawah box
-        const dashY = boxY + boxH + 17
-        const dashW = Math.min(115, Math.max(58, bottomBoxW * 0.30))
-        const dashX2 = boxX + bottomBoxW - 6
-        const dashX1 = dashX2 - dashW
-        bgDoodles.push(
-            `<line x1="${dashX1.toFixed(1)}" y1="${dashY.toFixed(1)}" x2="${dashX2.toFixed(1)}" y2="${dashY.toFixed(1)}" stroke="${themeObj.pink}" stroke-width="9" stroke-linecap="round"/>`
-        )
-    }
-
-    // 3) Render 3 goresan sparkle pink di kiri atas huruf pertama
+    const scale = Math.max(0.75, Math.min(1.15, fsSize / 76))
     const firstAnchorX = hasTopLines ? topShiftX + 2 : boxX + 8
     const firstAnchorY = hasTopLines ? topVisualPad + Math.round(fsSize * 0.14) : boxY + 6
-    const sparkleScale = Math.max(0.75, Math.min(1.15, fsSize / 76))
-    if (visibleWordCount === null || visibleWordCount >= 1) {
-        bgDoodles.push(buildSparkleDashesSvg(firstAnchorX, firstAnchorY, sparkleScale, themeObj.pinkSoft))
+    const ornRadius = Math.max(26, Math.min(42, Math.round(fsSize * 0.54)))
+    const ornX = hasTopLines
+        ? Math.min(canvasSize - pad - ornRadius * 0.55, Math.max(topShiftX + lineWidths[0] + ornRadius + 16, boxX + bottomBoxW - ornRadius * 0.6))
+        : Math.min(canvasSize - pad - ornRadius * 0.55, boxX + bottomBoxW - ornRadius * 0.45)
+    const ornY = hasTopLines
+        ? Math.max(pad + ornRadius * 0.65, topVisualPad + Math.round(fsSize * 0.48))
+        : Math.max(pad + ornRadius * 0.75, boxY - ornRadius - 18)
+
+    const bgLayers = []
+    if (style === 'badas') {
+        // Latar gelap + grid/garis diagonal halus agar terasa bertenaga & maskulin
+        bgLayers.push(`<rect x="0" y="0" width="${canvasSize}" height="${canvasSize}" fill="${palette.bg}"/>`)
+        bgLayers.push(`<rect x="14" y="14" width="${canvasSize - 28}" height="${canvasSize - 28}" fill="none" stroke="${palette.grid}" stroke-width="2"/>`)
+        bgLayers.push(`<line x1="14" y1="36" x2="54" y2="36" stroke="${palette.accent}" stroke-width="3"/>`)
+        bgLayers.push(`<line x1="${canvasSize - 54}" y1="${canvasSize - 36}" x2="${canvasSize - 14}" y2="${canvasSize - 36}" stroke="${palette.accent}" stroke-width="3"/>`)
+    } else {
+        bgLayers.push(`<rect x="0" y="0" width="${canvasSize}" height="${canvasSize}" fill="${palette.bg}"/>`)
     }
 
-    // 4) Render setiap baris & kata
+    const bgDoodles = []
+    if (showBottomBox) {
+        if (style === 'badas') {
+            // Kotak tegas bergaya tech/street dengan sudut terpotong / bracket
+            const c = 12
+            const x1 = boxX, y1 = boxY, x2 = boxX + bottomBoxW, y2 = boxY + boxH
+            bgDoodles.push(
+                `<polygon points="${x1 + c},${y1} ${x2},${y1} ${x2},${y2 - c} ${x2 - c},${y2} ${x1},${y2} ${x1},${y1 + c}" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="5"/>`
+            )
+            // Corner tech brackets
+            bgDoodles.push(`<polyline points="${x1 - 7},${y1 + 18} ${x1 - 7},${y1 - 7} ${x1 + 18},${y1 - 7}" fill="none" stroke="${palette.ornamentMain}" stroke-width="4"/>`)
+            bgDoodles.push(`<polyline points="${x2 - 18},${y2 + 7} ${x2 + 7},${y2 + 7} ${x2 + 7},${y2 - 18}" fill="none" stroke="${palette.ornamentMain}" stroke-width="4"/>`)
+        } else {
+            const dashAttr = palette.boxStyle === 'dashed' ? ' stroke-dasharray="14 8"' : ''
+            const rx = palette.boxStyle === 'pill' ? Math.round(boxH / 2) : 9
+            bgDoodles.push(
+                `<rect x="${boxX}" y="${boxY}" width="${bottomBoxW.toFixed(1)}" height="${boxH}" rx="${rx}" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="5.5"${dashAttr}/>`
+            )
+            if (palette.boxStyle === 'double') {
+                bgDoodles.push(
+                    `<rect x="${boxX + 4}" y="${boxY + 4}" width="${(bottomBoxW - 8).toFixed(1)}" height="${boxH - 8}" rx="${Math.max(4, rx - 3)}" fill="none" stroke="${palette.accentSoft}" stroke-width="2.5"/>`
+                )
+            }
+        }
+    }
+
+    if (visibleWordCount === null || visibleWordCount >= 1) {
+        bgDoodles.push(buildDoodleOrnamentsSvg({
+            style,
+            mood,
+            hash,
+            palette,
+            firstAnchorX,
+            firstAnchorY,
+            ornX,
+            ornY,
+            scale,
+            boxX,
+            boxY,
+            bottomBoxW,
+            boxH,
+            hasTopLines
+        }))
+    }
+
+    const fgNodes = []
+    const emojiOverlays = []
+    let wordsLeft = visibleWordCount === null ? Infinity : Math.max(0, visibleWordCount)
+
     for (let i = 0; i < lines.length; i++) {
         if (wordsLeft <= 0) break
         const words = lines[i]
         const isLast = i === lastIdx
         const lineW = lineWidths[i]
-
         const baselineY = isLast
             ? boxY + boxPadY + Math.round(fsSize * 0.88)
             : topVisualPad + (i * lineH) + Math.round(fsSize * 0.86)
 
-        // Kumpulkan kata yang terlihat pada baris ini
         const visibleWords = []
         for (let wIdx = 0; wIdx < words.length; wIdx++) {
             if (wordsLeft <= 0) break
@@ -911,48 +1630,35 @@ async function renderStrssFramePng(visibleWordCount = null, layout, themeObj, em
         }
         if (!visibleWords.length) break
 
-        // Cek apakah baris berisi emoji — jika murni teks, render dalam 1 <text> agar spasi antar kata alami sempurna
         const joinedVisible = visibleWords.join(' ')
         const lineTokens = tokenizeLineWithEmoji(joinedVisible)
         const hasEmoji = lineTokens.some(t => t.type === 'emoji')
+        const lineColor = (isLast && style === 'badas') ? (palette.boxFg || palette.fg) : palette.fg
 
         let startLineX
-        if (isLast) {
-            startLineX = boxX + (bottomBoxW - lineW) / 2
-        } else if (i === 0) {
-            startLineX = topShiftX
-        } else {
-            startLineX = Math.max(blockLeft, (canvasSize - lineW) / 2)
-        }
+        if (isLast) startLineX = boxX + (bottomBoxW - lineW) / 2
+        else if (i === 0) startLineX = topShiftX
+        else startLineX = Math.max(blockLeft, (canvasSize - lineW) / 2)
 
         let renderedWidthOnThisLine = 0
-
         if (!hasEmoji) {
             if (isLast) {
-                fgNodes.push(
-                    `<text x="${(boxX + bottomBoxW / 2).toFixed(1)}" y="${baselineY}" text-anchor="middle" fill="${themeObj.fg}" xml:space="preserve" font-family="${fontFamily}" font-size="${fsSize}" font-weight="500" letter-spacing="-0.01em">${escapeXml(joinedVisible)}</text>`
-                )
+                fgNodes.push(`<text x="${(boxX + bottomBoxW / 2).toFixed(1)}" y="${baselineY}" text-anchor="middle" fill="${lineColor}" xml:space="preserve" font-family="${fontFamily}" font-size="${fsSize}" font-weight="${fontWeight}" letter-spacing="-0.015em">${escapeXml(joinedVisible)}</text>`)
             } else if (i === 0) {
-                fgNodes.push(
-                    `<text x="${startLineX.toFixed(1)}" y="${baselineY}" text-anchor="start" fill="${themeObj.fg}" xml:space="preserve" font-family="${fontFamily}" font-size="${fsSize}" font-weight="500" letter-spacing="-0.01em">${escapeXml(joinedVisible)}</text>`
-                )
+                fgNodes.push(`<text x="${startLineX.toFixed(1)}" y="${baselineY}" text-anchor="start" fill="${lineColor}" xml:space="preserve" font-family="${fontFamily}" font-size="${fsSize}" font-weight="${fontWeight}" letter-spacing="-0.015em">${escapeXml(joinedVisible)}</text>`)
             } else {
-                fgNodes.push(
-                    `<text x="${(canvasSize / 2).toFixed(1)}" y="${baselineY}" text-anchor="middle" fill="${themeObj.fg}" xml:space="preserve" font-family="${fontFamily}" font-size="${fsSize}" font-weight="500" letter-spacing="-0.01em">${escapeXml(joinedVisible)}</text>`
-                )
+                fgNodes.push(`<text x="${(canvasSize / 2).toFixed(1)}" y="${baselineY}" text-anchor="middle" fill="${lineColor}" xml:space="preserve" font-family="${fontFamily}" font-size="${fsSize}" font-weight="${fontWeight}" letter-spacing="-0.015em">${escapeXml(joinedVisible)}</text>`)
             }
-            renderedWidthOnThisLine = measureStrssLineWidth(visibleWords, fsSize, 0.32)
+            renderedWidthOnThisLine = measureDoodleLineWidth(visibleWords, fsSize, 0.32, bold)
         } else {
             let cursorX = startLineX
             for (let wIdx = 0; wIdx < visibleWords.length; wIdx++) {
                 const tokens = tokenizeLineWithEmoji(visibleWords[wIdx])
                 for (const tok of tokens) {
-                    const tw = estimateStrssTokenWidth(tok, fsSize)
+                    const tw = estimateDoodleTokenWidth(tok, fsSize, bold)
                     if (tok.type === 'text') {
                         if (tok.value.trim()) {
-                            fgNodes.push(
-                                `<text x="${cursorX.toFixed(1)}" y="${baselineY}" text-anchor="start" fill="${themeObj.fg}" xml:space="preserve" font-family="${fontFamily}" font-size="${fsSize}" font-weight="500" letter-spacing="-0.01em">${escapeXml(tok.value)}</text>`
-                            )
+                            fgNodes.push(`<text x="${cursorX.toFixed(1)}" y="${baselineY}" text-anchor="start" fill="${lineColor}" xml:space="preserve" font-family="${fontFamily}" font-size="${fsSize}" font-weight="${fontWeight}" letter-spacing="-0.015em">${escapeXml(tok.value)}</text>`)
                         }
                     } else {
                         let rawPng = emojiCache.get(tok.value)
@@ -977,19 +1683,36 @@ async function renderStrssFramePng(visibleWordCount = null, layout, themeObj, em
             }
         }
 
-        // Garis bawah pink pastel di bawah baris pertama (bila ada lebih dari 1 baris)
+        // Garis bawah baris pertama (bergelombang atau tegas sesuai gaya & variasi)
         if (hasTopLines && i === 0 && renderedWidthOnThisLine > 8) {
             const ulY = baselineY + Math.max(13, Math.round(fsSize * 0.19))
             const ulStart = startLineX + 2
             const ulEnd = startLineX + Math.max(24, renderedWidthOnThisLine - 2)
-            bgDoodles.push(
-                `<line x1="${ulStart.toFixed(1)}" y1="${ulY}" x2="${ulEnd.toFixed(1)}" y2="${ulY}" stroke="${themeObj.pink}" stroke-width="${Math.max(5.5, Math.round(fsSize * 0.085))}" stroke-linecap="round"/>`
-            )
+            if (style === 'badas') {
+                bgDoodles.push(
+                    `<polygon points="${ulStart.toFixed(1)},${ulY} ${ulEnd.toFixed(1)},${ulY} ${(ulEnd - 8).toFixed(1)},${ulY + 6} ${(ulStart - 4).toFixed(1)},${ulY + 6}" fill="${palette.accent}"/>`
+                )
+            } else if (mood === 'love' || mood === 'tired') {
+                // Garis bergelombang halus untuk mood santai/sayang
+                const segs = []
+                const step = 18
+                for (let x = ulStart; x < ulEnd; x += step) {
+                    const nx = Math.min(ulEnd, x + step)
+                    const mx = (x + nx) / 2
+                    const dir = (Math.floor((x - ulStart) / step) % 2 === 0) ? -5 : 5
+                    segs.push(`Q ${mx.toFixed(1)} ${(ulY + dir).toFixed(1)} ${nx.toFixed(1)} ${ulY}`)
+                }
+                bgDoodles.push(`<path d="M ${ulStart.toFixed(1)} ${ulY} ${segs.join(' ')}" fill="none" stroke="${palette.accent}" stroke-width="${Math.max(5, Math.round(fsSize * 0.08))}" stroke-linecap="round"/>`)
+            } else {
+                bgDoodles.push(
+                    `<line x1="${ulStart.toFixed(1)}" y1="${ulY}" x2="${ulEnd.toFixed(1)}" y2="${ulY}" stroke="${palette.accent}" stroke-width="${Math.max(5.5, Math.round(fsSize * 0.085))}" stroke-linecap="round"/>`
+                )
+            }
         }
     }
 
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${canvasSize}" height="${canvasSize}" viewBox="0 0 ${canvasSize} ${canvasSize}">
-        <rect x="0" y="0" width="${canvasSize}" height="${canvasSize}" fill="${themeObj.bg}"/>
+        ${bgLayers.join('\n        ')}
         ${bgDoodles.join('\n        ')}
         ${fgNodes.join('\n        ')}
     </svg>`
@@ -999,120 +1722,82 @@ async function renderStrssFramePng(visibleWordCount = null, layout, themeObj, em
         ? await sharp(basePng).composite(emojiOverlays).png().toBuffer()
         : basePng
 
-    // Sentuhan lembut agar teks & ornamen pastel menyatu halus seperti stiker WhatsApp aesthetic
+    if (style === 'badas') {
+        // Badas tetap tajam dan tegas
+        return await sharp(composited).png().toBuffer()
+    }
     return await sharp(composited)
-        .resize(340, 340, { kernel: sharp.kernel.cubic })
+        .resize(350, 350, { kernel: sharp.kernel.cubic })
         .resize(canvasSize, canvasSize, { kernel: sharp.kernel.cubic })
-        .blur(0.45)
+        .blur(0.42)
         .png()
         .toBuffer()
 }
 
-export async function buildBratStickerBuffer({ text = '', theme = 'white', animated = false } = {}) {
+export async function buildDoodleStickerBuffer({ text = '', style = 'cute', colorVariant = 'auto', animated = false } = {}) {
     const cleanText = String(text || '').trim()
     if (!cleanText) throw new Error('Teks stiker kosong.')
-    const themeObj = STRSS_THEMES[theme] || STRSS_THEMES.white
-    const layout = computeStrssLayout(cleanText, { canvasSize: 512, pad: 42 })
+    const themeMeta = resolveDoodleTheme(cleanText, style, colorVariant)
+    const bold = themeMeta.style === 'badas'
+    const layout = computeDoodleLayout(cleanText, { canvasSize: 512, pad: 42, bold })
     const emojiCache = new Map()
     const totalRenderedWords = layout.lines.reduce((acc, l) => acc + l.length, 0)
 
     if (!animated || totalRenderedWords <= 1) {
-        const pngBuf = await renderStrssFramePng(null, layout, themeObj, emojiCache)
+        const pngBuf = await renderDoodleFramePng(null, layout, themeMeta, emojiCache)
         const sticker = new Sticker(pngBuf, {
             pack: 'Stevia',
-            author: 'Strss Sticker',
+            author: themeMeta.style === 'badas' ? 'Strss Badas' : 'Strss Cute',
             type: 'full',
             quality: 88
         })
-        return { buffer: await sticker.toBuffer(), animated: false, theme: themeObj.label }
+        return { buffer: await sticker.toBuffer(), animated: false, theme: themeMeta.palette.label }
     }
 
     const stepTargets = []
-    if (totalRenderedWords <= 14) {
+    if (totalRenderedWords <= 13) {
         for (let w = 1; w <= totalRenderedWords; w++) stepTargets.push(w)
     } else {
-        for (let i = 1; i <= 14; i++) {
-            const count = Math.max(1, Math.min(totalRenderedWords, Math.round((i / 14) * totalRenderedWords)))
+        for (let i = 1; i <= 13; i++) {
+            const count = Math.max(1, Math.min(totalRenderedWords, Math.round((i / 13) * totalRenderedWords)))
             if (!stepTargets.includes(count)) stepTargets.push(count)
         }
         if (stepTargets[stepTargets.length - 1] !== totalRenderedWords) stepTargets.push(totalRenderedWords)
     }
 
-    const stamp = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
-    const frameDir = path.join(tmpDir, `strss_anim_${stamp}`)
-    const outWebpPath = path.join(tmpDir, `strss_anim_${stamp}.webp`)
-    await fs.ensureDir(frameDir)
-
-    try {
-        let frameIndex = 0
-        let lastFrameBuf = null
-        for (const wc of stepTargets) {
-            lastFrameBuf = await renderStrssFramePng(wc, layout, themeObj, emojiCache)
-            await fs.writeFile(path.join(frameDir, `frame_${String(frameIndex).padStart(3, '0')}.png`), lastFrameBuf)
-            frameIndex += 1
-        }
-        // Tahan frame penuh terakhir sedikit lebih lama
-        for (let hold = 0; hold < 4 && lastFrameBuf; hold++) {
-            await fs.writeFile(path.join(frameDir, `frame_${String(frameIndex).padStart(3, '0')}.png`), lastFrameBuf)
-            frameIndex += 1
-        }
-
-        const qualities = ['75', '56', '38']
-        let webpBuf = null
-        for (const q of qualities) {
-            await execFilePromise('ffmpeg', [
-                '-y',
-                '-framerate', '3',
-                '-i', path.join(frameDir, 'frame_%03d.png'),
-                '-loop', '0',
-                '-an',
-                '-c:v', 'libwebp',
-                '-compression_level', '4',
-                '-q:v', q,
-                outWebpPath
-            ], { timeout: 60_000 })
-
-            if (await fs.pathExists(outWebpPath)) {
-                const candidate = await fs.readFile(outWebpPath)
-                webpBuf = candidate
-                if (candidate.length <= MAX_ANIMATED_STICKER_BYTES) break
-            }
-        }
-
-        if (!webpBuf || !webpBuf.length) {
-            throw new Error('Gagal membuat frame animasi Strss.')
-        }
-
-        const sticker = new Sticker(webpBuf, {
-            pack: 'Stevia',
-            author: 'Strss Anim',
-            type: 'full',
-            quality: 82,
-            animated: true
-        })
-        return { buffer: await sticker.toBuffer(), animated: true, theme: themeObj.label }
-    } finally {
-        await fs.remove(frameDir).catch(() => {})
-        await safeUnlinkFiles([outWebpPath])
+    const frames = []
+    for (const wc of stepTargets) {
+        frames.push(await renderDoodleFramePng(wc, layout, themeMeta, emojiCache))
     }
+
+    const webpStickerBuf = await encodeAnimatedFramesToSticker(frames, {
+        author: themeMeta.style === 'badas' ? 'Strss Badas Anim' : 'Strss Cute Anim',
+        fps: 2.6,
+        holdCount: 10
+    })
+    return { buffer: webpStickerBuf, animated: true, theme: themeMeta.palette.label }
 }
 
 /**
- * ✅ Stiker Teks Strss (gaya pastel cute + matahari & highlight box, support emoji, warna, reply & animasi)
+ * ✨ Stiker Teks Hias (.strsscute / .strssbadas) — elemen menyesuaikan isi teks
  */
-export async function stickerFromText({ sock, msg, from, text, defaultTheme = 'white', defaultAnimated = false }) {
+export async function doodleStickerFromText({ sock, msg, from, text, defaultStyle = 'cute', defaultAnimated = false }) {
     const quotedText = extractQuotedTextFromMsg(msg)
-    const parsed = parseBratStickerOptions(text, quotedText, { defaultTheme, defaultAnimated })
+    const parsed = parseDoodleStickerOptions(text, quotedText, { defaultStyle, defaultAnimated })
 
     if (!parsed.text) {
+        const cmdLabel = parsed.style === 'badas' ? '.strssbadas' : '.strsscute'
         return await sock.sendMessage(from, {
             text: [
-                '✨ *Stiker Teks Strss*',
-                '> `.strss gOod mowning` (gaya pastel default)',
-                '> `.strss --hijau menyala abangkuh` / `.strsshijau ...` (hijau pastel)',
-                '> `.strss --hitam mode malam` / `.strsshitam ...` (hitam pastel)',
-                '> `.strssvid kata demi kata` / `.strss --anim ...` (stiker gerak)',
-                '> Bisa juga reply pesan teman lalu ketik `.strss` atau `.strssvid`'
+                parsed.style === 'badas'
+                    ? '🔥 *Stiker Teks Badas (Gelap & Tegas)*'
+                    : '🎀 *Stiker Teks Cute (Pastel & Lucu)*',
+                `> \`${cmdLabel} ${parsed.style === 'badas' ? 'beda level boss 🔥' : 'gOod mowning'}\``,
+                `> \`${cmdLabel}vid kata demi kata\` (versi animasi)`,
+                parsed.style === 'badas'
+                    ? '> Pilihan warna opsional: `--merah`, `--gold`, `--cyber`, `--ungu`'
+                    : '> Elemen otomatis menyesuaikan isi teks (pagi, malam, makan, pergi, sayang, capek, dll.)',
+                '> Bisa juga reply pesan lalu ketik perintah ini.'
             ].join('\n')
         }, { quoted: msg })
     }
@@ -1122,14 +1807,14 @@ export async function stickerFromText({ sock, msg, from, text, defaultTheme = 'w
     }).catch(() => {})
 
     try {
-        const res = await buildBratStickerBuffer(parsed)
+        const res = await buildDoodleStickerBuffer(parsed)
         await sock.sendMessage(from, { sticker: res.buffer }, { quoted: msg })
 
         await sock.sendMessage(from, {
             react: { text: '✅', key: msg.key }
         }).catch(() => {})
     } catch (e) {
-        console.error('❌ Error stickerFromText:', e)
+        console.error('❌ Error doodleStickerFromText:', e)
         await sock.sendMessage(from, {
             react: { text: '❌', key: msg.key }
         }).catch(() => {})
