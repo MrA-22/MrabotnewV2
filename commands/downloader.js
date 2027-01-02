@@ -4,7 +4,8 @@ import path from "path";
 import fs from "fs";
 import util from "util";
 import yts from "yt-search";
-import { getSenderRawId, resolveUserKeySmart } from "../moduls/user.js";
+import { getSenderRawId, resolveRegisteredSender } from "../moduls/user.js";
+import { getAllUserData, setAllUserData } from "../lib/userDB.js";
 import { isOwner } from "./user.js";
 import { downloadAudioSmart } from "../lib/audioDownloader.js";
 import { downloadMediaSmart } from "../lib/mediaDownloader.js";
@@ -85,17 +86,13 @@ export async function downloaderCommand({ sock, msg, from, text }) {
     const altId = msg?.key?.participantAlt || '';
     const senderIsOwner = isOwner(rawId, altId);
 
-    const users = JSON.parse(
-        fs.readFileSync("./database/user.json", "utf-8")
-    );
+    const users = getAllUserData();
+    const senderRes = await resolveRegisteredSender(sock, from, msg, users);
+    const userId = senderRes.userKey;
+    const user = senderRes.userData;
+    if (senderRes.idsChanged) setAllUserData(users);
 
-    const userId = await resolveUserKeySmart(sock, from, rawId, users, {
-        extraAltIds: [altId].filter(Boolean)
-    });
-
-    const user = userId ? users[userId] : null;
-
-    if (!user && !senderIsOwner) {
+    if ((!user || !senderRes.registered) && !senderIsOwner) {
         return sock.sendMessage(from, {
             text: `🌸 *Belum Terdaftar*\n\n> Daftar dulu pakai \`!daftar Nama | Umur\``
         }, { quoted: msg });
@@ -235,10 +232,7 @@ export async function downloaderCommand({ sock, msg, from, text }) {
         if (user && userId && !bypassLimit) {
             user.Vidlimit = Math.max(0, Number(user.Vidlimit || 0) - 1);
             users[userId] = user;
-            fs.writeFileSync(
-                "./database/user.json",
-                JSON.stringify(users, null, 2)
-            );
+            setAllUserData(users);
         }
 
     } catch (err) {

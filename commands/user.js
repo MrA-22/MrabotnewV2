@@ -5,17 +5,24 @@ import {
     claimDailyReward,
     getDailyRewardPreview,
     getShopCatalog,
+    getItemByIdOrCode,
     buyShopItem,
     getUserUnlockedShopItems,
     formatRupiah
 } from '../lib/economyShop.js';
 import {
+    generateShopCatalogCard,
+    generateShopItemPreviewCard
+} from '../lib/shopPreviewCard.js';
+import {
     cleanUserDigits,
     getSenderRawId,
-    unwrapMessageContent,
-    getMessageContextInfo,
     resolveUserKeySmart,
-    resolveTargetIdentity
+    resolveTargetIdentity,
+    resolveRegisteredSender,
+    isUserRegistered,
+    appendUniqueUserIds,
+    extractMentionTarget
 } from '../moduls/user.js';
 import fetch from 'node-fetch';
 
@@ -47,34 +54,7 @@ function isUnlimited(value) {
     return Number(value) >= UNLIMITED_LIMIT;
 }
 
-function appendUniqueIds(userObj, ...rawIds) {
-    if (!userObj || typeof userObj !== 'object') return false;
-    const current = Array.isArray(userObj.ids) ? [...userObj.ids] : [];
-    const seen = new Set(current.map(x => String(x || '').replace(/:.*/g, '').trim()).filter(Boolean));
-    let changed = false;
-
-    for (const id of rawIds) {
-        const cleaned = String(id || '').replace(/:.*/g, '').trim();
-        if (!cleaned || cleaned === 'status@broadcast' || seen.has(cleaned)) continue;
-        seen.add(cleaned);
-        current.push(cleaned);
-        changed = true;
-    }
-
-    if (changed) userObj.ids = current;
-    return changed;
-}
-
-function getMessageText(msg) {
-    const m = unwrapMessageContent(msg);
-    return (
-        m?.conversation ||
-        m?.extendedTextMessage?.text ||
-        m?.imageMessage?.caption ||
-        m?.videoMessage?.caption ||
-        ""
-    );
-}
+const appendUniqueIds = appendUniqueUserIds;
 
 function normalizePhoneTokenToJid(token = '') {
     const raw = String(token || '').trim().replace(/^@+/, '').replace(/[\s\-()]/g, '');
@@ -94,44 +74,7 @@ function isPhoneLikeToken(token = '') {
 }
 
 function extractTargetRef(msg, args = []) {
-    const contextInfo = getMessageContextInfo(msg);
-    const mentionedJid = contextInfo?.mentionedJid?.[0] || '';
-    if (mentionedJid) {
-        const text = getMessageText(msg);
-        const plainMatch = text.match(/@([^\s@]+)/);
-        const cleanedPlain = plainMatch ? plainMatch[1].replace(/^~+/, '').trim() : '';
-        const fallbackName = cleanedPlain && !/^\d+$/.test(cleanedPlain) ? cleanedPlain : '';
-        return { rawId: mentionedJid, fallbackName, mentionJid: mentionedJid };
-    }
-
-    if (contextInfo?.participant) {
-        const repliedId = contextInfo.participant;
-        return { rawId: repliedId, fallbackName: '', mentionJid: repliedId };
-    }
-
-    const joined = Array.isArray(args) ? args.join(' ') : '';
-    const digitMatch = joined.match(/@(\d{5,20})/);
-    if (digitMatch) {
-        const digits = digitMatch[1].startsWith('08') ? `62${digitMatch[1].slice(1)}` : digitMatch[1];
-        const jid = `${digits}@s.whatsapp.net`;
-        return { rawId: jid, fallbackName: '', mentionJid: jid };
-    }
-
-    if (Array.isArray(args)) {
-        for (const tok of args) {
-            const phoneJid = normalizePhoneTokenToJid(tok);
-            if (phoneJid) {
-                return { rawId: phoneJid, fallbackName: '', mentionJid: phoneJid };
-            }
-        }
-    }
-
-    const nameMatch = joined.match(/@([^\s@]+)/);
-    if (nameMatch) {
-        return { rawId: '', fallbackName: nameMatch[1].replace(/^~+/, '').trim(), mentionJid: '' };
-    }
-
-    return { rawId: '', fallbackName: '', mentionJid: '' };
+    return extractMentionTarget(msg, args);
 }
 
 function parseAmountArg(args = [], { allowZero = false } = {}) {
@@ -188,7 +131,7 @@ function resolveSyncKeyInDB(userDB, candidateIds = []) {
     let stub = null;
     for (const d of cleanSet) {
         if (userDB[d]) {
-            if (userDB[d]?.umur) return d;
+            if (isUserRegistered(userDB[d])) return d;
             if (!stub) stub = d;
         }
     }
@@ -201,7 +144,7 @@ function resolveSyncKeyInDB(userDB, candidateIds = []) {
             return rawSet.has(s) || (d && cleanSet.has(d));
         });
         if (matched) {
-            if (u.umur) return k;
+            if (isUserRegistered(u)) return k;
             if (!stub) stub = k;
         }
     }
@@ -318,7 +261,7 @@ export function grantAutoXp(msg, amount = 3) {
         if (now - last < XP_COOLDOWN_MS) return;
 
         const user = userDB[userKey];
-        if (!user || !user.umur) return;
+        if (!isUserRegistered(user)) return;
 
         xpCooldownMap.set(userKey, now);
         user.xp = Math.max(0, Number(user.xp) || 0) + Math.max(1, Number(amount) || 3);
@@ -339,7 +282,7 @@ export const userCommands = async (sock, msg, from, _, cmd, args) => {
     }
 
     if (cmd === "daftar") {
-        if (userDB[userKey]?.umur) {
+        if (isUserRegistered(userDB[userKey])) {
             return sock.sendMessage(from, {
                 text: `🌸 *Sudah Terdaftar*\n\n> Akunmu sudah aktif.\n> Cek data pakai \`.profil\``
             }, { quoted: msg });
@@ -395,7 +338,7 @@ export const userCommands = async (sock, msg, from, _, cmd, args) => {
             }, { quoted: msg });
         }
 
-        if (!data.umur) {
+        if (!isUserRegistered(data)) {
             const savedLimit = Number(data.Vidlimit || 0);
             return sock.sendMessage(from, {
                 text: isSelf
@@ -483,15 +426,12 @@ export const userCommands = async (sock, msg, from, _, cmd, args) => {
 };
 
 export async function claimVidCommand({ sock, msg, from }) {
-    const rawId = extractSenderId(msg);
-    const altId = getParticipantAlt(msg);
     const userDB = getAllUserData();
-    const userKey = await resolveUserKeySmart(sock, from, rawId, userDB, {
-        extraAltIds: [altId].filter(Boolean)
-    });
-    const user = userKey ? userDB[userKey] : null;
+    const senderRes = await resolveRegisteredSender(sock, from, msg, userDB);
+    const { userKey, userData: user, registered, rawId, altId, idsChanged } = senderRes;
+    if (idsChanged) setAllUserData(userDB);
 
-    if (!user || !user.umur) {
+    if (!user || !registered) {
         return sock.sendMessage(from, {
             text: `🌸 *Belum Terdaftar*\n\n> \`!daftar Nama | Umur\``,
         }, { quoted: msg });
@@ -523,18 +463,11 @@ export async function tflimitCommand({ sock, msg, from, args }) {
     const senderIsOwner = isOwner(rawId, altId);
     const userDB = getAllUserData();
 
-    const userKey = await resolveUserKeySmart(sock, from, rawId, userDB, {
-        extraAltIds: [altId].filter(Boolean)
-    });
-    let sender = userKey ? userDB[userKey] : null;
+    const senderRes = await resolveRegisteredSender(sock, from, msg, userDB);
+    const { userKey, userData: sender, registered, idsChanged } = senderRes;
+    if (idsChanged) setAllUserData(userDB);
 
-    if (!sender && !senderIsOwner) {
-        return sock.sendMessage(from, {
-            text: `🌸 *Belum Terdaftar*\n\n> \`!daftar Nama | Umur\``,
-        }, { quoted: msg });
-    }
-
-    if (sender && !sender.umur && !senderIsOwner) {
+    if ((!sender || !registered) && !senderIsOwner) {
         return sock.sendMessage(from, {
             text: `🌸 *Belum Terdaftar*\n\n> \`!daftar Nama | Umur\``,
         }, { quoted: msg });
@@ -595,7 +528,7 @@ export async function tflimitCommand({ sock, msg, from, args }) {
     const { tagText, labelText } = formatTargetTag(targetKey, mentionJid, target);
     const remainingLabel = bypassBalance ? '∞ Unlimited' : String(sender?.Vidlimit ?? 0);
     const senderLabel = senderIsOwner ? OWNER_NAME : (sender?.name || sender?.pushName || 'User');
-    const pendingNote = !target.umur
+    const pendingNote = !isUserRegistered(target)
         ? `\n\n> _Target belum \`!daftar\` — limit langsung tersimpan dan otomatis aktif saat dia daftar._`
         : '';
 
@@ -726,19 +659,24 @@ export async function remLimitCommand({ sock, msg, from, args }) {
 
 // ==================== DAILY STREAK, TOKO & KOLEKSI ====================
 
-function resolveActiveUserRecord(userDB, msg) {
-    const rawId = extractSenderId(msg);
-    const altId = getParticipantAlt(msg);
-    const key = resolveUserKeySmart(userDB, rawId, altId);
-    const isOwnerUser = isOwner(rawId, altId);
-    return { rawId, altId, key, isOwnerUser };
+async function resolveActiveUserRecord(sock, from, msg, userDB) {
+    const senderRes = await resolveRegisteredSender(sock, from, msg, userDB);
+    if (senderRes.idsChanged) setAllUserData(userDB);
+    const isOwnerUser = isOwner(senderRes.rawId, senderRes.altId);
+    return {
+        rawId: senderRes.rawId,
+        altId: senderRes.altId,
+        key: senderRes.userKey,
+        registered: senderRes.registered,
+        isOwnerUser
+    };
 }
 
 export async function dailyCommand({ sock, msg, from }) {
     const userDB = getAllUserData();
-    const { rawId, altId, key } = resolveActiveUserRecord(userDB, msg);
+    const { rawId, altId, key, registered } = await resolveActiveUserRecord(sock, from, msg, userDB);
 
-    if (!key) {
+    if (!key || !registered) {
         return sock.sendMessage(from, {
             text: `⚠️ *BELUM TERDAFTAR*\n> Kamu belum terdaftar di sistem.\n> Ketik \`!daftar Nama | Umur\` dulu ya.`
         }, { quoted: msg });
@@ -764,22 +702,55 @@ export async function dailyCommand({ sock, msg, from }) {
     }, { quoted: msg });
 }
 
-export async function tokoCommand({ sock, msg, from }) {
+export async function tokoCommand({ sock, msg, from, args = [] }) {
     const userDB = getAllUserData();
-    const { key, isOwnerUser } = resolveActiveUserRecord(userDB, msg);
+    const { key, isOwnerUser } = await resolveActiveUserRecord(sock, from, msg, userDB);
     const userObj = key ? userDB[key] : null;
     const catalog = getShopCatalog(userObj, { isOwner: isOwnerUser });
+    const botName = sock?._botContext?.getBotName?.() || sock?._botContext?.botName || 'Stevia';
+    const saldoText = isOwnerUser ? '∞ Unlimited (Owner)' : (userObj ? formatRupiah(userObj.saldo) : 'Belum terdaftar');
+    const query = Array.isArray(args) ? args.join(' ').trim() : String(args || '').trim();
+
+    // Pratinjau besar satu item: !toko <nomor/nama>
+    if (query) {
+        const rawItem = getItemByIdOrCode(query);
+        if (!rawItem) {
+            return sock.sendMessage(from, {
+                text: `❌ *ITEM TIDAK DITEMUKAN*\n> "${query}" tidak ada di toko.\n> Ketik \`!toko\` untuk melihat daftar & gambar katalog.`
+            }, { quoted: msg });
+        }
+        const item = catalog.find((c) => c.id === rawItem.id) || { ...rawItem, unlocked: isOwnerUser };
+        const statusText = item.unlocked ? '✅ Dimiliki' : formatRupiah(item.price);
+        const caption = [
+            `🖼️ *PRATINJAU ITEM #${item.code}*`,
+            `> Nama: *${item.name}*`,
+            `> Kategori: *${item.kind === 'theme' ? 'Tema Latar Eksklusif' : 'Stiker Vektor Eksklusif'}*`,
+            `> Status/Harga: *${statusText}*`,
+            `> _${item.description}_`,
+            `>`,
+            item.unlocked
+                ? `> Langsung pakai di *Studio Desain Profil Card*!`
+                : `> Beli sekarang: \`!beli ${item.code}\``
+        ].join('\n');
+
+        try {
+            const imgBuf = await generateShopItemPreviewCard({ item, isOwner: isOwnerUser, botName });
+            return await sock.sendMessage(from, { image: imgBuf, caption }, { quoted: msg });
+        } catch (err) {
+            console.warn('⚠️ Gagal render pratinjau item toko:', err?.message || err);
+            return sock.sendMessage(from, { text: caption }, { quoted: msg });
+        }
+    }
 
     const themes = catalog.filter((i) => i.kind === 'theme');
     const stickers = catalog.filter((i) => i.kind === 'sticker');
-    const saldoText = isOwnerUser ? '∞ Unlimited (Owner)' : (userObj ? formatRupiah(userObj.saldo) : 'Belum terdaftar');
 
     const formatRow = (item) => {
         const status = item.unlocked ? '✅ Dimiliki' : formatRupiah(item.price);
         return `> \`${item.code}.\` *${item.name}* — ${status}\n>    _${item.description}_`;
     };
 
-    const text = [
+    const caption = [
         `🛒 *TOKO PROFIL CARD*`,
         `> Saldo kamu: *${saldoText}*`,
         `>`,
@@ -789,12 +760,23 @@ export async function tokoCommand({ sock, msg, from }) {
         `*✨ Stiker Vektor Eksklusif*`,
         ...stickers.map(formatRow),
         `>`,
+        `> Pratinjau besar: \`!toko <nomor>\` (contoh: \`!toko 1\`)`,
         `> Beli: \`!beli <nomor/nama>\` (contoh: \`!beli 1\`)`,
         `> Lihat koleksimu: \`!koleksi\``,
         `> Item yang dibeli otomatis terbuka di *Studio Profil Card*!`
     ].join('\n');
 
-    return sock.sendMessage(from, { text }, { quoted: msg });
+    try {
+        const imgBuf = await generateShopCatalogCard({
+            catalog,
+            userSaldoText: isOwnerUser ? 'Unlimited (Owner)' : (userObj ? formatRupiah(userObj.saldo) : 'Belum !daftar'),
+            botName
+        });
+        return await sock.sendMessage(from, { image: imgBuf, caption }, { quoted: msg });
+    } catch (err) {
+        console.warn('⚠️ Gagal render gambar katalog toko:', err?.message || err);
+        return sock.sendMessage(from, { text: caption }, { quoted: msg });
+    }
 }
 
 export async function beliCommand({ sock, msg, from, args }) {
@@ -806,17 +788,17 @@ export async function beliCommand({ sock, msg, from, args }) {
     }
 
     const userDB = getAllUserData();
-    const { rawId, altId, key, isOwnerUser } = resolveActiveUserRecord(userDB, msg);
-
-    if (!key) {
-        return sock.sendMessage(from, {
-            text: `⚠️ *BELUM TERDAFTAR*\n> Kamu belum terdaftar di sistem.\n> Ketik \`!daftar Nama | Umur\` dulu ya.`
-        }, { quoted: msg });
-    }
+    const { rawId, altId, key, registered, isOwnerUser } = await resolveActiveUserRecord(sock, from, msg, userDB);
 
     if (isOwnerUser) {
         return sock.sendMessage(from, {
             text: `👑 *AKSES OWNER*\n> Semua tema & stiker eksklusif sudah terbuka otomatis untuk Owner!`
+        }, { quoted: msg });
+    }
+
+    if (!key || !registered) {
+        return sock.sendMessage(from, {
+            text: `⚠️ *BELUM TERDAFTAR*\n> Kamu belum terdaftar di sistem.\n> Ketik \`!daftar Nama | Umur\` dulu ya.`
         }, { quoted: msg });
     }
 
@@ -852,9 +834,9 @@ export async function beliCommand({ sock, msg, from, args }) {
 
 export async function koleksiCommand({ sock, msg, from }) {
     const userDB = getAllUserData();
-    const { key, isOwnerUser } = resolveActiveUserRecord(userDB, msg);
+    const { key, registered, isOwnerUser } = await resolveActiveUserRecord(sock, from, msg, userDB);
 
-    if (!key && !isOwnerUser) {
+    if ((!key || !registered) && !isOwnerUser) {
         return sock.sendMessage(from, {
             text: `⚠️ *BELUM TERDAFTAR*\n> Ketik \`!daftar Nama | Umur\` dulu ya.`
         }, { quoted: msg });

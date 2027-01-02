@@ -87,15 +87,15 @@ function findBestMatchingKeyInDB(userDB, candidateIds = []) {
 
     let stubMatch = null;
 
-    // 1) Direct key check (prioritize registered entry with umur)
+    // 1) Direct key check (prioritize registered entry)
     for (const digits of cleanCandidates) {
         if (userDB[digits]) {
-            if (userDB[digits]?.umur) return digits;
+            if (isUserRegistered(userDB[digits])) return digits;
             if (!stubMatch) stubMatch = digits;
         }
     }
 
-    // 2) Search user.ids across all entries (prioritize registered entry with umur)
+    // 2) Search user.ids across all entries (prioritize registered entry)
     for (const [key, user] of Object.entries(userDB)) {
         if (!user || typeof user !== 'object') continue;
         const keyDigits = cleanUserDigits(key);
@@ -112,7 +112,7 @@ function findBestMatchingKeyInDB(userDB, candidateIds = []) {
             }
         }
         if (matched) {
-            if (user.umur) return key;
+            if (isUserRegistered(user)) return key;
             if (!stubMatch) stubMatch = key;
         }
     }
@@ -169,7 +169,7 @@ export async function resolveTargetIdentity(sock, from, rawId, userDB = null, { 
 
     // Step 1: fast local check — return immediately if already matches a REGISTERED account
     const localKey = findBestMatchingKeyInDB(db, [...expanded]);
-    if (localKey && db[localKey]?.umur) {
+    if (localKey && isUserRegistered(db[localKey])) {
         return {
             userKey: localKey,
             ids: [...expanded],
@@ -202,7 +202,7 @@ export async function resolveTargetIdentity(sock, from, rawId, userDB = null, { 
     }
 
     const mappedKey = findBestMatchingKeyInDB(db, [...expanded]);
-    if (mappedKey && db[mappedKey]?.umur) {
+    if (mappedKey && isUserRegistered(db[mappedKey])) {
         return {
             userKey: mappedKey,
             ids: [...expanded],
@@ -272,7 +272,7 @@ export async function resolveTargetIdentity(sock, from, rawId, userDB = null, { 
     }
 
     const groupMappedKey = findBestMatchingKeyInDB(db, [...expanded]);
-    if (groupMappedKey && db[groupMappedKey]?.umur) {
+    if (groupMappedKey && isUserRegistered(db[groupMappedKey])) {
         return {
             userKey: groupMappedKey,
             ids: [...expanded],
@@ -281,17 +281,20 @@ export async function resolveTargetIdentity(sock, from, rawId, userDB = null, { 
         };
     }
 
-    // Step 5: fallback by exact or unique compact name / pushName in userDB
+    // Step 5: fallback by exact or unique compact/prefix name / pushName in userDB
     if (targetNameLower && targetNameLower.length >= 2) {
         let stubNameKey = null;
-        let compactHitKey = null;
-        let compactHitCount = 0;
+        const exactCompactHits = [];
+        const prefixHits = [];
         for (const [key, user] of Object.entries(db)) {
             if (!user || typeof user !== 'object') continue;
-            const names = [user.name, user.pushName].filter(Boolean);
+            const names = [user.name, user.pushName]
+                .filter(Boolean)
+                .map(n => String(n).trim())
+                .filter(n => n && n.toLowerCase() !== 'unknown');
             const exact = names.some(n => normalizeLookupName(n) === targetNameLower);
             if (exact) {
-                if (user.umur) {
+                if (isUserRegistered(user)) {
                     return {
                         userKey: key,
                         ids: [...expanded],
@@ -300,10 +303,36 @@ export async function resolveTargetIdentity(sock, from, rawId, userDB = null, { 
                     };
                 }
                 if (!stubNameKey) stubNameKey = key;
-            } else if (targetCompact.length >= 3 && names.some(n => compactLookupKey(n) === targetCompact)) {
-                compactHitCount += 1;
-                compactHitKey = key;
+            } else if (targetCompact.length >= 3) {
+                if (names.some(n => compactLookupKey(n) === targetCompact)) {
+                    exactCompactHits.push({ key, user });
+                } else if (names.some(n => {
+                    const ck = compactLookupKey(n);
+                    return ck && (ck.startsWith(targetCompact) || ck.includes(targetCompact));
+                })) {
+                    prefixHits.push({ key, user });
+                }
             }
+        }
+        const registeredCompact = exactCompactHits.filter(h => isUserRegistered(h.user));
+        const chosenCompact = registeredCompact.length === 1 ? registeredCompact[0] : (exactCompactHits.length === 1 ? exactCompactHits[0] : null);
+        if (chosenCompact && !groupMappedKey) {
+            return {
+                userKey: chosenCompact.key,
+                ids: [...expanded],
+                preferredKey: chosenCompact.key,
+                displayName: chosenCompact.user.name || chosenCompact.user.pushName || cleanFallbackName
+            };
+        }
+        const registeredPrefix = prefixHits.filter(h => isUserRegistered(h.user));
+        const chosenPrefix = registeredPrefix.length === 1 ? registeredPrefix[0] : (prefixHits.length === 1 ? prefixHits[0] : null);
+        if (chosenPrefix && !groupMappedKey) {
+            return {
+                userKey: chosenPrefix.key,
+                ids: [...expanded],
+                preferredKey: chosenPrefix.key,
+                displayName: chosenPrefix.user.name || chosenPrefix.user.pushName || cleanFallbackName
+            };
         }
         if (stubNameKey && !groupMappedKey) {
             return {
@@ -311,14 +340,6 @@ export async function resolveTargetIdentity(sock, from, rawId, userDB = null, { 
                 ids: [...expanded],
                 preferredKey: stubNameKey,
                 displayName: db[stubNameKey]?.name || db[stubNameKey]?.pushName || cleanFallbackName
-            };
-        }
-        if (compactHitCount === 1 && compactHitKey && !groupMappedKey) {
-            return {
-                userKey: compactHitKey,
-                ids: [...expanded],
-                preferredKey: compactHitKey,
-                displayName: db[compactHitKey]?.name || db[compactHitKey]?.pushName || cleanFallbackName
             };
         }
     }
@@ -340,4 +361,164 @@ export async function resolveTargetIdentity(sock, from, rawId, userDB = null, { 
 export async function resolveUserKeySmart(sock, from, rawId, userDB = null, opts = {}) {
     const res = await resolveTargetIdentity(sock, from, rawId, userDB, opts);
     return res.userKey || null;
+}
+
+// ==================== HELPER TERPADU PENDAFTARAN & MENTION ====================
+
+export function isUserRegistered(userObj) {
+    if (!userObj || typeof userObj !== 'object') return false;
+    if (userObj.umur !== undefined && userObj.umur !== null && userObj.umur !== '' && Number(userObj.umur) > 0) {
+        return true;
+    }
+    const name = String(userObj.name || '').trim();
+    if (name && name.toLowerCase() !== 'unknown') return true;
+    return false;
+}
+
+export function appendUniqueUserIds(userObj, ...rawIds) {
+    if (!userObj || typeof userObj !== 'object') return false;
+    const current = Array.isArray(userObj.ids) ? [...userObj.ids] : [];
+    const seen = new Set(current.map(x => String(x || '').replace(/:.*/g, '').trim()).filter(Boolean));
+    let changed = false;
+
+    for (const id of rawIds) {
+        const cleaned = String(id || '').replace(/:.*/g, '').trim();
+        if (!cleaned || cleaned === 'status@broadcast' || seen.has(cleaned)) continue;
+        seen.add(cleaned);
+        current.push(cleaned);
+        changed = true;
+    }
+
+    if (changed) userObj.ids = current;
+    return changed;
+}
+
+function getMsgBodyText(msg) {
+    const m = unwrapMessageContent(msg);
+    return String(
+        m?.conversation ||
+        m?.extendedTextMessage?.text ||
+        m?.imageMessage?.caption ||
+        m?.videoMessage?.caption ||
+        ''
+    );
+}
+
+function normalizePhoneToken(token = '') {
+    const raw = String(token || '').trim().replace(/^@+/, '').replace(/[\s\-()]/g, '');
+    if (/^\+?62\d{7,13}$/.test(raw)) return `${raw.replace(/^\+/, '')}@s.whatsapp.net`;
+    if (/^08\d{7,12}$/.test(raw)) return `62${raw.slice(1)}@s.whatsapp.net`;
+    return '';
+}
+
+export function extractMentionTarget(msg, args = []) {
+    const contextInfo = getMessageContextInfo(msg);
+    const fullText = getMsgBodyText(msg);
+    const joined = Array.isArray(args) ? args.join(' ') : String(args || '');
+    const searchText = joined || fullText;
+
+    const extractPlainFallback = (str = '') => {
+        // Mendukung "@~yot", "@yota", atau "@Nama Panjang" (diambil kata pertama setelah @)
+        const match = String(str || '').match(/@~?\s*([^\s@|,]+)/);
+        if (!match) return '';
+        const cleaned = match[1].replace(/^~+/, '').replace(/[.,!?;:]+$/g, '').trim();
+        return cleaned && !/^\d+$/.test(cleaned) ? cleaned : '';
+    };
+
+    const mentionedJid = contextInfo?.mentionedJid?.[0] || '';
+    if (mentionedJid) {
+        const fallbackName = extractPlainFallback(fullText) || extractPlainFallback(searchText);
+        return { rawId: mentionedJid, fallbackName, mentionJid: mentionedJid };
+    }
+
+    if (contextInfo?.participant) {
+        return { rawId: contextInfo.participant, fallbackName: '', mentionJid: contextInfo.participant };
+    }
+
+    const digitMatch = searchText.match(/@(\d{5,20})/);
+    if (digitMatch) {
+        const digits = digitMatch[1].startsWith('08') ? `62${digitMatch[1].slice(1)}` : digitMatch[1];
+        const jid = `${digits}@s.whatsapp.net`;
+        return { rawId: jid, fallbackName: '', mentionJid: jid };
+    }
+
+    const tokens = Array.isArray(args) ? args : String(args || '').split(/\s+/);
+    for (const tok of tokens) {
+        const phoneJid = normalizePhoneToken(tok);
+        if (phoneJid) return { rawId: phoneJid, fallbackName: '', mentionJid: phoneJid };
+    }
+
+    const fallbackName = extractPlainFallback(searchText) || extractPlainFallback(fullText);
+    if (fallbackName) {
+        return { rawId: '', fallbackName, mentionJid: '' };
+    }
+
+    return { rawId: '', fallbackName: '', mentionJid: '' };
+}
+
+export async function resolveRegisteredSender(sock, from, msg, userDB, { extraSender = '' } = {}) {
+    const rawId = getSenderRawId(msg) || extraSender || '';
+    const altId = msg?.key?.participantAlt || msg?.participantAlt || '';
+    const extraAltIds = [altId, extraSender].filter(id => id && id !== rawId);
+    const resolved = await resolveTargetIdentity(sock, from, rawId, userDB, { extraAltIds });
+    const userKey = resolved.userKey || null;
+    const userData = userKey ? userDB[userKey] : null;
+    const registered = isUserRegistered(userData);
+    const ids = [...new Set([rawId, ...extraAltIds, ...(resolved.ids || [])].filter(Boolean))];
+    const preferredPn = ids.find(id => String(id).endsWith('@s.whatsapp.net'));
+    const senderNum = cleanUserDigits(preferredPn || (userKey && /^\d{7,15}$/.test(userKey) ? userKey : '') || altId || rawId);
+    const senderJid = preferredPn || (senderNum ? `${senderNum}@s.whatsapp.net` : (rawId || extraSender || ''));
+
+    let idsChanged = false;
+    if (userData) {
+        idsChanged = appendUniqueUserIds(userData, ...ids);
+    }
+
+    return {
+        userKey,
+        userData,
+        registered,
+        rawId,
+        altId,
+        senderNum,
+        senderJid,
+        ids,
+        idsChanged
+    };
+}
+
+export async function resolveRegisteredTarget(sock, from, msg, args, userDB) {
+    const targetRef = extractMentionTarget(msg, args);
+    if (!targetRef.rawId && !targetRef.fallbackName) {
+        return { foundRef: false, userKey: null, userData: null, registered: false, targetRef };
+    }
+    const resolved = await resolveTargetIdentity(sock, from, targetRef.rawId, userDB, {
+        fallbackName: targetRef.fallbackName
+    });
+    const userKey = resolved.userKey || null;
+    const userData = userKey ? userDB[userKey] : null;
+    const registered = isUserRegistered(userData);
+    const ids = [...new Set([targetRef.rawId, targetRef.mentionJid, ...(resolved.ids || [])].filter(Boolean))];
+    const preferredPn = ids.find(id => String(id).endsWith('@s.whatsapp.net'));
+    const targetNum = cleanUserDigits(preferredPn || (userKey && /^\d{7,15}$/.test(userKey) ? userKey : '') || targetRef.rawId || resolved.preferredKey);
+    const targetJid = preferredPn || (targetNum ? `${targetNum}@s.whatsapp.net` : (targetRef.mentionJid || targetRef.rawId || ''));
+    const displayName = userData?.name || userData?.pushName || resolved.displayName || targetRef.fallbackName || (targetNum ? `@${targetNum}` : 'User');
+
+    let idsChanged = false;
+    if (userData) {
+        idsChanged = appendUniqueUserIds(userData, ...ids);
+    }
+
+    return {
+        foundRef: true,
+        userKey,
+        userData,
+        registered,
+        targetRef,
+        targetNum,
+        targetJid,
+        displayName,
+        ids,
+        idsChanged
+    };
 }

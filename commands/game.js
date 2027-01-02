@@ -1,5 +1,10 @@
 import { getAllUserData, setAllUserData } from '../lib/userDB.js';
 import {
+    resolveTargetIdentity,
+    isUserRegistered,
+    appendUniqueUserIds
+} from '../moduls/user.js';
+import {
     MAX_BAG_SLOTS,
     MAX_AQUARIUM_SLOTS,
     RARITY_META,
@@ -68,25 +73,20 @@ function toCleanJid(raw = '') {
     return num ? `${num}@s.whatsapp.net` : '';
 }
 
-function findUserKey(userDB, rawId) {
-    if (!userDB || !rawId) return null;
-    const rawStr = String(rawId).trim();
-    const num = cleanNum(rawStr);
-    const candidates = [
-        rawStr,
-        num,
-        num ? `${num}@s.whatsapp.net` : '',
-        num ? `${num}@c.us` : ''
-    ].filter(Boolean);
-    for (const k of candidates) {
-        if (Object.prototype.hasOwnProperty.call(userDB, k)) return k;
+async function resolveGameUserKey(sock, from, userDB, rawId, altIds = [], { requireRegistered = true } = {}) {
+    const cleanAlts = (Array.isArray(altIds) ? altIds : [altIds]).filter(Boolean);
+    const resolved = await resolveTargetIdentity(sock, from, rawId, userDB, { extraAltIds: cleanAlts });
+    const userKey = resolved?.userKey || null;
+    if (!userKey || !userDB[userKey]) return null;
+
+    if (appendUniqueUserIds(userDB[userKey], rawId, ...cleanAlts, ...(resolved.ids || []))) {
+        setAllUserData(userDB);
     }
-    if (num) {
-        for (const k of Object.keys(userDB)) {
-            if (cleanNum(k) === num) return k;
-        }
+
+    if (requireRegistered && !isUserRegistered(userDB[userKey])) {
+        return null;
     }
-    return null;
+    return userKey;
 }
 
 function getContextInfo(msg) {
@@ -248,8 +248,9 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
     const mentions = ctx.mentionedJid || [];
     const text = getBodyText(msg);
     const senderRaw = msg?.key?.participant || msg?.participant || sender || from;
-    const senderNum = cleanNum(senderRaw) || cleanNum(sender);
-    const senderJid = toCleanJid(senderRaw) || toCleanJid(sender);
+    const senderAlt = msg?.key?.participantAlt || msg?.participantAlt || '';
+    const senderNum = cleanNum(senderAlt) || cleanNum(senderRaw) || cleanNum(sender);
+    const senderJid = toCleanJid(senderAlt) || toCleanJid(senderRaw) || toCleanJid(sender);
     let target = mentions[0] || ctx.participant || '';
 
     // 🎯 !comblang
@@ -293,7 +294,7 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
     // 🐟 !mancing (Sistem Kelangkaan + Tas Ikan + Akuarium)
     if (cmd === "mancing") {
         const userDB = getAllUserData();
-        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+        const userKey = await resolveGameUserKey(sock, from, userDB, senderRaw, [senderAlt, sender]);
         if (!userKey) {
             return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
         }
@@ -346,7 +347,7 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
     // 🎒 !tas / !tasikan
     if (cmd === "tas" || cmd === "tasikan") {
         const userDB = getAllUserData();
-        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+        const userKey = await resolveGameUserKey(sock, from, userDB, senderRaw, [senderAlt, sender]);
         if (!userKey) {
             return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
         }
@@ -390,7 +391,7 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
     // 🐠 !akuarium / !koleksiikan
     if (cmd === "akuarium" || cmd === "koleksiikan") {
         const userDB = getAllUserData();
-        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+        const userKey = await resolveGameUserKey(sock, from, userDB, senderRaw, [senderAlt, sender]);
         if (!userKey) {
             return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
         }
@@ -436,7 +437,7 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
         }
 
         const userDB = getAllUserData();
-        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+        const userKey = await resolveGameUserKey(sock, from, userDB, senderRaw, [senderAlt, sender]);
         if (!userKey) return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
 
         const res = moveFishToAquarium(userDB, userKey, query);
@@ -474,7 +475,7 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
         }
 
         const userDB = getAllUserData();
-        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+        const userKey = await resolveGameUserKey(sock, from, userDB, senderRaw, [senderAlt, sender]);
         if (!userKey) return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
 
         const res = takeFishFromAquarium(userDB, userKey, query);
@@ -515,7 +516,7 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
         }
 
         const userDB = getAllUserData();
-        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+        const userKey = await resolveGameUserKey(sock, from, userDB, senderRaw, [senderAlt, sender]);
         if (!userKey) return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
 
         const res = sellFish(userDB, userKey, query);
@@ -568,7 +569,7 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
     // 🎰 !slot
     if (cmd === 'slot') {
         const userDB = getAllUserData();
-        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+        const userKey = await resolveGameUserKey(sock, from, userDB, senderRaw, [senderAlt, sender]);
         if (!userKey) {
             return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
         }
@@ -624,7 +625,7 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
     // 💣 !bom
     if (cmd === 'bom') {
         const userDB = getAllUserData();
-        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+        const userKey = await resolveGameUserKey(sock, from, userDB, senderRaw, [senderAlt, sender]);
         if (!userKey) {
             return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
         }
@@ -764,7 +765,7 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
     // 🎲 !kocok
     if (cmd === 'kocok') {
         const userDB = getAllUserData();
-        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+        const userKey = await resolveGameUserKey(sock, from, userDB, senderRaw, [senderAlt, sender]);
         if (!userKey) {
             return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
         }
@@ -806,7 +807,7 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
     const skKey = `${from}:${senderNum}`;
     if (cmd === 'sk' || cmd === 'sambungkata' || cmd === 'susunkata') {
         const userDB = getAllUserData();
-        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+        const userKey = await resolveGameUserKey(sock, from, userDB, senderRaw, [senderAlt, sender]);
         if (!userKey) {
             return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
         }
@@ -1517,7 +1518,8 @@ export const jawabWhoamiCommand = async (sock, msg, from, sender) => {
 
     const senderRaw = msg?.key?.participant || msg?.participant || sender || from;
     const userDB = getAllUserData();
-    const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender) || cleanNum(senderRaw);
+    const senderAlt = msg?.key?.participantAlt || msg?.participantAlt || '';
+    const userKey = (await resolveGameUserKey(sock, from, userDB, senderRaw, [senderAlt, sender], { requireRegistered: false })) || cleanNum(senderAlt) || cleanNum(senderRaw);
     if (!userDB[userKey]) userDB[userKey] = { saldo: 0, score: 0 };
 
     if (benar) {
@@ -1550,7 +1552,8 @@ export const tebakLagu = async (sock, msg, from, sender, cmd) => {
     if (!userNumber) return;
 
     const userDB = getAllUserData();
-    const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+    const senderAlt = msg?.key?.participantAlt || msg?.participantAlt || '';
+    const userKey = await resolveGameUserKey(sock, from, userDB, senderRaw, [senderAlt, sender]);
 
     if (cmd === 'tebaklagu') {
         if (!userKey) {
@@ -1719,7 +1722,7 @@ async function finishGame(sock, from, msg) {
     const winnerInfo = game.gameParticipants[winner];
     const winnerJid = winnerInfo.jid || `${winner}@s.whatsapp.net`;
     const userDB = getAllUserData();
-    const userKey = winnerInfo.userKey || findUserKey(userDB, winnerJid) || winner;
+    const userKey = winnerInfo.userKey || (await resolveGameUserKey(sock, from, userDB, winnerJid, [winner], { requireRegistered: false })) || winner;
     if (!userDB[userKey]) userDB[userKey] = { saldo: 0 };
     userDB[userKey].saldo = (Number(userDB[userKey].saldo) || 0) + 200000;
     setAllUserData(userDB);
@@ -1784,7 +1787,8 @@ export const tebakGambar = async (sock, msg, from, sender, cmd) => {
     if (!userNumber) return;
 
     const userDB = getAllUserData();
-    const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+    const senderAlt = msg?.key?.participantAlt || msg?.participantAlt || '';
+    const userKey = await resolveGameUserKey(sock, from, userDB, senderRaw, [senderAlt, sender]);
 
     if (cmd === 'tebakgambar') {
         if (!userKey) {
@@ -1949,7 +1953,7 @@ async function finishGameGambar(sock, from, msg) {
     const winnerInfo = game.gameParticipants[winner];
     const winnerJid = winnerInfo.jid || `${winner}@s.whatsapp.net`;
     const userDB = getAllUserData();
-    const userKey = winnerInfo.userKey || findUserKey(userDB, winnerJid) || winner;
+    const userKey = winnerInfo.userKey || (await resolveGameUserKey(sock, from, userDB, winnerJid, [winner], { requireRegistered: false })) || winner;
     if (!userDB[userKey]) userDB[userKey] = { saldo: 0 };
     userDB[userKey].saldo = (Number(userDB[userKey].saldo) || 0) + 200_000_000;
     setAllUserData(userDB);

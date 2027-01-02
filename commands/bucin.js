@@ -1,4 +1,11 @@
 import { getAllUserData, setAllUserData } from "../lib/userDB.js";
+import {
+    resolveTargetIdentity,
+    resolveRegisteredSender,
+    resolveRegisteredTarget,
+    isUserRegistered,
+    appendUniqueUserIds
+} from "../moduls/user.js";
 import { generateCoupleCard, fetchProfileBuffer } from "../lib/coupleCard.js";
 
 const PENDING_TTL_MS = 10 * 60 * 1000;
@@ -65,28 +72,6 @@ function toJid(raw = "") {
     return num ? `${num}@s.whatsapp.net` : "";
 }
 
-function findUserKey(userDB, rawId) {
-    if (!userDB || !rawId) return null;
-    const rawStr = String(rawId).trim();
-    const num = cleanNum(rawStr);
-    const candidates = [
-        rawStr,
-        num,
-        num ? `${num}@s.whatsapp.net` : "",
-        num ? `${num}@c.us` : ""
-    ].filter(Boolean);
-
-    for (const k of candidates) {
-        if (Object.prototype.hasOwnProperty.call(userDB, k)) return k;
-    }
-    if (num) {
-        for (const k of Object.keys(userDB)) {
-            if (cleanNum(k) === num) return k;
-        }
-    }
-    return null;
-}
-
 function formatBucinCard(emoji, title, lines = []) {
     const body = lines.map(l => (l ? `> ${l}` : ">")).join("\n");
     return `${emoji} *${title}*\n${body}`;
@@ -112,14 +97,11 @@ function getMessageText(msg, args) {
     return Array.isArray(args) ? args.join(" ").trim() : String(args || "").trim();
 }
 
-function getTargetJid(msg, text) {
-    const ctx = msg?.message?.extendedTextMessage?.contextInfo
-        || msg?.message?.imageMessage?.contextInfo
-        || {};
-    if (ctx.mentionedJid?.length) return ctx.mentionedJid[0];
-    if (ctx.participant) return ctx.participant;
-    const m = String(text || "").match(/@(\d{8,16})/);
-    return m ? `${m[1]}@s.whatsapp.net` : "";
+function findPendingByKeys(map, keys = []) {
+    for (const k of keys) {
+        if (k && map.has(k)) return { mapKey: k, entry: map.get(k) };
+    }
+    return null;
 }
 
 function calcDaysSince(isoOrDate) {
@@ -198,8 +180,9 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
     const text = getMessageText(msg, args);
     const lowerText = text.toLowerCase().trim();
     const senderRaw = msg?.key?.participant || msg?.participant || sender || from;
-    const senderNum = cleanNum(senderRaw) || cleanNum(sender);
-    const senderJid = toJid(senderRaw) || toJid(sender);
+    const senderAlt = msg?.key?.participantAlt || msg?.participantAlt || "";
+    const senderNum = cleanNum(senderAlt) || cleanNum(senderRaw) || cleanNum(sender);
+    const senderJid = toJid(senderAlt) || toJid(senderRaw) || toJid(sender);
     const botNum = cleanNum(sock?.user?.id || "");
     const botLidNum = cleanNum(sock?.user?.lid || "");
 
@@ -221,8 +204,9 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
     // === CEK STATUS PASANGAN ===
     if (["pasangan", "statuscinta", "jadian"].includes(cmd)) {
         const userDB = getAllUserData();
-        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
-        if (!userKey) {
+        const senderRes = await resolveRegisteredSender(sock, from, msg, userDB, { extraSender: sender });
+        if (senderRes.idsChanged) setAllUserData(userDB);
+        if (!senderRes.userKey || !senderRes.registered) {
             await sock.sendMessage(from, {
                 text: formatBucinCard("⚠️", "BELUM TERDAFTAR", [
                     "Kamu belum terdaftar di sistem.",
@@ -232,30 +216,39 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
             return true;
         }
 
-        const userData = userDB[userKey];
-        const partnerNum = cleanNum(userData?.pasangan || "");
-        if (!partnerNum) {
+        const userData = senderRes.userData;
+        const activeSenderNum = senderRes.senderNum || senderNum;
+        const activeSenderJid = senderRes.senderJid || senderJid;
+        const partnerNumRaw = cleanNum(userData?.pasangan || "");
+        if (!partnerNumRaw) {
             await sock.sendMessage(from, {
                 text: formatBucinCard("🌸", "STATUS CINTA", [
-                    `Nama: @${senderNum}`,
+                    `Nama: @${activeSenderNum}`,
                     "Status: *Jomblo Bahagia* ✨",
                     "",
                     "Mau ajak seseorang? Ketik `!pacaran yuk @user`"
                 ]),
-                mentions: senderJid ? [senderJid] : []
+                mentions: activeSenderJid ? [activeSenderJid] : []
             }, { quoted: msg });
             return true;
         }
 
-        const partnerJid = toJid(userData.pasangan);
-        const partnerKey = findUserKey(userDB, partnerJid) || findUserKey(userDB, partnerNum);
+        const partnerResolved = await resolveTargetIdentity(sock, from, toJid(userData.pasangan), userDB, {
+            extraAltIds: [partnerNumRaw]
+        });
+        const partnerKey = partnerResolved.userKey;
         const partnerData = partnerKey ? userDB[partnerKey] : null;
+        if (partnerData && appendUniqueUserIds(partnerData, ...(partnerResolved.ids || []))) {
+            setAllUserData(userDB);
+        }
+        const partnerNum = cleanNum(partnerKey && /^\d{7,15}$/.test(partnerKey) ? partnerKey : partnerNumRaw) || partnerNumRaw;
+        const partnerJid = toJid(partnerData?.ids?.find(id => String(id).endsWith("@s.whatsapp.net")) || partnerNum || userData.pasangan);
         const days = calcDaysSince(userData.tanggalJadianIso || userData.tanggalJadian);
         const lamaText = days === null ? "-" : (days === 0 ? "Hari ini (baru jadian! 🎉)" : `${days} hari`);
         const tglText = userData.tanggalJadian || "-";
 
         const caption = formatBucinCard("💞", "KARTU PASANGAN", [
-            `Kamu: @${senderNum}`,
+            `Kamu: @${activeSenderNum}`,
             `Pasangan: @${partnerNum}`,
             `Jadian sejak: *${tglText}*`,
             `Lama bersama: *${lamaText}*`,
@@ -265,23 +258,29 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
         await sendCoupleCardMessage(sock, from, msg, {
             user1Obj: userData,
             user2Obj: partnerData,
-            user1Num: senderNum,
+            user1Num: activeSenderNum,
             user2Num: partnerNum,
-            user1Jid: senderJid,
+            user1Jid: activeSenderJid,
             user2Jid: partnerJid,
             dateLabel: tglText,
             daysTogether: days ?? 0,
             isJustStarted: false,
             caption,
-            mentions: [senderJid, partnerJid].filter(Boolean)
+            mentions: [activeSenderJid, partnerJid].filter(Boolean)
         });
         return true;
     }
 
     // === AJAK PACARAN ===
     if (cmd === "pacaran") {
-        const targetRaw = getTargetJid(msg, text);
-        if (!targetRaw) {
+        const userDB = getAllUserData();
+        const senderRes = await resolveRegisteredSender(sock, from, msg, userDB, { extraSender: sender });
+        const targetRes = await resolveRegisteredTarget(sock, from, msg, args, userDB);
+        if (senderRes.idsChanged || targetRes.idsChanged) {
+            setAllUserData(userDB);
+        }
+
+        if (!targetRes.foundRef) {
             await sock.sendMessage(from, {
                 text: formatBucinCard("💖", "AJAK PACARAN", [
                     "Tag atau reply orang yang mau kamu ajak!",
@@ -291,10 +290,17 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
             return true;
         }
 
-        const targetNum = cleanNum(targetRaw);
-        const targetJid = toJid(targetRaw);
+        const activeSenderNum = senderRes.senderNum || senderNum;
+        const activeSenderJid = senderRes.senderJid || senderJid;
+        const targetNum = targetRes.targetNum;
+        const targetJid = targetRes.targetJid;
+        const targetLabel = targetNum ? `@${targetNum}` : `*${targetRes.displayName}*`;
+        const targetMentions = targetJid ? [targetJid] : [];
 
-        if (!targetNum || targetNum === senderNum) {
+        if (
+            (senderRes.userKey && targetRes.userKey && senderRes.userKey === targetRes.userKey) ||
+            (targetNum && activeSenderNum && targetNum === activeSenderNum)
+        ) {
             await sock.sendMessage(from, {
                 text: formatBucinCard("😅", "TIDAK BISA", [
                     "Masa iya pacaran sama diri sendiri? Tag orang lain ya!"
@@ -303,7 +309,7 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
             return true;
         }
 
-        if ((botNum && targetNum === botNum) || (botLidNum && targetNum === botLidNum)) {
+        if (targetNum && ((botNum && targetNum === botNum) || (botLidNum && targetNum === botLidNum))) {
             await sock.sendMessage(from, {
                 text: formatBucinCard("🤖", "EITS MALU DEH", [
                     "Aku cuma bot, nggak bisa diajak pacaran~ Cari manusia sungguhan ya!"
@@ -312,24 +318,25 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
             return true;
         }
 
-        const userDB = getAllUserData();
-        const pengajakKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
-        const diajakKey = findUserKey(userDB, targetRaw);
+        const pengajakOk = Boolean(senderRes.userKey && senderRes.registered);
+        const diajakOk = Boolean(targetRes.userKey && targetRes.registered);
 
-        if (!pengajakKey || !diajakKey) {
-            const missing = !pengajakKey && !diajakKey
-                ? `Kamu dan @${targetNum} belum terdaftar.`
-                : (!pengajakKey ? "Kamu belum terdaftar." : `@${targetNum} belum terdaftar.`);
+        if (!pengajakOk || !diajakOk) {
+            const missing = !pengajakOk && !diajakOk
+                ? `Kamu dan ${targetLabel} belum terdaftar.`
+                : (!pengajakOk ? "Kamu belum terdaftar." : `${targetLabel} belum terdaftar.`);
             await sock.sendMessage(from, {
                 text: formatBucinCard("⚠️", "BELUM TERDAFTAR", [
                     missing,
                     "Ketik `!daftar Nama | Umur` dulu ya."
                 ]),
-                mentions: [targetJid]
+                mentions: targetMentions
             }, { quoted: msg });
             return true;
         }
 
+        const pengajakKey = senderRes.userKey;
+        const diajakKey = targetRes.userKey;
         const pengajakData = userDB[pengajakKey];
         const diajakData = userDB[diajakKey];
 
@@ -346,17 +353,18 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
         if (cleanNum(diajakData.pasangan)) {
             await sock.sendMessage(from, {
                 text: formatBucinCard("💔", "SUDAH ADA YANG PUNYA", [
-                    `Yah, @${targetNum} sudah punya pasangan nih.`,
+                    `Yah, ${targetLabel} sudah punya pasangan nih.`,
                     "Sabar ya, masih banyak yang lain!"
                 ]),
-                mentions: [targetJid]
+                mentions: targetMentions
             }, { quoted: msg });
             return true;
         }
 
-        pendingAjakan.set(targetNum, {
-            pengajakNum: senderNum,
-            pengajakJid: senderJid,
+        const pendingKey = targetNum || diajakKey;
+        pendingAjakan.set(pendingKey, {
+            pengajakNum: activeSenderNum,
+            pengajakJid: activeSenderJid,
             pengajakKey,
             targetNum,
             targetJid,
@@ -367,13 +375,13 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
 
         await sock.sendMessage(from, {
             text: formatBucinCard("💘", "TEMBAK / AJAKAN PACARAN", [
-                `Hai @${targetNum}, kamu ditembak oleh @${senderNum}!`,
+                `Hai ${targetLabel}, kamu ditembak oleh @${activeSenderNum}!`,
                 "",
                 "Balas *`aku mau`* untuk menerima 💖",
                 "Balas *`gak mau`* untuk menolak 💔",
                 "Berlaku selama 10 menit."
             ]),
-            mentions: [targetJid, senderJid].filter(Boolean)
+            mentions: [targetJid, activeSenderJid].filter(Boolean)
         }, { quoted: msg });
         return true;
     }
@@ -381,8 +389,9 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
     // === AJAK PUTUS ===
     if (cmd === "putus") {
         const userDB = getAllUserData();
-        const pengajakKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
-        if (!pengajakKey) {
+        const senderRes = await resolveRegisteredSender(sock, from, msg, userDB, { extraSender: sender });
+        if (senderRes.idsChanged) setAllUserData(userDB);
+        if (!senderRes.userKey || !senderRes.registered) {
             await sock.sendMessage(from, {
                 text: formatBucinCard("⚠️", "BELUM TERDAFTAR", [
                     "Kamu belum terdaftar.",
@@ -392,14 +401,36 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
             return true;
         }
 
-        const pengajakData = userDB[pengajakKey];
-        let targetRaw = getTargetJid(msg, text);
+        const pengajakKey = senderRes.userKey;
+        const pengajakData = senderRes.userData;
+        const activeSenderNum = senderRes.senderNum || senderNum;
+        const activeSenderJid = senderRes.senderJid || senderJid;
+
+        let targetRes = await resolveRegisteredTarget(sock, from, msg, args, userDB);
+        if (targetRes.idsChanged) setAllUserData(userDB);
+
         // Jika user cuma ketik !putus tanpa tag, otomatis ambil pasangannya
-        if (!targetRaw && cleanNum(pengajakData.pasangan)) {
-            targetRaw = toJid(pengajakData.pasangan);
+        if (!targetRes.foundRef && cleanNum(pengajakData.pasangan)) {
+            const pNumRaw = cleanNum(pengajakData.pasangan);
+            const pResolved = await resolveTargetIdentity(sock, from, toJid(pengajakData.pasangan), userDB, {
+                extraAltIds: [pNumRaw]
+            });
+            const pKey = pResolved.userKey;
+            const pData = pKey ? userDB[pKey] : null;
+            const pNum = cleanNum(pKey && /^\d{7,15}$/.test(pKey) ? pKey : pNumRaw) || pNumRaw;
+            const pJid = toJid(pData?.ids?.find(id => String(id).endsWith("@s.whatsapp.net")) || pNum || pengajakData.pasangan);
+            targetRes = {
+                foundRef: true,
+                userKey: pKey,
+                userData: pData,
+                registered: isUserRegistered(pData),
+                targetNum: pNum,
+                targetJid: pJid,
+                displayName: pData?.name || pData?.pushName || pResolved.displayName || `@${pNum}`
+            };
         }
 
-        if (!targetRaw) {
+        if (!targetRes.foundRef) {
             await sock.sendMessage(from, {
                 text: formatBucinCard("💔", "AJAK PUTUS", [
                     "Kamu belum punya pasangan, atau belum tag pasanganmu.",
@@ -409,23 +440,25 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
             return true;
         }
 
-        const targetNum = cleanNum(targetRaw);
-        const targetJid = toJid(targetRaw);
-        const diajakKey = findUserKey(userDB, targetRaw);
+        const targetNum = targetRes.targetNum;
+        const targetJid = targetRes.targetJid;
+        const diajakKey = targetRes.userKey;
+        const targetLabel = targetNum ? `@${targetNum}` : `*${targetRes.displayName}*`;
 
         if (!diajakKey || !isPartnerMatch(pengajakData, targetNum, diajakKey)) {
             await sock.sendMessage(from, {
                 text: formatBucinCard("💫", "BUKAN PASANGAN", [
-                    `Kamu dan @${targetNum} tidak tercatat sebagai pasangan.`
+                    `Kamu dan ${targetLabel} tidak tercatat sebagai pasangan.`
                 ]),
-                mentions: [targetJid]
+                mentions: targetJid ? [targetJid] : []
             }, { quoted: msg });
             return true;
         }
 
-        pendingPutus.set(targetNum, {
-            pengajakNum: senderNum,
-            pengajakJid: senderJid,
+        const pendingKey = targetNum || diajakKey;
+        pendingPutus.set(pendingKey, {
+            pengajakNum: activeSenderNum,
+            pengajakJid: activeSenderJid,
             pengajakKey,
             targetNum,
             targetJid,
@@ -436,13 +469,13 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
 
         await sock.sendMessage(from, {
             text: formatBucinCard("💔", "KONFIRMASI PUTUS", [
-                `Hai @${targetNum}, @${senderNum} meminta untuk putus.`,
+                `Hai ${targetLabel}, @${activeSenderNum} meminta untuk putus.`,
                 "",
                 "Balas *`aku mau`* untuk menyetujui",
                 "Balas *`gak mau`* untuk mempertahankan hubungan",
                 "Berlaku selama 10 menit."
             ]),
-            mentions: [targetJid, senderJid].filter(Boolean)
+            mentions: [targetJid, activeSenderJid].filter(Boolean)
         }, { quoted: msg });
         return true;
     }
@@ -451,107 +484,138 @@ export const bucinCommands = async (sock, msg, from, sender, cmd, args) => {
     const acceptWords = ["aku mau", "yaudah ayo", "mau"];
     const declineWords = ["gak mau", "ga mau", "tidak mau", "tolak", "batal"];
 
-    if (acceptWords.includes(lowerText)) {
-        const ajakan = pendingAjakan.get(senderNum);
-        if (ajakan && ajakan.from === from) {
-            const userDB = getAllUserData();
-            const pengajakKey = findUserKey(userDB, ajakan.pengajakKey) || findUserKey(userDB, ajakan.pengajakJid);
-            const diajakKey = findUserKey(userDB, ajakan.targetKey) || findUserKey(userDB, senderJid);
-            pendingAjakan.delete(senderNum);
+    if (acceptWords.includes(lowerText) || declineWords.includes(lowerText)) {
+        const userDB = getAllUserData();
+        const senderRes = await resolveRegisteredSender(sock, from, msg, userDB, { extraSender: sender });
+        const lookupKeys = [
+            senderRes.senderNum,
+            senderRes.userKey,
+            cleanNum(senderRaw),
+            cleanNum(senderAlt),
+            senderNum
+        ].filter(Boolean);
+        const activeSenderNum = senderRes.senderNum || senderNum;
+        const activeSenderJid = senderRes.senderJid || senderJid;
 
-            if (!pengajakKey || !diajakKey) return true;
+        if (acceptWords.includes(lowerText)) {
+            const ajakanHit = findPendingByKeys(pendingAjakan, lookupKeys);
+            if (ajakanHit && ajakanHit.entry.from === from) {
+                const ajakan = ajakanHit.entry;
+                const pengajakResolved = await resolveTargetIdentity(sock, from, ajakan.pengajakKey, userDB, {
+                    extraAltIds: [ajakan.pengajakJid]
+                });
+                const diajakResolved = await resolveTargetIdentity(sock, from, ajakan.targetKey, userDB, {
+                    extraAltIds: [activeSenderJid, senderRaw, senderAlt]
+                });
+                const pengajakKey = pengajakResolved.userKey || ajakan.pengajakKey;
+                const diajakKey = diajakResolved.userKey || senderRes.userKey || ajakan.targetKey;
+                pendingAjakan.delete(ajakanHit.mapKey);
 
-            const nowDate = new Date();
-            const nowLabel = nowDate.toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta" });
-            const nowIso = nowDate.toISOString();
+                if (!pengajakKey || !diajakKey || !userDB[pengajakKey] || !userDB[diajakKey]) return true;
 
-            userDB[pengajakKey].pasangan = senderNum;
-            userDB[pengajakKey].tanggalJadian = nowLabel;
-            userDB[pengajakKey].tanggalJadianIso = nowIso;
+                appendUniqueUserIds(userDB[pengajakKey], ...(pengajakResolved.ids || []));
+                appendUniqueUserIds(userDB[diajakKey], ...(diajakResolved.ids || []), senderRaw, senderAlt);
 
-            userDB[diajakKey].pasangan = ajakan.pengajakNum;
-            userDB[diajakKey].tanggalJadian = nowLabel;
-            userDB[diajakKey].tanggalJadianIso = nowIso;
+                const nowDate = new Date();
+                const nowLabel = nowDate.toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta" });
+                const nowIso = nowDate.toISOString();
 
-            setAllUserData(userDB);
+                userDB[pengajakKey].pasangan = activeSenderNum;
+                userDB[pengajakKey].tanggalJadian = nowLabel;
+                userDB[pengajakKey].tanggalJadianIso = nowIso;
 
-            const caption = formatBucinCard("💝", "RESMI PACARAN", [
-                `Selamat @${ajakan.pengajakNum} & @${senderNum}! 🎉`,
-                `Tanggal jadian: *${nowLabel}*`,
-                "",
-                "Cek kartu pasangan kalian kapan aja dengan `!pasangan`."
-            ]);
-            await sendCoupleCardMessage(sock, from, msg, {
-                user1Obj: userDB[pengajakKey],
-                user2Obj: userDB[diajakKey],
-                user1Num: ajakan.pengajakNum,
-                user2Num: senderNum,
-                user1Jid: ajakan.pengajakJid,
-                user2Jid: senderJid,
-                dateLabel: nowLabel,
-                daysTogether: 0,
-                isJustStarted: true,
-                caption,
-                mentions: [ajakan.pengajakJid, senderJid].filter(Boolean)
-            });
-            return true;
-        }
+                userDB[diajakKey].pasangan = ajakan.pengajakNum;
+                userDB[diajakKey].tanggalJadian = nowLabel;
+                userDB[diajakKey].tanggalJadianIso = nowIso;
 
-        const putus = pendingPutus.get(senderNum);
-        if (putus && putus.from === from) {
-            const userDB = getAllUserData();
-            const pengajakKey = findUserKey(userDB, putus.pengajakKey) || findUserKey(userDB, putus.pengajakJid);
-            const diajakKey = findUserKey(userDB, putus.targetKey) || findUserKey(userDB, senderJid);
-            pendingPutus.delete(senderNum);
+                setAllUserData(userDB);
 
-            if (pengajakKey && userDB[pengajakKey]) {
-                userDB[pengajakKey].pasangan = "";
-                userDB[pengajakKey].tanggalJadian = "";
-                userDB[pengajakKey].tanggalJadianIso = "";
+                const caption = formatBucinCard("💝", "RESMI PACARAN", [
+                    `Selamat @${ajakan.pengajakNum} & @${activeSenderNum}! 🎉`,
+                    `Tanggal jadian: *${nowLabel}*`,
+                    "",
+                    "Cek kartu pasangan kalian kapan aja dengan `!pasangan`."
+                ]);
+                await sendCoupleCardMessage(sock, from, msg, {
+                    user1Obj: userDB[pengajakKey],
+                    user2Obj: userDB[diajakKey],
+                    user1Num: ajakan.pengajakNum,
+                    user2Num: activeSenderNum,
+                    user1Jid: ajakan.pengajakJid,
+                    user2Jid: activeSenderJid,
+                    dateLabel: nowLabel,
+                    daysTogether: 0,
+                    isJustStarted: true,
+                    caption,
+                    mentions: [ajakan.pengajakJid, activeSenderJid].filter(Boolean)
+                });
+                return true;
             }
-            if (diajakKey && userDB[diajakKey]) {
-                userDB[diajakKey].pasangan = "";
-                userDB[diajakKey].tanggalJadian = "";
-                userDB[diajakKey].tanggalJadianIso = "";
+
+            const putusHit = findPendingByKeys(pendingPutus, lookupKeys);
+            if (putusHit && putusHit.entry.from === from) {
+                const putus = putusHit.entry;
+                const pengajakResolved = await resolveTargetIdentity(sock, from, putus.pengajakKey, userDB, {
+                    extraAltIds: [putus.pengajakJid]
+                });
+                const diajakResolved = await resolveTargetIdentity(sock, from, putus.targetKey, userDB, {
+                    extraAltIds: [activeSenderJid, senderRaw, senderAlt]
+                });
+                const pengajakKey = pengajakResolved.userKey || putus.pengajakKey;
+                const diajakKey = diajakResolved.userKey || senderRes.userKey || putus.targetKey;
+                pendingPutus.delete(putusHit.mapKey);
+
+                if (pengajakKey && userDB[pengajakKey]) {
+                    userDB[pengajakKey].pasangan = "";
+                    userDB[pengajakKey].tanggalJadian = "";
+                    userDB[pengajakKey].tanggalJadianIso = "";
+                }
+                if (diajakKey && userDB[diajakKey]) {
+                    userDB[diajakKey].pasangan = "";
+                    userDB[diajakKey].tanggalJadian = "";
+                    userDB[diajakKey].tanggalJadianIso = "";
+                }
+                setAllUserData(userDB);
+
+                await sock.sendMessage(from, {
+                    text: formatBucinCard("💔", "RESMI PUTUS", [
+                        `@${activeSenderNum} dan @${putus.pengajakNum} resmi berpisah.`,
+                        "Semoga tetap berteman baik dan semangat move on ya."
+                    ]),
+                    mentions: [activeSenderJid, putus.pengajakJid].filter(Boolean)
+                }, { quoted: msg });
+                return true;
             }
-            setAllUserData(userDB);
-
-            await sock.sendMessage(from, {
-                text: formatBucinCard("💔", "RESMI PUTUS", [
-                    `@${senderNum} dan @${putus.pengajakNum} resmi berpisah.`,
-                    "Semoga tetap berteman baik dan semangat move on ya."
-                ]),
-                mentions: [senderJid, putus.pengajakJid].filter(Boolean)
-            }, { quoted: msg });
-            return true;
-        }
-    }
-
-    if (declineWords.includes(lowerText)) {
-        const ajakan = pendingAjakan.get(senderNum);
-        if (ajakan && ajakan.from === from) {
-            pendingAjakan.delete(senderNum);
-            await sock.sendMessage(from, {
-                text: formatBucinCard("🥀", "AJAKAN DITOLAK", [
-                    `@${senderNum} menolak ajakan pacaran dari @${ajakan.pengajakNum}.`,
-                    "Jangan berkecil hati ya, mungkin lain kali!"
-                ]),
-                mentions: [senderJid, ajakan.pengajakJid].filter(Boolean)
-            }, { quoted: msg });
-            return true;
         }
 
-        const putus = pendingPutus.get(senderNum);
-        if (putus && putus.from === from) {
-            pendingPutus.delete(senderNum);
-            await sock.sendMessage(from, {
-                text: formatBucinCard("🫶", "PUTUS DIBATALKAN", [
-                    `@${senderNum} belum mau berpisah dari @${putus.pengajakNum}.`,
-                    "Coba dibicarakan baik-baik dulu ya ✨"
-                ]),
-                mentions: [senderJid, putus.pengajakJid].filter(Boolean)
-            }, { quoted: msg });
-            return true;
+        if (declineWords.includes(lowerText)) {
+            const ajakanHit = findPendingByKeys(pendingAjakan, lookupKeys);
+            if (ajakanHit && ajakanHit.entry.from === from) {
+                const ajakan = ajakanHit.entry;
+                pendingAjakan.delete(ajakanHit.mapKey);
+                await sock.sendMessage(from, {
+                    text: formatBucinCard("🥀", "AJAKAN DITOLAK", [
+                        `@${activeSenderNum} menolak ajakan pacaran dari @${ajakan.pengajakNum}.`,
+                        "Jangan berkecil hati ya, mungkin lain kali!"
+                    ]),
+                    mentions: [activeSenderJid, ajakan.pengajakJid].filter(Boolean)
+                }, { quoted: msg });
+                return true;
+            }
+
+            const putusHit = findPendingByKeys(pendingPutus, lookupKeys);
+            if (putusHit && putusHit.entry.from === from) {
+                const putus = putusHit.entry;
+                pendingPutus.delete(putusHit.mapKey);
+                await sock.sendMessage(from, {
+                    text: formatBucinCard("🫶", "PUTUS DIBATALKAN", [
+                        `@${activeSenderNum} belum mau berpisah dari @${putus.pengajakNum}.`,
+                        "Coba dibicarakan baik-baik dulu ya ✨"
+                    ]),
+                    mentions: [activeSenderJid, putus.pengajakJid].filter(Boolean)
+                }, { quoted: msg });
+                return true;
+            }
         }
     }
 

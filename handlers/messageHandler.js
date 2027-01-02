@@ -799,8 +799,8 @@ export default async function messageHandler(m, sock, botContext = null) {
     if (cmd === "daily" || cmd === "absen") {
         return await dailyCommand({ sock, msg, from });
     }
-    if (cmd === "toko" || cmd === "shop") {
-        return await tokoCommand({ sock, msg, from });
+    if (cmd === "toko" || cmd === "shop" || cmd === "previewitem" || cmd === "lihatitem") {
+        return await tokoCommand({ sock, msg, from, args });
     }
     if (cmd === "beli" || cmd === "buy") {
         return await beliCommand({ sock, msg, from, args });

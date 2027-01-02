@@ -1,7 +1,8 @@
 import fs from "fs";
 import axios from "axios";
 import { spawn } from "child_process";
-import { getSenderRawId, resolveUserKeySmart } from '../moduls/user.js';
+import { getSenderRawId, resolveRegisteredSender } from '../moduls/user.js';
+import { getAllUserData, setAllUserData } from '../lib/userDB.js';
 import { isOwner } from './user.js';
 
 const adultSites = [
@@ -24,15 +25,15 @@ export async function vidsCommand({ sock, msg, from, text }) {
     });
 
     // === CEK LIMIT USER ===
-    const userDB = JSON.parse(fs.readFileSync('./database/user.json', 'utf-8'));
+    const userDB = getAllUserData();
     const rawId = getSenderRawId(msg);
     const altId = msg?.key?.participantAlt || '';
     const senderIsOwner = isOwner(rawId, altId);
-    const userKey = await resolveUserKeySmart(sock, from, rawId, userDB, {
-        extraAltIds: [altId].filter(Boolean)
-    });
-    const user = userKey ? (userDB?.[String(userKey)] ?? null) : null;
-    if (!user && !senderIsOwner) {
+    const senderRes = await resolveRegisteredSender(sock, from, msg, userDB);
+    const userKey = senderRes.userKey;
+    const user = senderRes.userData;
+    if (senderRes.idsChanged) setAllUserData(userDB);
+    if ((!user || !senderRes.registered) && !senderIsOwner) {
         return sock.sendMessage(from, {
             text: `🌸 *Belum Terdaftar*\n\n> Daftar dulu pakai \`!daftar Nama | Umur\``
         }, { quoted: msg });
@@ -115,7 +116,7 @@ export async function vidsCommand({ sock, msg, from, text }) {
         if (user && userKey && !bypassLimit) {
             user.Vidlimit = Math.max(0, Number(user.Vidlimit || 0) - 1);
             userDB[userKey] = user;
-            fs.writeFileSync('./database/user.json', JSON.stringify(userDB, null, 2));
+            setAllUserData(userDB);
         }
 
         await sock.sendMessage(from, {
