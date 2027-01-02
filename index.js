@@ -3483,8 +3483,8 @@ async function startBot() {
                     : (groupConfig[id]?.outcard || defaultOutCard)
                 const caption = renderIntroCard(template, { userTag, groupName }).replace(/\\n/g, '\n')
 
-                // Resolve nama asli member (sama dengan tag biru di chat, bukan @lid mentah!)
-                const { displayName, fetchJid } = await resolveMemberDisplayName({
+                // Resolve nama asli member + nomor telepon (username tampil utama, nomor kecil di samping)
+                const { displayName, username, phoneDisplay, fetchJid } = await resolveMemberDisplayName({
                     sock,
                     participant,
                     phoneNumber,
@@ -3506,7 +3506,8 @@ async function startBot() {
                 try {
                     cardBuffer = await generateGroupEventCard({
                         action,
-                        userName: displayName,
+                        userName: username || displayName,
+                        userPhone: phoneDisplay || '',
                         groupName,
                         memberCount: groupMeta.participants?.length || 0,
                         ppBuffer
@@ -3603,7 +3604,9 @@ async function startBot() {
         }
 
         for (const msg of messages) {
-            if (!msg || !msg.message) continue
+            if (!msg) continue
+            try { rememberMessagePushName(msg) } catch {}
+            if (!msg.message) continue
             const msgId = msg.key?.id
             if (msgId) {
                 if (botSentIds.has(msgId)) continue
@@ -3612,7 +3615,6 @@ async function startBot() {
                 recentProcessedMsgIds.set(msgId, now + 60_000)
             }
 
-            try { rememberMessagePushName(msg) } catch {}
             try { rememberStatusPermission(msg) } catch {}
 
             const remoteJid = msg.key?.remoteJid || ''

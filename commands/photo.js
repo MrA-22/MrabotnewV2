@@ -42,17 +42,17 @@ export async function photoStudioMenuCommand({ sock, msg, from }) {
         '📸 *Studio Foto & Edit AI (Gratis Tanpa API Key)*',
         'Kirim foto langsung atau reply foto/stiker pakai perintah di bawah:',
         '',
-        '*HD & Restorasi Kualitas*',
-        '> `.hd` / `.remini` / `.jernih` — Pertajam & tingkatkan resolusi foto 2x–3x',
-        '> `.hdr` / `.hd ultra` — Kontras HDR + detail maksimal',
-        '> `.hd 3x` — Paksa perbesar 3x (maks 2400px)',
+        '*HD & Super-Resolution AI (Real-ESRGAN)*',
+        '> `.hd` / `.remini` / `.jernih` — Tingkatkan resolusi & jernihkan foto 2x–4x tanpa burik',
+        '> `.hdr` / `.hd ultra` — Naikkan resolusi + warna HDR jernih & tajam',
+        '> `.hd 3x` / `.hd --doc` — Paksa perbesar 3x (maks 2560px) atau kirim file asli tanpa kompresi WA',
         '',
-        '*Edit Foto Berbagai Style*',
-        '> `.toanime` — Ubah foto jadi gaya Anime 2D',
-        '> `.toghibli` — Nuansa pastel anime hangat',
-        '> `.tokartun` — Gaya kartun / komik tegas',
-        '> `.sketsa` — Sketsa pensil grafit di kertas',
-        '> `.cyberpunk` — Efek neon cyberpunk',
+        '*Edit Foto Gaya Anime Jepang AI*',
+        '> `.toanime` — Ubah foto jadi gaya ilustrasi Anime Jepang halus',
+        '> `.toghibli` — Gaya lukis anime Studio Ghibli hangat',
+        '> `.toshinkai` — Gaya anime sinematik cerah ala Shinkai',
+        '> `.tokartun` / `.manhwa` — Gaya kartun / manhwa digital tajam',
+        '> `.sketsa` / `.manga` — Sketsa tinta hitam-putih bergaya manga',
         '> `.editfoto <style>` — Pilih dari semua gaya berikut:',
         styleList,
         '',
@@ -67,7 +67,7 @@ export async function photoStudioMenuCommand({ sock, msg, from }) {
         '> `.kompres [target_kb]` — Perkecil ukuran file (cth: `.kompres 100`)',
         '> `.resize <LxT>` — Ubah ukuran piksel (cth: `.resize 1080x1080`)',
         '> `.wm <teks>` — Tambah watermark di foto',
-        '> `.hapusbg` / `.nobg` — Hapus latar belakang polos jadi PNG transparan',
+        '> `.hapusbg` / `.nobg` — Hapus latar belakang AI jadi PNG transparan',
         '> `.infofoto` / `.palette` — Cek resolusi, ukuran & 5 warna dominan',
         '',
         `> 🌐 Website · ${LANDING_FOOTER()}`
@@ -82,8 +82,8 @@ export async function hdPhotoCommand({ sock, msg, from, cmd = 'hd', args = [], u
     if (!extracted) {
         return sock.sendMessage(from, {
             text: [
-                buildNeedPhotoHint('.hd', 'HD-in & Jernihkan Foto'),
-                '> Opsi tambahan: `.hd`, `.hdr`, `.hd ultra`, `.hd 2x`, `.hd 3x`, `.hd halus`'
+                buildNeedPhotoHint('.hd', 'HD-in & Jernihkan Foto AI'),
+                '> Opsi tambahan: `.hd`, `.hdr`, `.hd 2x`, `.hd 3x`, `.hd 4x`, `.hd --doc` (kirim dokumen asli)'
             ].join('\n')
         }, { quoted: msg })
     }
@@ -92,19 +92,31 @@ export async function hdPhotoCommand({ sock, msg, from, cmd = 'hd', args = [], u
     try {
         const scaleMatch = rawArgs.match(/\b([2-4])x\b/)
         const requestedScale = scaleMatch ? Number(scaleMatch[1]) : null
+        const sendAsDoc = /--?(?:doc|file|hdfile)\b/.test(rawArgs)
         const mode = (cmd === 'hdr' || /\b(?:hdr|ultra|tajam)\b/.test(rawArgs))
             ? 'hdr'
             : (/\b(?:halus|smooth)\b/.test(rawArgs) ? 'halus' : 'hd')
 
         const result = await enhancePhotoHd(extracted.buffer, { mode, requestedScale })
-        await sock.sendMessage(from, {
-            image: result.buffer,
-            caption: [
-                `✨ *Foto Berhasil Di-${mode === 'hdr' ? 'HDR' : 'HD'}-kan!*`,
-                `> Mode: *${result.modeLabel}*`,
-                `> Resolusi: *${result.origW}×${result.origH}* → *${result.newW}×${result.newH}*`
-            ].join('\n')
-        }, { quoted: msg })
+        const caption = [
+            `✨ *Foto Berhasil Di-${mode === 'hdr' ? 'HDR' : 'HD'}-kan!*`,
+            `> Mode: *${result.modeLabel}*`,
+            `> Resolusi: *${result.origW}×${result.origH}* → *${result.newW}×${result.newH}*`
+        ].join('\n')
+
+        if (sendAsDoc) {
+            await sock.sendMessage(from, {
+                document: result.buffer,
+                mimetype: 'image/jpeg',
+                fileName: `${mode}-hd-${result.newW}x${result.newH}.jpg`,
+                caption
+            }, { quoted: msg })
+        } else {
+            await sock.sendMessage(from, {
+                image: result.buffer,
+                caption
+            }, { quoted: msg })
+        }
         await reactSafe(sock, from, msg, '✅')
     } catch (err) {
         await reactSafe(sock, from, msg, '❌')
@@ -425,8 +437,8 @@ export async function removeBgPhotoCommand({ sock, msg, from, unwrappedMsg = nul
             fileName: `tanpa-bg-${Date.now()}.png`,
             caption: [
                 '🪄 *Background Foto Dihapus (PNG Transparan)*',
-                `> Area latar dihapus: *${res.removedPercent}%* (${res.width}×${res.height}px)`,
-                '> _Tips: Paling rapi untuk foto dengan latar polos/terpisah jelas. Reply file ini dengan `.stkr` untuk langsung jadi stiker transparan!_'
+                `> Mode: *${res.engine || 'AI Segmentation'}* · Area dihapus: *${res.removedPercent}%* (${res.width}×${res.height}px)`,
+                '> _Tips: Reply file ini dengan `.stkr` untuk langsung jadi stiker transparan!_'
             ].join('\n')
         }, { quoted: msg })
         await reactSafe(sock, from, msg, '✅')
