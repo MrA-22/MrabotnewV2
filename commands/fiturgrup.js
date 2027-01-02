@@ -1394,7 +1394,7 @@ export async function handleGroupFeatures({
             return sock.sendMessage(from, {
                 text: formatBox('🖼️ GAMBAR BOT GRUP', [
                     'Status: *NONAKTIF ❌*',
-                    'Bot hanya akan mengirim teks di grup ini.'
+                    'Gambar menu bot di grup ini dimatikan (kartu welcome/goodbye tetap mengikuti `!notif`).'
                 ])
             }, { quoted: msg });
         }

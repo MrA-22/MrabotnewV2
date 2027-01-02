@@ -3478,14 +3478,6 @@ async function startBot() {
                     : (groupConfig[id]?.outcard || defaultOutCard)
                 const caption = renderIntroCard(template, { userTag, groupName }).replace(/\\n/g, '\n')
 
-                if (groupConfig[id]?.allowImage === false) {
-                    await safeSendMessage(sock, id, {
-                        text: caption,
-                        mentions: [participant]
-                    })
-                    continue
-                }
-
                 // Resolve nama asli member (sama dengan tag biru di chat, bukan @lid mentah!)
                 const { displayName, fetchJid } = await resolveMemberDisplayName({
                     sock,
@@ -3522,8 +3514,7 @@ async function startBot() {
                     await safeSendMessage(sock, id, {
                         image: cardBuffer,
                         caption,
-                        mentions: [participant],
-                        systemImage: true
+                        mentions: [participant]
                     })
                 } else {
                     await safeSendMessage(sock, id, {

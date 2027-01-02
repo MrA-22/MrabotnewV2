@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bot Saya · Panel Kontrol WhatsApp</title>
   <meta name="description" content="Portal pengguna untuk menautkan WhatsApp, mengatur nama dan suara bot, kontrol AI, proteksi grup, dan melihat daftar perintah aktif." />
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" type="image/png" href="/assets/aistudio/image_0601c59c.png" />
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
   <link rel="shortcut icon" href="/favicon-32x32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
@@ -59,6 +59,7 @@
   </style>
 </head>
 <body class="min-h-screen bg-[#16181A] text-[#F4F4F5] hero-grid-pattern antialiased">
+  <script src="/assets/mra-page-loader.js"></script>
 
   <!-- Toast Notice -->
   <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
@@ -68,7 +69,7 @@
     <!-- Left Architectural Brand Panel -->
     <div class="hidden lg:flex lg:col-span-7 bg-[#16181A]/60 text-[#F4F4F5] p-12 xl:p-16 flex-col justify-between border-r border-[#272A2E]">
       <div class="flex items-center gap-3">
-        <img src="/favicon.svg" alt="Logo Mr. A" class="w-9 h-9 rounded-lg shrink-0" />
+        <img src="/assets/aistudio/image_0601c59c.png" alt="Logo Mr. A Dev" class="w-10 h-10 rounded-xl object-cover border border-white/10 shrink-0" />
         <span class="font-display text-lg font-bold tracking-tight text-white">Bot Saya</span>
       </div>
 
@@ -113,7 +114,7 @@
     <div class="lg:col-span-5 flex items-center justify-center p-6 sm:p-10 bg-[#121416]/55 backdrop-blur-[1px]">
       <div class="w-full max-w-md space-y-6">
         <div class="lg:hidden flex items-center gap-3 mb-2">
-          <img src="/favicon.svg" alt="Logo Mr. A" class="w-9 h-9 rounded-lg shrink-0" />
+          <img src="/assets/aistudio/image_0601c59c.png" alt="Logo Mr. A Dev" class="w-10 h-10 rounded-xl object-cover border border-white/10 shrink-0" />
           <span class="font-display text-lg font-bold tracking-tight text-[#F4F4F5]">Bot Saya</span>
         </div>
 
@@ -163,7 +164,8 @@
       <div class="overflow-y-auto">
         <div class="h-16 px-5 flex items-center justify-between border-b border-[#272A2E]">
           <div class="flex items-center gap-2.5 min-w-0">
-            <div id="sidebarBrandInitial" class="w-8 h-8 rounded-lg bg-[#0F766E] text-white flex items-center justify-center font-display text-sm font-bold shrink-0">S</div>
+            <img src="/assets/aistudio/image_0601c59c.png" alt="Logo Mr. A Dev" class="w-9 h-9 rounded-lg object-cover border border-white/10 shrink-0" />
+            <span id="sidebarBrandInitial" class="hidden" aria-hidden="true">S</span>
             <span id="sidebarBrandName" class="font-display text-base font-bold tracking-tight text-white whitespace-nowrap truncate">Bot Saya</span>
           </div>
           <button onclick="toggleMobileSidebar(false)" class="lg:hidden p-1.5 text-zinc-400 hover:text-white" aria-label="Tutup menu">
@@ -644,26 +646,36 @@
       return Boolean(steviaOn && voiceOrSingOn);
     }
 
-    function switchUserTab(tab) {
+    function switchUserTab(tab, opts = {}) {
       if (tab === 'stevia' && cachedUserBot && !isSteviaControlVisible(cachedUserBot)) {
         tab = 'ringkasan';
       }
-      currentUserTab = tab;
-      document.getElementById('userBreadcrumb').textContent = USER_TAB_TITLES[tab] || 'Ringkasan Bot';
-      document.querySelectorAll('main > section').forEach(sec => sec.classList.add('hidden'));
-      document.getElementById(`utab-${tab}`)?.classList.remove('hidden');
-      document.querySelectorAll('#userNavMenu .user-nav').forEach(btn => {
-        const active = btn.dataset.tab === tab;
-        const hiddenByRule = btn.id === 'navUserStevia' && !isSteviaControlVisible(cachedUserBot);
-        btn.className = `user-nav ${hiddenByRule ? 'hidden ' : ''}w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-          active ? 'bg-[#1C1F22]/90/10 text-white' : 'text-zinc-400 hover:bg-[#23272B]/5 hover:text-white'
-        }`;
-      });
-      toggleMobileSidebar(false);
-      if (tab === 'stevia') loadUserStevia(true);
-      if (tab === 'grup') loadUserGroups(true);
-      if (tab === 'profilcard') initAndLoadUserCardStudio();
-      if (tab === 'perintah') loadUserCommands(true);
+      const applyTab = () => {
+        currentUserTab = tab;
+        document.getElementById('userBreadcrumb').textContent = USER_TAB_TITLES[tab] || 'Ringkasan Bot';
+        document.querySelectorAll('main > section').forEach(sec => sec.classList.add('hidden'));
+        document.getElementById(`utab-${tab}`)?.classList.remove('hidden');
+        document.querySelectorAll('#userNavMenu .user-nav').forEach(btn => {
+          const active = btn.dataset.tab === tab;
+          const hiddenByRule = btn.id === 'navUserStevia' && !isSteviaControlVisible(cachedUserBot);
+          btn.className = `user-nav ${hiddenByRule ? 'hidden ' : ''}w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+            active ? 'bg-[#1C1F22]/90/10 text-white' : 'text-zinc-400 hover:bg-[#23272B]/5 hover:text-white'
+          }`;
+        });
+        toggleMobileSidebar(false);
+        if (tab === 'stevia') loadUserStevia(true);
+        if (tab === 'grup') loadUserGroups(true);
+        if (tab === 'profilcard') initAndLoadUserCardStudio();
+        if (tab === 'perintah') loadUserCommands(true);
+      };
+
+      const appVisible = !document.getElementById('userAppView')?.classList.contains('hidden');
+      if (opts?.animate !== false && appVisible && tab !== currentUserTab && typeof window.playMraPageLoader === 'function') {
+        toggleMobileSidebar(false);
+        window.playMraPageLoader({ durationMs: 820, onMidpoint: applyTab });
+        return;
+      }
+      applyTab();
     }
 
     function initAndLoadUserCardStudio() {
@@ -814,7 +826,7 @@
         steviaNavBtn.classList.toggle('hidden', !showStevia);
       }
       if (!showStevia && currentUserTab === 'stevia') {
-        switchUserTab('ringkasan');
+        switchUserTab('ringkasan', { animate: false });
       }
 
       const activeBotName = String(bot.botName || 'Stevia').trim() || 'Stevia';
