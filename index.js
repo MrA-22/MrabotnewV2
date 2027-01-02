@@ -1056,7 +1056,7 @@ const BOT_COMMANDS_CATALOG = [
     { cmd: ".vid <kata kunci>", cat: "AI & Suara", desc: "Pencarian & unduh video YouTube tanpa API key (reply angka)" },
     { cmd: "!lirik <judul lagu>", cat: "AI & Suara", desc: "Cari lirik lagu gratis (LRCLIB) dengan cache" },
     { cmd: ".stkr", cat: "Stiker", desc: "Ubah gambar atau reply foto menjadi stiker" },
-    { cmd: ".strss <teks>", cat: "Stiker", desc: "Ubah teks & emoji menjadi stiker besar" },
+    { cmd: ".strss <teks>", cat: "Stiker", desc: "Stiker teks & emoji gaya Brat (opsional --hijau, --hitam, --anim)" },
     { cmd: ".stmm <atas>|<bawah>", cat: "Stiker", desc: "Buat stiker meme dari gambar" },
     { cmd: ".stnim", cat: "Stiker", desc: "Buat stiker animasi dari video/GIF" },
     { cmd: ".rstkr <pack>|<author>", cat: "Stiker", desc: "Ubah metadata pack & author stiker" },

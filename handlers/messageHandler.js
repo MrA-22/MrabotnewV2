@@ -657,14 +657,16 @@ export default async function messageHandler(m, sock, botContext = null) {
         return await groupTagHandler({ sock, msg, from, cmd, args, groupId });
     }
 
-    if (["stkr", "strss", "stmm", "stnim", "stkrnim", "rstkr", "stikeraudio", "stkaudio", "stikersuara", "stiksuara", "stsuara", "stikermusik", "stkmusik", "stmusik", "rstaudio", "rsta", "toimg", "qc", "quotechat"].includes(cmd)) {
+    if (["stkr", "strss", "brat", "strssvid", "bratvid", "strsshijau", "brathijau", "stmm", "stnim", "stkrnim", "rstkr", "stikeraudio", "stkaudio", "stikersuara", "stiksuara", "stsuara", "stikermusik", "stkmusik", "stmusik", "rstaudio", "rsta", "toimg", "qc", "quotechat"].includes(cmd)) {
         if (!isFeatOn('stickers')) return await notifyFeatOff('Stiker');
     }
     if (cmd === "stkr") {
         await stickerFromImage({ sock, msg, from })
-    } else if (cmd === "strss") {
+    } else if (["strss", "brat", "strssvid", "bratvid", "strsshijau", "brathijau"].includes(cmd)) {
         const textSticker = args.join(" ")
-        await stickerFromText({ sock, msg, from, text: textSticker })
+        const defaultTheme = (cmd === "strsshijau" || cmd === "brathijau") ? "green" : "white"
+        const defaultAnimated = (cmd === "strssvid" || cmd === "bratvid")
+        await stickerFromText({ sock, msg, from, text: textSticker, defaultTheme, defaultAnimated })
     } else if (cmd === "stmm") {
         const textMeme = args.join(" ")
         await memeSticker({ sock, msg, from, text: textMeme })

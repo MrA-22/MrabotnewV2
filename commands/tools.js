@@ -8,7 +8,9 @@ import QRCode from 'qrcode'
 import { Sticker } from 'wa-sticker-formatter'
 import { execFile } from 'child_process'
 import { pipeline } from 'stream/promises'
-import { downloadMediaMessage, extractMessageContent } from '@whiskeysockets/baileys'
+import { downloadMediaMessage, extractMessageContent, areJidsSameUser } from '@whiskeysockets/baileys'
+import { getCachedContactName, resolveMemberDisplayName, resolveSenderRealPhone } from '../lib/contactCache.js'
+import { getAllUserData } from '../lib/userDB.js'
 import { searchYouTubeTracks } from './downloader.js'
 import { downloadAudioSmart } from '../lib/audioDownloader.js'
 import {
@@ -493,14 +495,351 @@ export async function stickerFromImage({ sock, msg, from }) {
     }
 }
 
-/**
- * ✅ Crisp text + emoji sticker (single or multi-word, no external assets required)
- */
-export async function stickerFromText({ sock, msg, from, text }) {
+function extractQuotedTextFromMsg(msg) {
+    const { quoted } = getMessageParts(msg)
+    if (!quoted) return ''
+    return String(
+        quoted?.conversation ||
+        quoted?.extendedTextMessage?.text ||
+        quoted?.imageMessage?.caption ||
+        quoted?.videoMessage?.caption ||
+        ''
+    ).trim()
+}
+
+const BRAT_THEMES = Object.freeze({
+    white: { bg: '#FFFFFF', fg: '#0B0B0B', label: 'Putih' },
+    green: { bg: '#8ACE00', fg: '#0B0B0B', label: 'Hijau' },
+    black: { bg: '#0B0B0B', fg: '#FFFFFF', label: 'Hitam' }
+})
+
+export function parseBratStickerOptions(rawText = '', quotedText = '', { defaultTheme = 'white', defaultAnimated = false } = {}) {
+    let working = String(rawText || '').trim()
+    let theme = defaultTheme
+    let animated = Boolean(defaultAnimated)
+    let preserveCase = false
+
+    const flagTokens = working.split(/\s+/)
+    let consumed = 0
+    for (const tok of flagTokens) {
+        const low = tok.toLowerCase()
+        if (['--hijau', '--green', '--ijo', '--lime'].includes(low)) {
+            theme = 'green'
+            consumed += 1
+        } else if (['--hitam', '--black', '--dark', '--gelap'].includes(low)) {
+            theme = 'black'
+            consumed += 1
+        } else if (['--putih', '--white'].includes(low)) {
+            theme = 'white'
+            consumed += 1
+        } else if (['--anim', '--animasi', '--vid', '--gif'].includes(low)) {
+            animated = true
+            consumed += 1
+        } else if (['--asli', '--case', '--normal'].includes(low)) {
+            preserveCase = true
+            consumed += 1
+        } else {
+            break
+        }
+    }
+
+    if (consumed > 0) {
+        working = flagTokens.slice(consumed).join(' ').trim()
+    }
+    if (!working && quotedText) {
+        working = String(quotedText).trim()
+    }
+
+    const finalText = preserveCase ? working : working.toLowerCase()
+    return { text: finalText, theme, animated }
+}
+
+function estimateBratTokenWidth(token, fontSizePx) {
+    if (token.type === 'emoji') {
+        return fontSizePx * 1.06
+    }
+    let units = 0
+    for (const ch of token.value) {
+        if (ch === ' ') units += 0.28
+        else if (/[ilI1.,!':;|`jtf]/.test(ch)) units += 0.34
+        else if (/[mwMW@]/.test(ch)) units += 0.82
+        else if (/[A-Z]/.test(ch)) units += 0.64
+        else units += 0.50
+    }
+    return units * fontSizePx
+}
+
+function measureBratWordWidth(word, fontSizePx) {
+    const tokens = tokenizeLineWithEmoji(word)
+    return tokens.reduce((sum, t) => sum + estimateBratTokenWidth(t, fontSizePx), 0)
+}
+
+function wrapBratLines(text, fontSizePx, maxWidth = 436, maxLines = 9) {
+    const paragraphs = String(text || '').trim().split(/\r?\n/)
+    const spaceW = fontSizePx * 0.28
+    const lines = []
+
+    for (const para of paragraphs) {
+        const words = para.trim().split(/\s+/).filter(Boolean)
+        if (!words.length) continue
+        let currentWords = []
+        let currentW = 0
+
+        for (const word of words) {
+            const wordW = measureBratWordWidth(word, fontSizePx)
+            if (currentWords.length === 0) {
+                currentWords.push(word)
+                currentW = wordW
+            } else if (currentW + spaceW + wordW <= maxWidth) {
+                currentWords.push(word)
+                currentW += spaceW + wordW
+            } else {
+                lines.push(currentWords)
+                currentWords = [word]
+                currentW = wordW
+            }
+        }
+        if (currentWords.length) lines.push(currentWords)
+    }
+
+    return lines.slice(0, maxLines)
+}
+
+function computeBratLayout(text, { canvasSize = 512, pad = 38 } = {}) {
+    const maxW = canvasSize - pad * 2
+    const maxH = canvasSize - pad * 2
+    const totalWords = String(text || '').trim().split(/\s+/).filter(Boolean).length
+
+    for (let fsSize = 98; fsSize >= 28; fsSize -= 2) {
+        const lines = wrapBratLines(text, fsSize, maxW, 10)
+        if (!lines.length) continue
+        const renderedWords = lines.reduce((acc, l) => acc + l.length, 0)
+        if (renderedWords < totalWords && fsSize > 30) continue
+
+        const lineH = Math.round(fsSize * 1.12)
+        const totalH = lines.length * lineH
+        if (totalH > maxH) continue
+
+        let fitsAllWidth = true
+        for (const words of lines) {
+            const wSum = words.reduce((s, w) => s + measureBratWordWidth(w, fsSize), 0) + Math.max(0, words.length - 1) * (fsSize * 0.24)
+            if (wSum > maxW * 1.03) {
+                fitsAllWidth = false
+                break
+            }
+        }
+        if (!fitsAllWidth && fsSize > 30) continue
+
+        return { fsSize, lineH, lines, pad, maxW, canvasSize }
+    }
+
+    const fallbackSize = 28
+    return {
+        fsSize: fallbackSize,
+        lineH: Math.round(fallbackSize * 1.12),
+        lines: wrapBratLines(text, fallbackSize, maxW, 12),
+        pad,
+        maxW,
+        canvasSize
+    }
+}
+
+async function renderBratFramePng(visibleWordCount = null, layout, themeObj, emojiCache = new Map()) {
+    const { fsSize, lineH, lines, pad, maxW, canvasSize } = layout
+    const totalH = lines.length * lineH
+    const startY = lines.length === 1
+        ? Math.round((canvasSize - totalH) / 2 + fsSize * 0.82)
+        : Math.round(Math.max(pad + fsSize * 0.84, (canvasSize - totalH) / 2 + fsSize * 0.80))
+
+    const svgNodes = []
+    const emojiOverlays = []
+    const emojiPx = Math.max(16, Math.round(fsSize * 0.98))
+    const fontFamily = 'Liberation Sans Narrow, Arial Narrow, Liberation Sans, Noto Sans, sans-serif'
+
+    let wordsLeft = visibleWordCount === null ? Infinity : Math.max(0, visibleWordCount)
+
+    for (let i = 0; i < lines.length; i++) {
+        if (wordsLeft <= 0) break
+        const words = lines[i]
+        const baselineY = startY + i * lineH
+        const wordWidths = words.map(w => measureBratWordWidth(w, fsSize))
+        const sumWordsW = wordWidths.reduce((a, b) => a + b, 0)
+        const normalSpace = fsSize * 0.28
+
+        let cursorX
+        let wordGap = normalSpace
+        if (lines.length === 1) {
+            const totalW = sumWordsW + Math.max(0, words.length - 1) * normalSpace
+            cursorX = Math.max(pad, (canvasSize - totalW) / 2)
+        } else {
+            cursorX = pad
+            if (i < lines.length - 1 && words.length >= 2) {
+                const free = Math.max(0, maxW - sumWordsW)
+                wordGap = Math.min(fsSize * 1.55, Math.max(fsSize * 0.22, free / (words.length - 1)))
+            }
+        }
+
+        for (let wIdx = 0; wIdx < words.length; wIdx++) {
+            if (wordsLeft <= 0) break
+            wordsLeft -= 1
+            const word = words[wIdx]
+            const tokens = tokenizeLineWithEmoji(word)
+            for (const tok of tokens) {
+                const tw = estimateBratTokenWidth(tok, fsSize)
+                if (tok.type === 'text') {
+                    if (tok.value.trim()) {
+                        const safe = escapeXml(tok.value)
+                        svgNodes.push(
+                            `<text x="${cursorX.toFixed(1)}" y="${baselineY}" text-anchor="start" fill="${themeObj.fg}" xml:space="preserve" font-family="${fontFamily}" font-size="${fsSize}" font-weight="500" letter-spacing="-0.015em">${safe}</text>`
+                        )
+                    }
+                } else {
+                    let rawPng = emojiCache.get(tok.value)
+                    if (rawPng === undefined) {
+                        rawPng = await getTwemojiPngBuffer(tok.value)
+                        emojiCache.set(tok.value, rawPng)
+                    }
+                    if (rawPng) {
+                        const resized = await sharp(rawPng)
+                            .resize(emojiPx, emojiPx, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
+                            .png()
+                            .toBuffer()
+                        const left = Math.max(0, Math.min(canvasSize - emojiPx, Math.round(cursorX + (tw - emojiPx) / 2)))
+                        const top = Math.max(0, Math.min(canvasSize - emojiPx, Math.round(baselineY - fsSize * 0.82)))
+                        emojiOverlays.push({ input: resized, left, top })
+                    }
+                }
+                cursorX += tw
+            }
+            cursorX += wordGap
+        }
+    }
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${canvasSize}" height="${canvasSize}" viewBox="0 0 ${canvasSize} ${canvasSize}">
+        <rect x="0" y="0" width="${canvasSize}" height="${canvasSize}" fill="${themeObj.bg}"/>
+        ${svgNodes.join('\n')}
+    </svg>`
+
+    const basePng = await sharp(Buffer.from(svg)).png().toBuffer()
+    const composited = emojiOverlays.length > 0
+        ? await sharp(basePng).composite(emojiOverlays).png().toBuffer()
+        : basePng
+
+    // Sentuhan khas Brat: sedikit low-res & blur lembut agar identik dengan stiker brat
+    return await sharp(composited)
+        .resize(280, 280, { kernel: sharp.kernel.cubic })
+        .resize(canvasSize, canvasSize, { kernel: sharp.kernel.cubic })
+        .blur(0.55)
+        .png()
+        .toBuffer()
+}
+
+export async function buildBratStickerBuffer({ text = '', theme = 'white', animated = false } = {}) {
     const cleanText = String(text || '').trim()
-    if (!cleanText) {
+    if (!cleanText) throw new Error('Teks stiker kosong.')
+    const themeObj = BRAT_THEMES[theme] || BRAT_THEMES.white
+    const layout = computeBratLayout(cleanText, { canvasSize: 512, pad: 38 })
+    const emojiCache = new Map()
+    const totalRenderedWords = layout.lines.reduce((acc, l) => acc + l.length, 0)
+
+    if (!animated || totalRenderedWords <= 1) {
+        const pngBuf = await renderBratFramePng(null, layout, themeObj, emojiCache)
+        const sticker = new Sticker(pngBuf, {
+            pack: 'Stevia',
+            author: 'Brat Sticker',
+            type: 'full',
+            quality: 85
+        })
+        return { buffer: await sticker.toBuffer(), animated: false, theme: themeObj.label }
+    }
+
+    const stepTargets = []
+    if (totalRenderedWords <= 14) {
+        for (let w = 1; w <= totalRenderedWords; w++) stepTargets.push(w)
+    } else {
+        for (let i = 1; i <= 14; i++) {
+            const count = Math.max(1, Math.min(totalRenderedWords, Math.round((i / 14) * totalRenderedWords)))
+            if (!stepTargets.includes(count)) stepTargets.push(count)
+        }
+        if (stepTargets[stepTargets.length - 1] !== totalRenderedWords) stepTargets.push(totalRenderedWords)
+    }
+
+    const stamp = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+    const frameDir = path.join(tmpDir, `brat_anim_${stamp}`)
+    const outWebpPath = path.join(tmpDir, `brat_anim_${stamp}.webp`)
+    await fs.ensureDir(frameDir)
+
+    try {
+        let frameIndex = 0
+        let lastFrameBuf = null
+        for (const wc of stepTargets) {
+            lastFrameBuf = await renderBratFramePng(wc, layout, themeObj, emojiCache)
+            await fs.writeFile(path.join(frameDir, `frame_${String(frameIndex).padStart(3, '0')}.png`), lastFrameBuf)
+            frameIndex += 1
+        }
+        // Tahan frame penuh terakhir sedikit lebih lama
+        for (let hold = 0; hold < 4 && lastFrameBuf; hold++) {
+            await fs.writeFile(path.join(frameDir, `frame_${String(frameIndex).padStart(3, '0')}.png`), lastFrameBuf)
+            frameIndex += 1
+        }
+
+        const qualities = ['72', '52', '35']
+        let webpBuf = null
+        for (const q of qualities) {
+            await execFilePromise('ffmpeg', [
+                '-y',
+                '-framerate', '3',
+                '-i', path.join(frameDir, 'frame_%03d.png'),
+                '-loop', '0',
+                '-an',
+                '-c:v', 'libwebp',
+                '-compression_level', '4',
+                '-q:v', q,
+                outWebpPath
+            ], { timeout: 60_000 })
+
+            if (await fs.pathExists(outWebpPath)) {
+                const candidate = await fs.readFile(outWebpPath)
+                webpBuf = candidate
+                if (candidate.length <= MAX_ANIMATED_STICKER_BYTES) break
+            }
+        }
+
+        if (!webpBuf || !webpBuf.length) {
+            throw new Error('Gagal membuat frame animasi Brat.')
+        }
+
+        const sticker = new Sticker(webpBuf, {
+            pack: 'Stevia',
+            author: 'Brat Anim',
+            type: 'full',
+            quality: 80,
+            animated: true
+        })
+        return { buffer: await sticker.toBuffer(), animated: true, theme: themeObj.label }
+    } finally {
+        await fs.remove(frameDir).catch(() => {})
+        await safeUnlinkFiles([outWebpPath])
+    }
+}
+
+/**
+ * ✅ Stiker Teks Gaya Brat (gabungan .strss + brat, support emoji, warna, reply & animasi)
+ */
+export async function stickerFromText({ sock, msg, from, text, defaultTheme = 'white', defaultAnimated = false }) {
+    const quotedText = extractQuotedTextFromMsg(msg)
+    const parsed = parseBratStickerOptions(text, quotedText, { defaultTheme, defaultAnimated })
+
+    if (!parsed.text) {
         return await sock.sendMessage(from, {
-            text: `✨ *Stiker Teks*\n> \`.strss halo guys 😎\``
+            text: [
+                '✨ *Stiker Teks Gaya Brat*',
+                '> `.strss lagi capek banget 😎` (gaya brat putih)',
+                '> `.strss --hijau menyala abangkuh` (gaya brat hijau)',
+                '> `.strss --hitam mode malam` (gaya brat hitam)',
+                '> `.strss --anim kata demi kata` (stiker gerak)',
+                '> Bisa juga reply pesan teman lalu ketik `.strss` / `.brat`'
+            ].join('\n')
         }, { quoted: msg })
     }
 
@@ -509,45 +848,8 @@ export async function stickerFromText({ sock, msg, from, text }) {
     }).catch(() => {})
 
     try {
-        const totalVisualLen = visualTextLength(cleanText)
-        const maxUnits = totalVisualLen <= 12 ? 9.5 : totalVisualLen <= 28 ? 12.5 : totalVisualLen <= 56 ? 16 : 20
-        const lines = wrapStickerWords(cleanText, maxUnits, 7)
-        const count = Math.max(1, lines.length)
-        const maxLineUnits = Math.max(...lines.map(l => visualTextLength(l)), 1)
-        const computedByWidth = Math.floor(420 / (maxLineUnits * 0.62))
-        const computedByHeight = Math.floor(380 / (count * 1.24))
-        const fsSize = Math.max(30, Math.min(82, computedByWidth, computedByHeight))
-        const lineH = Math.round(fsSize * 1.24)
-        const totalH = count * lineH
-        const startY = Math.round((512 - totalH) / 2 + fsSize * 0.85)
-
-        const { svgNodes, emojiOverlays } = await buildStyledTextLineLayers({
-            lines,
-            fsSize,
-            lineH,
-            startY,
-            fill: '#111827',
-            fontWeight: 800
-        })
-
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-            <rect x="20" y="20" width="472" height="472" rx="44" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="6"/>
-            ${svgNodes.join('\n')}
-        </svg>`
-
-        const basePng = await sharp(Buffer.from(svg)).png().toBuffer()
-        const finalPng = emojiOverlays.length > 0
-            ? await sharp(basePng).composite(emojiOverlays).png().toBuffer()
-            : basePng
-
-        const sticker = new Sticker(finalPng, {
-            pack: 'Stevia',
-            author: 'Sticker Text',
-            type: 'full',
-            quality: 85
-        })
-        const stickerBuffer = await sticker.toBuffer()
-        await sock.sendMessage(from, { sticker: stickerBuffer }, { quoted: msg })
+        const res = await buildBratStickerBuffer(parsed)
+        await sock.sendMessage(from, { sticker: res.buffer }, { quoted: msg })
 
         await sock.sendMessage(from, {
             react: { text: '✅', key: msg.key }
@@ -1821,6 +2123,156 @@ function wrapQuoteLines(input = '', maxChars = 28, maxLines = 8) {
     return lines.slice(0, maxLines);
 }
 
+export async function resolveQuoteChatSender({ sock = null, msg = null, from = '', senderName = '', contextInfo = null, quoted = null } = {}) {
+    const isQuoting = Boolean(quoted && contextInfo?.participant);
+    const ownCandidates = [
+        msg?.key?.participantAlt,
+        msg?.key?.participant,
+        msg?.key?.senderPn,
+        !String(from || '').endsWith('@g.us') ? from : '',
+        msg?.key?.remoteJid && !String(msg.key.remoteJid).endsWith('@g.us') ? msg.key.remoteJid : ''
+    ].filter(Boolean);
+    const ownPrimary = ownCandidates[0] || from;
+    const targetJid = isQuoting ? contextInfo.participant : ownPrimary;
+
+    const cleanCandidateName = (val) => {
+        const s = String(val || '').replace(/\s+/g, ' ').trim();
+        if (!s) return '';
+        const noAt = s.replace(/^@+/, '').trim();
+        if (!noAt || /^\d{7,}$/.test(noAt)) return '';
+        return noAt;
+    };
+
+    const isBotTarget = Boolean(
+        sock?.user && (
+            (sock.user.id && areJidsSameUser(targetJid, sock.user.id)) ||
+            (sock.user.lid && areJidsSameUser(targetJid, sock.user.lid))
+        )
+    );
+    if (isBotTarget) {
+        return {
+            displayName: String(sock?._botContext?.getBotName?.() || sock?.user?.name || 'Stevia').trim() || 'Stevia',
+            targetJid,
+            avatarJids: [sock?.user?.id, targetJid].filter(Boolean)
+        };
+    }
+
+    const resolvedTargetPhone = await resolveSenderRealPhone({
+        sock,
+        msg: isQuoting ? null : msg,
+        from,
+        senderJid: targetJid
+    }).catch(() => null);
+
+    let isSameAsOwn = !isQuoting || ownCandidates.some((j) => {
+        try { return areJidsSameUser(j, targetJid); } catch { return j === targetJid; }
+    });
+    if (!isSameAsOwn && resolvedTargetPhone?.phone) {
+        const resolvedOwnPhone = await resolveSenderRealPhone({
+            sock,
+            msg,
+            from,
+            senderJid: ownPrimary
+        }).catch(() => null);
+        if (resolvedOwnPhone?.phone && resolvedOwnPhone.phone === resolvedTargetPhone.phone) {
+            isSameAsOwn = true;
+        }
+    }
+
+    const jidCandidates = [
+        targetJid,
+        resolvedTargetPhone?.phoneJid || '',
+        ...(isSameAsOwn ? ownCandidates : [])
+    ].filter(Boolean);
+
+    let groupMeta = null;
+    if (String(from || '').endsWith('@g.us') && typeof sock?.groupMetadata === 'function') {
+        groupMeta = await sock.groupMetadata(from).catch(() => null);
+    }
+
+    let resolvedName = '';
+
+    // 1. Jika pesan milik pengirim sendiri / reply pesan sendiri -> prioritaskan pushName WA
+    if (isSameAsOwn) {
+        resolvedName = cleanCandidateName(msg?.pushName) || cleanCandidateName(senderName);
+    }
+
+    // 2. Cek nama kontak WA dari cache (notify / pushName dari pesan masuk sebelumnya)
+    if (!resolvedName) {
+        resolvedName = cleanCandidateName(getCachedContactName(jidCandidates));
+    }
+
+    // 3. Cek group metadata & Baileys LID mapping lewat resolveMemberDisplayName
+    let memberInfo = null;
+    if (!resolvedName && sock) {
+        memberInfo = await resolveMemberDisplayName({
+            sock,
+            participant: targetJid,
+            phoneNumber: resolvedTargetPhone?.phoneJid || '',
+            groupMeta
+        }).catch(() => null);
+        if (memberInfo?.displayName && !['Member Baru', 'Anggota Grup'].includes(memberInfo.displayName)) {
+            const candidate = cleanCandidateName(memberInfo.displayName);
+            if (candidate && !/^\+?\d[\d\s-]{6,}$/.test(candidate)) {
+                resolvedName = candidate;
+            }
+        }
+    }
+
+    // 4. Cek database user bot (prioritas pushName WA, baru nama daftar)
+    if (!resolvedName) {
+        try {
+            const userDB = getAllUserData();
+            const idDigits = jidCandidates
+                .map((j) => String(j).split('@')[0].split(':')[0].replace(/\D/g, ''))
+                .filter(Boolean);
+            for (const key of idDigits) {
+                const u = userDB[key];
+                if (u) {
+                    resolvedName = cleanCandidateName(u.pushName) || cleanCandidateName(u.name);
+                    if (resolvedName) break;
+                }
+            }
+            if (!resolvedName) {
+                for (const u of Object.values(userDB || {})) {
+                    const uIds = Array.isArray(u?.ids) ? u.ids : [];
+                    const hit = uIds.some((id) => idDigits.includes(String(id).split('@')[0].split(':')[0].replace(/\D/g, '')));
+                    if (hit) {
+                        resolvedName = cleanCandidateName(u?.pushName) || cleanCandidateName(u?.name);
+                        if (resolvedName) break;
+                    }
+                }
+            }
+        } catch {}
+    }
+
+    // 5. Fallback terakhir: format nomor HP asli (JANGAN tampilkan angka mentah @lid!)
+    if (!resolvedName) {
+        if (memberInfo?.displayName && /^\+\d/.test(memberInfo.displayName)) {
+            resolvedName = memberInfo.displayName;
+        } else if (resolvedTargetPhone?.phone) {
+            const d = resolvedTargetPhone.phone;
+            resolvedName = d.startsWith('62') && d.length >= 10
+                ? `+62 ${d.slice(2, 5)}-${d.slice(5, 9)}${d.length > 9 ? '-' + d.slice(9) : ''}`
+                : `+${d}`;
+        } else {
+            resolvedName = 'Pengguna WA';
+        }
+    }
+
+    const avatarJids = [
+        resolvedTargetPhone?.phoneJid,
+        memberInfo?.fetchJid,
+        targetJid
+    ].filter((v, idx, arr) => Boolean(v) && arr.indexOf(v) === idx);
+
+    return {
+        displayName: String(resolvedName).slice(0, 28),
+        targetJid,
+        avatarJids
+    };
+}
+
 export async function quoteChatStickerCommand({ sock, msg, from, args = [], text = '', senderName = '' }) {
     const { contextInfo, quoted } = getMessageParts(msg);
     const quotedText = quoted?.conversation
@@ -1845,31 +2297,34 @@ export async function quoteChatStickerCommand({ sock, msg, from, args = [], text
     await sock.sendMessage(from, { react: { text: '⏳', key: msg.key } }).catch(() => {});
 
     try {
-        const quotedSender = contextInfo?.participant || '';
-        const ownSender = msg?.key?.participantAlt || msg?.key?.participant || msg?.key?.remoteJid || from;
-        const targetJid = (quoted && quotedSender) ? quotedSender : ownSender;
-
-        const cleanNameSource = (quoted && quotedSender && quotedSender !== ownSender)
-            ? (msg?.pushName && quotedSender === ownSender ? msg.pushName : `@${String(quotedSender).split('@')[0].split(':')[0]}`)
-            : (senderName || msg?.pushName || `@${String(ownSender).split('@')[0].split(':')[0]}`);
-        const displayName = String(cleanNameSource || 'User').replace(/\s+/g, ' ').trim().slice(0, 28);
+        const { displayName, avatarJids } = await resolveQuoteChatSender({
+            sock,
+            msg,
+            from,
+            senderName,
+            contextInfo,
+            quoted
+        });
 
         let avatarBuf = null;
-        if (targetJid && typeof sock?.profilePictureUrl === 'function') {
-            try {
-                const ppUrl = await sock.profilePictureUrl(targetJid, 'image').catch(() => null);
-                if (ppUrl) {
-                    const res = await axios.get(ppUrl, { responseType: 'arraybuffer', timeout: 6000 });
-                    if (res.data && res.data.byteLength > 200) {
-                        const circleMask = Buffer.from('<svg width="72" height="72"><circle cx="36" cy="36" r="36" fill="#fff"/></svg>');
-                        avatarBuf = await sharp(Buffer.from(res.data))
-                            .resize(72, 72, { fit: 'cover' })
-                            .composite([{ input: circleMask, blend: 'dest-in' }])
-                            .png()
-                            .toBuffer();
+        if (avatarJids.length > 0 && typeof sock?.profilePictureUrl === 'function') {
+            for (const avJid of avatarJids) {
+                try {
+                    const ppUrl = await sock.profilePictureUrl(avJid, 'image').catch(() => null);
+                    if (ppUrl) {
+                        const res = await axios.get(ppUrl, { responseType: 'arraybuffer', timeout: 6000 });
+                        if (res.data && res.data.byteLength > 200) {
+                            const circleMask = Buffer.from('<svg width="80" height="80"><circle cx="40" cy="40" r="40" fill="#fff"/></svg>');
+                            avatarBuf = await sharp(Buffer.from(res.data))
+                                .resize(80, 80, { fit: 'cover' })
+                                .composite([{ input: circleMask, blend: 'dest-in' }])
+                                .png()
+                                .toBuffer();
+                            break;
+                        }
                     }
-                }
-            } catch {}
+                } catch {}
+            }
         }
 
         const accentPalette = ['#5EEAD4', '#38BDF8', '#F472B6', '#FBBF24', '#A78BFA', '#4ADE80'];
@@ -1877,15 +2332,20 @@ export async function quoteChatStickerCommand({ sock, msg, from, args = [], text
         for (let i = 0; i < displayName.length; i++) hash = (hash * 31 + displayName.charCodeAt(i)) >>> 0;
         const nameColor = accentPalette[hash % accentPalette.length];
 
-        const lines = wrapQuoteLines(quoteText, 26, 8);
-        const lineH = 31;
-        const maxCharsInLine = Math.max(displayName.length + 3, ...lines.map((l) => l.length), 12);
-        const bubbleW = Math.min(396, Math.max(220, Math.round(maxCharsInLine * 13.5 + 48)));
-        const bubbleH = Math.min(430, Math.max(106, 62 + lines.length * lineH + 26));
+        const lines = wrapQuoteLines(quoteText, 24, 8);
+        const isShortQuote = lines.length <= 2 && quoteText.length <= 28;
+        const textSize = isShortQuote ? 28 : 24;
+        const lineH = isShortQuote ? 36 : 33;
+        const nameSize = 20;
+        const charFactor = textSize * 0.56;
+
+        const maxCharsInLine = Math.max(displayName.length + 2, ...lines.map((l) => l.length), 10);
+        const bubbleW = Math.min(392, Math.max(270, Math.round(maxCharsInLine * charFactor + 68)));
+        const bubbleH = Math.min(440, Math.max(122, 68 + lines.length * lineH + 28));
         const totalW = 512;
         const totalH = 512;
-        const avatarX = 22;
-        const bubbleX = 108;
+        const avatarX = 18;
+        const bubbleX = 110;
         const bubbleY = Math.round((totalH - bubbleH) / 2);
         const avatarY = bubbleY;
 
@@ -1896,23 +2356,23 @@ export async function quoteChatStickerCommand({ sock, msg, from, args = [], text
             hour12: false
         }).replace(':', '.');
 
-        const initialChar = escapeXmlLocal((displayName.replace(/^@/, '')[0] || 'S').toUpperCase());
+        const initialChar = escapeXmlLocal((displayName.replace(/^[@~\s]+/, '')[0] || 'S').toUpperCase());
         const fallbackAvatarSvg = `
-  <circle cx="${avatarX + 36}" cy="${avatarY + 36}" r="36" fill="#0F766E"/>
-  <text x="${avatarX + 36}" y="${avatarY + 46}" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="30" font-weight="700" fill="#FFFFFF">${initialChar}</text>`;
+  <circle cx="${avatarX + 40}" cy="${avatarY + 40}" r="40" fill="#0F766E"/>
+  <text x="${avatarX + 40}" y="${avatarY + 51}" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="34" font-weight="700" fill="#FFFFFF">${initialChar}</text>`;
 
         const textLinesSvg = lines.map((line, idx) => (
-            `<text x="${bubbleX + 20}" y="${bubbleY + 62 + idx * lineH}" font-family="DejaVu Sans, Arial, sans-serif" font-size="22" fill="#F4F4F5">${escapeXmlLocal(line)}</text>`
+            `<text x="${bubbleX + 22}" y="${bubbleY + 68 + idx * lineH}" font-family="Liberation Sans, DejaVu Sans, Arial, sans-serif" font-size="${textSize}" fill="#F4F4F5">${escapeXmlLocal(line)}</text>`
         )).join('\n  ');
 
         const svg = `
 <svg width="${totalW}" height="${totalH}" xmlns="http://www.w3.org/2000/svg">
   ${avatarBuf ? '' : fallbackAvatarSvg}
-  <path d="M ${bubbleX - 12} ${bubbleY + 14} L ${bubbleX + 6} ${bubbleY + 8} L ${bubbleX + 6} ${bubbleY + 30} Z" fill="#1F2C34"/>
-  <rect x="${bubbleX}" y="${bubbleY}" width="${bubbleW}" height="${bubbleH}" rx="22" fill="#1F2C34" stroke="#2D3D46" stroke-width="1.5"/>
-  <text x="${bubbleX + 20}" y="${bubbleY + 32}" font-family="DejaVu Sans, Arial, sans-serif" font-size="18" font-weight="700" fill="${nameColor}">${escapeXmlLocal(displayName)}</text>
+  <path d="M ${bubbleX - 13} ${bubbleY + 16} L ${bubbleX + 6} ${bubbleY + 8} L ${bubbleX + 6} ${bubbleY + 34} Z" fill="#1F2C34"/>
+  <rect x="${bubbleX}" y="${bubbleY}" width="${bubbleW}" height="${bubbleH}" rx="24" fill="#1F2C34" stroke="#2D3D46" stroke-width="1.5"/>
+  <text x="${bubbleX + 22}" y="${bubbleY + 34}" font-family="Liberation Sans, DejaVu Sans, Arial, sans-serif" font-size="${nameSize}" font-weight="700" fill="${nameColor}">${escapeXmlLocal(displayName)}</text>
   ${textLinesSvg}
-  <text x="${bubbleX + bubbleW - 18}" y="${bubbleY + bubbleH - 14}" text-anchor="end" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#8696A0">${escapeXmlLocal(nowTime)}</text>
+  <text x="${bubbleX + bubbleW - 18}" y="${bubbleY + bubbleH - 14}" text-anchor="end" font-family="Liberation Sans, DejaVu Sans, Arial, sans-serif" font-size="14" fill="#8696A0">${escapeXmlLocal(nowTime)}</text>
 </svg>`;
 
         let img = sharp(Buffer.from(svg));
