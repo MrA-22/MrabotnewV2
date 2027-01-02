@@ -95,12 +95,18 @@ build_from_source() {
     git -C "$SRC_DIR" submodule update --init --recursive --depth 1 || true
   fi
 
+  # Bersihkan artefak libwebp lama jika build sebelumnya gagal saat linking AVX2
+  rm -rf "$SRC_DIR/build/thirdparty/libwebp"
+
   local CMAKE_ARGS=(
     -S "$SRC_DIR"
     -B "$SRC_DIR/build"
     -DCMAKE_BUILD_TYPE=Release
     -DSD_BUILD_EXAMPLES=ON
     -DSD_BUILD_SHARED_LIBS=OFF
+    -DSD_WEBP=OFF
+    -DSD_WEBM=OFF
+    -DWEBP_ENABLE_SIMD=OFF
     -DGGML_OPENMP=ON
   )
 
