@@ -1077,7 +1077,7 @@ const BOT_COMMANDS_CATALOG = [
     { cmd: ".rstkr <pack>|<author>", cat: "Stiker", desc: "Ubah metadata pack & author stiker" },
     { cmd: ".stkaudio <teks / reply video/audio>", cat: "Stiker", desc: "Buat Stiker Bersuara asli WA (ikon speaker) · Stevia" },
     { cmd: ".stkmusik <judul lagu / reply media>", cat: "Stiker", desc: "Buat Stiker Musik langsung dari lagu YouTube · Stevia" },
-    { cmd: ".rstaudio <nama sound>", cat: "Stiker", desc: "Gabungkan stiker/gambar dengan sound meme MyInstants" },
+    { cmd: ".rstaudio <nama sound>", cat: "Stiker", desc: "Gabungkan stiker/gambar dengan sound meme Indonesia dari berbagai website" },
     { cmd: ".qc <teks / reply>", cat: "Stiker", desc: "Buat stiker gelembung Quote Chat WA dengan foto profil" },
     { cmd: ".toimg", cat: "Stiker", desc: "Ubah stiker kembali menjadi gambar PNG" },
     { cmd: ".qr <link/teks>", cat: "AI & Suara", desc: "Buat gambar QR Code instan siap pindai" },

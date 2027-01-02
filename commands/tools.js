@@ -1311,6 +1311,13 @@ function detectDoodleSemanticCue(text = '', style = 'cute') {
 
 function resolveDoodleTheme(style, colorVariant, text = '') {
     const cue = detectDoodleSemanticCue(text, style)
+    const randScale = (min, span) => Number((min + Math.random() * span).toFixed(2))
+    const sizeMeta = {
+        heroScale: randScale(1.20, 0.36),
+        leftScale: randScale(1.18, 0.34),
+        bottomScale: randScale(1.18, 0.30),
+        cornerScale: randScale(1.22, 0.43)
+    }
 
     if (style === 'badas') {
         const last = lastDoodlePick.badas
@@ -1338,7 +1345,8 @@ function resolveDoodleTheme(style, colorVariant, text = '') {
             bottomVariant,
             boxStyle,
             underlineStyle,
-            scatterSeed: Math.floor(Math.random() * 10000)
+            scatterSeed: Math.floor(Math.random() * 10000),
+            ...sizeMeta
         }
     }
 
@@ -1367,7 +1375,8 @@ function resolveDoodleTheme(style, colorVariant, text = '') {
         bottomVariant,
         boxStyle,
         underlineStyle,
-        scatterSeed: Math.floor(Math.random() * 10000)
+        scatterSeed: Math.floor(Math.random() * 10000),
+        ...sizeMeta
     }
 }
 
@@ -1470,7 +1479,7 @@ function wrapDoodleLines(text, fontSizePx, maxTopW, maxW, bold = false, maxLines
 
 function computeDoodleLayout(text, { canvasSize = 512, pad = 42, bold = false } = {}) {
     const maxW = canvasSize - pad * 2
-    const sideOrnamentReserveW = 114
+    const sideOrnamentReserveW = 128
     const maxTopW = maxW - sideOrnamentReserveW
     const boxMaxTextW = maxW - 46
     const totalWords = String(text || '').trim().split(/\s+/).filter(Boolean).length
@@ -1485,7 +1494,7 @@ function computeDoodleLayout(text, { canvasSize = 512, pad = 42, bold = false } 
         const boxPadY = Math.max(10, Math.round(fsSize * 0.14))
         const lineH = Math.round(fsSize * 1.26)
         const extraBoxGap = lines.length > 1 ? Math.round(fsSize * 0.22) : 0
-        const topHeadroom = lines.length === 1 ? 84 : Math.round(fsSize * 0.38)
+        const topHeadroom = lines.length === 1 ? 96 : Math.round(fsSize * 0.42)
         const totalContentH = topHeadroom + (lines.length * lineH) + extraBoxGap + (boxPadY * 2) + 34
         if (totalContentH > canvasSize - pad * 1.25 && fsSize > 30) continue
 
@@ -1522,57 +1531,73 @@ function computeDoodleLayout(text, { canvasSize = 512, pad = 42, bold = false } 
 }
 
 function buildDoodleOrnamentsSvg({ themeMeta, firstAnchorX, firstAnchorY, ornX, ornY, scale, boxX, boxY, bottomBoxW, boxH, canvasSize }) {
-    const { style, palette, leftVariant, rightVariant, bottomVariant, scatterSeed } = themeMeta
+    const {
+        style,
+        palette,
+        leftVariant,
+        rightVariant,
+        bottomVariant,
+        scatterSeed,
+        heroScale = 1.32,
+        leftScale = 1.28,
+        bottomScale = 1.28,
+        cornerScale = 1.35
+    } = themeMeta
+    const effHeroScale = rightVariant === 'sun' ? Math.min(heroScale, 1.24) : heroScale
+    const wrapScaled = (arr, cx, cy, sx, sy = sx) =>
+        `<g transform="translate(${cx.toFixed(1)}, ${cy.toFixed(1)}) scale(${sx}, ${sy}) translate(${(-cx).toFixed(1)}, ${(-cy).toFixed(1)})">${arr.join('\n        ')}</g>`
+    const cs = cornerScale
     const parts = []
     const drawFourStar = (x, y, s, col) => `<path d="M ${x} ${y - s} Q ${x} ${y} ${x + s} ${y} Q ${x} ${y} ${x} ${y + s} Q ${x} ${y} ${x - s} ${y} Q ${x} ${y} ${x} ${y - s} Z" fill="${col}"/>`
 
     if (style === 'cute') {
-        // 0) Taburan sudut latar feminin agar frame terasa penuh, manis & hidup (di tepi luar aman dari teks)
+        // 0) Taburan sudut latar feminin agar frame terasa penuh, manis & hidup (ukuran ikut acak lebih besar)
         const sMod = scatterSeed % 6
         const drawMiniHeart = (hx, hy, sz, col) => `<path d="M ${hx} ${hy} C ${hx - sz} ${hy - sz * 1.1}, ${hx - sz * 1.6} ${hy + sz * 0.3}, ${hx} ${hy + sz * 1.3} C ${hx + sz * 1.6} ${hy + sz * 0.3}, ${hx + sz} ${hy - sz * 1.1}, ${hx} ${hy} Z" fill="${col}"/>`
         if (sMod === 0) {
-            parts.push(drawFourStar(36, 40, 12, palette.accentSoft))
-            parts.push(`<circle cx="62" cy="34" r="4.5" fill="${palette.ornamentMain}"/>`)
-            parts.push(drawMiniHeart(canvasSize - 42, 42, 7.5, palette.accent))
-            parts.push(drawFourStar(canvasSize - 40, canvasSize - 40, 11, palette.ornamentMain))
-            parts.push(drawMiniHeart(44, canvasSize - 44, 6.5, palette.accentSoft))
+            parts.push(drawFourStar(42, 44, 13 * cs, palette.accentSoft))
+            parts.push(`<circle cx="70" cy="36" r="${(4.5 * cs).toFixed(1)}" fill="${palette.ornamentMain}"/>`)
+            parts.push(drawMiniHeart(canvasSize - 46, 44, 8 * cs, palette.accent))
+            parts.push(drawFourStar(canvasSize - 44, canvasSize - 44, 12 * cs, palette.ornamentMain))
+            parts.push(drawMiniHeart(46, canvasSize - 46, 7.5 * cs, palette.accentSoft))
         } else if (sMod === 1) {
-            parts.push(`<circle cx="38" cy="44" r="6" fill="${palette.accentSoft}"/>`)
-            parts.push(`<circle cx="52" cy="36" r="4" fill="${palette.accent}"/>`)
-            parts.push(`<circle cx="34" cy="60" r="3.5" fill="${palette.ornamentMain}"/>`)
-            parts.push(drawFourStar(canvasSize - 44, 40, 10, palette.ornamentMain))
-            parts.push(`<circle cx="${canvasSize - 38}" cy="${canvasSize - 48}" r="6" fill="${palette.accentSoft}"/>`)
-            parts.push(`<circle cx="${canvasSize - 54}" cy="${canvasSize - 38}" r="4" fill="${palette.accent}"/>`)
+            parts.push(`<circle cx="42" cy="46" r="${(6.5 * cs).toFixed(1)}" fill="${palette.accentSoft}"/>`)
+            parts.push(`<circle cx="58" cy="36" r="${(4.5 * cs).toFixed(1)}" fill="${palette.accent}"/>`)
+            parts.push(`<circle cx="36" cy="66" r="${(4 * cs).toFixed(1)}" fill="${palette.ornamentMain}"/>`)
+            parts.push(drawFourStar(canvasSize - 46, 44, 11 * cs, palette.ornamentMain))
+            parts.push(`<circle cx="${canvasSize - 42}" cy="${canvasSize - 50}" r="${(6.5 * cs).toFixed(1)}" fill="${palette.accentSoft}"/>`)
+            parts.push(`<circle cx="${canvasSize - 60}" cy="${canvasSize - 38}" r="${(4.2 * cs).toFixed(1)}" fill="${palette.accent}"/>`)
         } else if (sMod === 2) {
             // kelopak sakura & pita sudut
-            parts.push(`<ellipse cx="42" cy="40" rx="9" ry="5" transform="rotate(-25 42 40)" fill="${palette.accentSoft}"/>`)
-            parts.push(`<ellipse cx="56" cy="52" rx="7" ry="4" transform="rotate(18 56 52)" fill="${palette.accent}"/>`)
-            parts.push(`<path d="M 30 ${canvasSize - 42} Q 46 ${canvasSize - 56} 62 ${canvasSize - 42}" fill="none" stroke="${palette.accentSoft}" stroke-width="4.5" stroke-linecap="round"/>`)
-            parts.push(drawFourStar(canvasSize - 44, canvasSize - 40, 13, palette.ornamentMain))
-            parts.push(`<ellipse cx="${canvasSize - 42}" cy="44" rx="8" ry="4.5" transform="rotate(30 ${canvasSize - 42} 44)" fill="${palette.accentSoft}"/>`)
+            parts.push(`<ellipse cx="44" cy="42" rx="${(10 * cs).toFixed(1)}" ry="${(5.5 * cs).toFixed(1)}" transform="rotate(-25 44 42)" fill="${palette.accentSoft}"/>`)
+            parts.push(`<ellipse cx="62" cy="56" rx="${(8 * cs).toFixed(1)}" ry="${(4.5 * cs).toFixed(1)}" transform="rotate(18 62 56)" fill="${palette.accent}"/>`)
+            parts.push(`<path d="M 28 ${canvasSize - 44} Q 48 ${canvasSize - 62} 68 ${canvasSize - 44}" fill="none" stroke="${palette.accentSoft}" stroke-width="${(4.8 * cs).toFixed(1)}" stroke-linecap="round"/>`)
+            parts.push(drawFourStar(canvasSize - 46, canvasSize - 44, 13 * cs, palette.ornamentMain))
+            parts.push(`<ellipse cx="${canvasSize - 44}" cy="46" rx="${(9 * cs).toFixed(1)}" ry="${(5 * cs).toFixed(1)}" transform="rotate(30 ${canvasSize - 44} 46)" fill="${palette.accentSoft}"/>`)
         } else if (sMod === 3) {
             // mutiara sudut manis (pearl corners)
-            parts.push(`<circle cx="34" cy="36" r="5" fill="${palette.accent}"/>`)
-            parts.push(`<circle cx="48" cy="34" r="3.8" fill="${palette.accentSoft}"/>`)
-            parts.push(`<circle cx="34" cy="50" r="3.8" fill="${palette.ornamentMain}"/>`)
-            parts.push(drawMiniHeart(canvasSize - 42, canvasSize - 44, 8, palette.accent))
-            parts.push(drawFourStar(40, canvasSize - 42, 10, palette.ornamentMain))
+            parts.push(`<circle cx="38" cy="38" r="${(5.5 * cs).toFixed(1)}" fill="${palette.accent}"/>`)
+            parts.push(`<circle cx="56" cy="34" r="${(4.2 * cs).toFixed(1)}" fill="${palette.accentSoft}"/>`)
+            parts.push(`<circle cx="36" cy="56" r="${(4.2 * cs).toFixed(1)}" fill="${palette.ornamentMain}"/>`)
+            parts.push(drawMiniHeart(canvasSize - 46, canvasSize - 48, 8.5 * cs, palette.accent))
+            parts.push(drawFourStar(44, canvasSize - 44, 11 * cs, palette.ornamentMain))
         } else if (sMod === 4) {
             // kupu-kupu sudut & sparkle pastel
-            parts.push(drawMiniHeart(44, 42, 8, palette.accentSoft))
-            parts.push(drawFourStar(64, 38, 7, palette.ornamentMain))
-            parts.push(`<ellipse cx="${canvasSize - 42}" cy="${canvasSize - 44}" rx="8" ry="6" transform="rotate(-20 ${canvasSize - 42} ${canvasSize - 44})" fill="${palette.accentSoft}"/>`)
-            parts.push(`<ellipse cx="${canvasSize - 32}" cy="${canvasSize - 38}" rx="6" ry="4.5" transform="rotate(15 ${canvasSize - 32} ${canvasSize - 38})" fill="${palette.accent}"/>`)
-            parts.push(drawFourStar(38, canvasSize - 42, 9, palette.accent))
+            parts.push(drawMiniHeart(46, 44, 8.5 * cs, palette.accentSoft))
+            parts.push(drawFourStar(70, 40, 8 * cs, palette.ornamentMain))
+            parts.push(`<ellipse cx="${canvasSize - 46}" cy="${canvasSize - 46}" rx="${(9 * cs).toFixed(1)}" ry="${(6.5 * cs).toFixed(1)}" transform="rotate(-20 ${canvasSize - 46} ${canvasSize - 46})" fill="${palette.accentSoft}"/>`)
+            parts.push(`<ellipse cx="${canvasSize - 34}" cy="${canvasSize - 38}" rx="${(7 * cs).toFixed(1)}" ry="${(5 * cs).toFixed(1)}" transform="rotate(15 ${canvasSize - 34} ${canvasSize - 38})" fill="${palette.accent}"/>`)
+            parts.push(drawFourStar(42, canvasSize - 44, 10 * cs, palette.accent))
         } else {
             // frame garis renda sudut lembut
-            parts.push(`<path d="M 24 58 L 24 28 Q 24 24 28 24 L 58 24" fill="none" stroke="${palette.accentSoft}" stroke-width="4" stroke-linecap="round"/>`)
-            parts.push(`<path d="M ${canvasSize - 58} ${canvasSize - 24} L ${canvasSize - 28} ${canvasSize - 24} Q ${canvasSize - 24} ${canvasSize - 24} ${canvasSize - 24} ${canvasSize - 28} L ${canvasSize - 24} ${canvasSize - 58}" fill="none" stroke="${palette.accentSoft}" stroke-width="4" stroke-linecap="round"/>`)
-            parts.push(drawFourStar(canvasSize - 40, 40, 10, palette.ornamentMain))
-            parts.push(drawMiniHeart(42, canvasSize - 42, 7.5, palette.accent))
+            parts.push(`<path d="M 24 66 L 24 28 Q 24 24 28 24 L 66 24" fill="none" stroke="${palette.accentSoft}" stroke-width="${(4.5 * Math.min(cs, 1.35)).toFixed(1)}" stroke-linecap="round"/>`)
+            parts.push(`<path d="M ${canvasSize - 66} ${canvasSize - 24} L ${canvasSize - 28} ${canvasSize - 24} Q ${canvasSize - 24} ${canvasSize - 24} ${canvasSize - 24} ${canvasSize - 28} L ${canvasSize - 24} ${canvasSize - 66}" fill="none" stroke="${palette.accentSoft}" stroke-width="${(4.5 * Math.min(cs, 1.35)).toFixed(1)}" stroke-linecap="round"/>`)
+            parts.push(drawFourStar(canvasSize - 44, 44, 11 * cs, palette.ornamentMain))
+            parts.push(drawMiniHeart(44, canvasSize - 44, 8 * cs, palette.accent))
         }
 
-        // 1) Aksen kiri atas (12 variasi feminin!)
+        // 1) Aksen kiri atas (12 variasi feminin, ukuran random lebih besar!)
+        const cuteLeftStart = parts.length
         if (leftVariant === 'sparkles') {
             const strokes = [
                 { a: -102, d: 14 * scale, l: 14 * scale },
@@ -1650,8 +1675,11 @@ function buildDoodleOrnamentsSvg({ themeMeta, firstAnchorX, firstAnchorY, ornX, 
             }
             parts.push(`<circle cx="${fx}" cy="${fy}" r="4.5" fill="${palette.ornamentMain}"/>`)
         }
+        const cuteLeftSlice = parts.splice(cuteLeftStart)
+        parts.push(wrapScaled(cuteLeftSlice, firstAnchorX - 16 * scale, firstAnchorY - 6 * scale, leftScale))
 
-        // 2) Ornamen utama kanan atas (12 variasi acak!)
+        // 2) Ornamen utama kanan atas (22 variasi feminin, ukuran random lebih besar!)
+        const cuteRightStart = parts.length
         const r = Math.max(24, Math.min(40, Math.round(32 * scale)))
         if (rightVariant === 'sun') {
             for (let i = 0; i < 10; i++) {
@@ -1850,9 +1878,12 @@ function buildDoodleOrnamentsSvg({ themeMeta, firstAnchorX, firstAnchorY, ornX, 
                 <circle cx="10.5" cy="15" r="4.5" fill="${palette.accentSoft}"/>
             </g>`)
         }
+        const cuteRightSlice = parts.splice(cuteRightStart)
+        parts.push(wrapScaled(cuteRightSlice, ornX, ornY, effHeroScale))
 
-        // 3) Ornamen bawah box (12 variasi feminin!)
-        const dy = boxY + boxH + 16
+        // 3) Ornamen bawah box (12 variasi feminin, ukuran random lebih besar!)
+        const cuteBottomStart = parts.length
+        const dy = boxY + boxH + 18
         if (bottomVariant === 'dash') {
             const dashW = Math.min(115, Math.max(58, bottomBoxW * 0.28))
             const dashX2 = boxX + bottomBoxW - 6
@@ -1917,46 +1948,53 @@ function buildDoodleOrnamentsSvg({ themeMeta, firstAnchorX, firstAnchorY, ornX, 
             parts.push(`<path d="M ${bx} ${dy} C ${bx + 13} ${dy - 10} ${bx + 16} ${dy + 9} ${bx + 2} ${dy + 3} Z" fill="${palette.accent}"/>`)
             parts.push(`<circle cx="${bx}" cy="${dy + 1}" r="3.5" fill="${palette.ornamentMain}"/>`)
         }
+        const cuteBottomSlice = parts.splice(cuteBottomStart)
+        parts.push(wrapScaled(cuteBottomSlice, boxX + bottomBoxW * 0.5, dy, Math.min(bottomScale, 1.22), bottomScale))
     } else {
         // ===== BADAS STYLE =====
-        // 0) Latar sudut agresif random (6 gaya taktis / garang di tepi luar)
+        // 0) Latar sudut agresif random (6 gaya taktis / garang, ukuran ikut acak lebih besar)
         const sMod = scatterSeed % 6
         if (sMod === 0) {
-            parts.push(`<polygon points="26,26 60,26 50,34 26,34" fill="${palette.accent}"/>`)
-            parts.push(`<polygon points="${canvasSize - 60},${canvasSize - 34} ${canvasSize - 26},${canvasSize - 34} ${canvasSize - 26},${canvasSize - 26} ${canvasSize - 50},${canvasSize - 26}" fill="${palette.ornamentMain}"/>`)
-            parts.push(`<line x1="${canvasSize - 46}" y1="26" x2="${canvasSize - 26}" y2="46" stroke="${palette.accentSoft}" stroke-width="4"/>`)
+            parts.push(`<polygon points="24,24 ${(24 + 40 * cs).toFixed(1)},24 ${(24 + 30 * cs).toFixed(1)},${(24 + 9 * cs).toFixed(1)} 24,${(24 + 9 * cs).toFixed(1)}" fill="${palette.accent}"/>`)
+            parts.push(`<polygon points="${(canvasSize - 24 - 40 * cs).toFixed(1)},${(canvasSize - 24 - 9 * cs).toFixed(1)} ${canvasSize - 24},${(canvasSize - 24 - 9 * cs).toFixed(1)} ${canvasSize - 24},${canvasSize - 24} ${(canvasSize - 24 - 30 * cs).toFixed(1)},${canvasSize - 24}" fill="${palette.ornamentMain}"/>`)
+            parts.push(`<line x1="${(canvasSize - 24 - 22 * cs).toFixed(1)}" y1="24" x2="${canvasSize - 24}" y2="${(24 + 22 * cs).toFixed(1)}" stroke="${palette.accentSoft}" stroke-width="${(4.5 * Math.min(cs, 1.3)).toFixed(1)}"/>`)
         } else if (sMod === 1) {
             // tactical corner brackets di 4 sudut
-            parts.push(`<polyline points="22,52 22,22 52,22" fill="none" stroke="${palette.accent}" stroke-width="4"/>`)
-            parts.push(`<polyline points="${canvasSize - 52},${canvasSize - 22} ${canvasSize - 22},${canvasSize - 22} ${canvasSize - 22},${canvasSize - 52}" fill="none" stroke="${palette.ornamentMain}" stroke-width="4"/>`)
-            parts.push(`<line x1="26" y1="${canvasSize - 46}" x2="46" y2="${canvasSize - 26}" stroke="${palette.accentSoft}" stroke-width="4.5"/>`)
+            const bl = 32 * cs
+            parts.push(`<polyline points="22,${(22 + bl).toFixed(1)} 22,22 ${(22 + bl).toFixed(1)},22" fill="none" stroke="${palette.accent}" stroke-width="4.5"/>`)
+            parts.push(`<polyline points="${(canvasSize - 22 - bl).toFixed(1)},${canvasSize - 22} ${canvasSize - 22},${canvasSize - 22} ${canvasSize - 22},${(canvasSize - 22 - bl).toFixed(1)}" fill="none" stroke="${palette.ornamentMain}" stroke-width="4.5"/>`)
+            parts.push(`<line x1="24" y1="${(canvasSize - 24 - 20 * cs).toFixed(1)}" x2="${(24 + 20 * cs).toFixed(1)}" y2="${canvasSize - 24}" stroke="${palette.accentSoft}" stroke-width="5"/>`)
         } else if (sMod === 2) {
             // hazard warning stripes + bars
             for (let k = 0; k < 3; k++) {
-                parts.push(`<polygon points="${26 + k * 14},24 ${34 + k * 14},24 ${26 + k * 14},38 ${18 + k * 14},38" fill="${k === 1 ? palette.ornamentMain : palette.accent}"/>`)
+                const ox = 24 + k * 14 * cs
+                parts.push(`<polygon points="${ox.toFixed(1)},24 ${(ox + 9 * cs).toFixed(1)},24 ${ox.toFixed(1)},${(24 + 15 * cs).toFixed(1)} ${(ox - 8 * cs).toFixed(1)},${(24 + 15 * cs).toFixed(1)}" fill="${k === 1 ? palette.ornamentMain : palette.accent}"/>`)
             }
-            parts.push(`<rect x="${canvasSize - 42}" y="${canvasSize - 32}" width="18" height="6" fill="${palette.accent}"/>`)
-            parts.push(`<rect x="${canvasSize - 56}" y="${canvasSize - 32}" width="9" height="6" fill="${palette.ornamentMain}"/>`)
+            parts.push(`<rect x="${(canvasSize - 24 - 20 * cs).toFixed(1)}" y="${canvasSize - 34}" width="${(20 * cs).toFixed(1)}" height="7" fill="${palette.accent}"/>`)
+            parts.push(`<rect x="${(canvasSize - 24 - 36 * cs).toFixed(1)}" y="${canvasSize - 34}" width="${(10 * cs).toFixed(1)}" height="7" fill="${palette.ornamentMain}"/>`)
         } else if (sMod === 3) {
             // diagonal claw slashes di sudut kanan atas & kiri bawah
-            parts.push(`<line x1="${canvasSize - 54}" y1="24" x2="${canvasSize - 36}" y2="46" stroke="${palette.accent}" stroke-width="4"/>`)
-            parts.push(`<line x1="${canvasSize - 42}" y1="22" x2="${canvasSize - 24}" y2="44" stroke="${palette.ornamentMain}" stroke-width="4"/>`)
-            parts.push(`<line x1="24" y1="${canvasSize - 44}" x2="42" y2="${canvasSize - 22}" stroke="${palette.accent}" stroke-width="4"/>`)
-            parts.push(`<rect x="26" y="26" width="8" height="24" fill="${palette.accent}"/>`)
+            parts.push(`<line x1="${(canvasSize - 26 - 28 * cs).toFixed(1)}" y1="24" x2="${(canvasSize - 26 - 10 * cs).toFixed(1)}" y2="${(24 + 24 * cs).toFixed(1)}" stroke="${palette.accent}" stroke-width="4.5"/>`)
+            parts.push(`<line x1="${(canvasSize - 26 - 14 * cs).toFixed(1)}" y1="22" x2="${canvasSize - 24}" y2="${(22 + 24 * cs).toFixed(1)}" stroke="${palette.ornamentMain}" stroke-width="4.5"/>`)
+            parts.push(`<line x1="24" y1="${(canvasSize - 24 - 22 * cs).toFixed(1)}" x2="${(24 + 22 * cs).toFixed(1)}" y2="${canvasSize - 24}" stroke="${palette.accent}" stroke-width="4.5"/>`)
+            parts.push(`<rect x="24" y="24" width="${(8 * Math.min(cs, 1.3)).toFixed(1)}" height="${(26 * cs).toFixed(1)}" fill="${palette.accent}"/>`)
         } else if (sMod === 4) {
             // crosshair corner radar
-            parts.push(`<circle cx="38" cy="38" r="11" fill="none" stroke="${palette.accent}" stroke-width="2.5"/>`)
-            parts.push(`<line x1="22" y1="38" x2="54" y2="38" stroke="${palette.ornamentMain}" stroke-width="2"/>`)
-            parts.push(`<line x1="38" y1="22" x2="38" y2="54" stroke="${palette.ornamentMain}" stroke-width="2"/>`)
-            parts.push(`<polygon points="${canvasSize - 54},${canvasSize - 26} ${canvasSize - 26},${canvasSize - 26} ${canvasSize - 26},${canvasSize - 54} ${canvasSize - 34},${canvasSize - 54} ${canvasSize - 34},${canvasSize - 34} ${canvasSize - 54},${canvasSize - 34}" fill="${palette.accentSoft}"/>`)
+            const cr = 12 * cs
+            parts.push(`<circle cx="42" cy="42" r="${cr.toFixed(1)}" fill="none" stroke="${palette.accent}" stroke-width="3"/>`)
+            parts.push(`<line x1="${(42 - cr - 6).toFixed(1)}" y1="42" x2="${(42 + cr + 6).toFixed(1)}" y2="42" stroke="${palette.ornamentMain}" stroke-width="2.5"/>`)
+            parts.push(`<line x1="42" y1="${(42 - cr - 6).toFixed(1)}" x2="42" y2="${(42 + cr + 6).toFixed(1)}" stroke="${palette.ornamentMain}" stroke-width="2.5"/>`)
+            const bw = 28 * cs
+            parts.push(`<polygon points="${(canvasSize - 24 - bw).toFixed(1)},${canvasSize - 24} ${canvasSize - 24},${canvasSize - 24} ${canvasSize - 24},${(canvasSize - 24 - bw).toFixed(1)} ${canvasSize - 33},${(canvasSize - 24 - bw).toFixed(1)} ${canvasSize - 33},${canvasSize - 33} ${(canvasSize - 24 - bw).toFixed(1)},${canvasSize - 33}" fill="${palette.accentSoft}"/>`)
         } else {
-            parts.push(`<rect x="26" y="26" width="8" height="22" fill="${palette.accent}"/>`)
-            parts.push(`<rect x="38" y="26" width="4" height="14" fill="${palette.ornamentMain}"/>`)
-            parts.push(`<polygon points="${canvasSize - 38},26 ${canvasSize - 26},26 ${canvasSize - 32},40" fill="${palette.ornamentMain}"/>`)
-            parts.push(`<rect x="26" y="${canvasSize - 32}" width="32" height="5" fill="${palette.accent}"/>`)
+            parts.push(`<rect x="24" y="24" width="${(9 * Math.min(cs, 1.3)).toFixed(1)}" height="${(24 * cs).toFixed(1)}" fill="${palette.accent}"/>`)
+            parts.push(`<rect x="38" y="24" width="5" height="${(15 * cs).toFixed(1)}" fill="${palette.ornamentMain}"/>`)
+            parts.push(`<polygon points="${(canvasSize - 24 - 14 * cs).toFixed(1)},24 ${canvasSize - 24},24 ${(canvasSize - 24 - 7 * cs).toFixed(1)},${(24 + 16 * cs).toFixed(1)}" fill="${palette.ornamentMain}"/>`)
+            parts.push(`<rect x="24" y="${canvasSize - 32}" width="${(34 * cs).toFixed(1)}" height="6" fill="${palette.accent}"/>`)
         }
 
-        // 1) Aksen kiri atas (12 variasi badas!)
+        // 1) Aksen kiri atas (12 variasi badas, ukuran random lebih besar!)
+        const badasLeftStart = parts.length
         if (leftVariant === 'slashes') {
             for (let k = 0; k < 3; k++) {
                 const ox = firstAnchorX - 26 * scale + k * 11 * scale
@@ -2016,8 +2054,11 @@ function buildDoodleOrnamentsSvg({ themeMeta, firstAnchorX, firstAnchorY, ornX, 
             parts.push(`<polygon points="${fx - 10},${fy} ${fx - 4},${fy} ${fx - 7},${fy + 16}" fill="${palette.fg}"/>`)
             parts.push(`<polygon points="${fx + 2},${fy} ${fx + 8},${fy} ${fx + 5},${fy + 16}" fill="${palette.accent}"/>`)
         }
+        const badasLeftSlice = parts.splice(badasLeftStart)
+        parts.push(wrapScaled(badasLeftSlice, firstAnchorX - 16 * scale, firstAnchorY - 6 * scale, leftScale))
 
-        // 2) Ornamen hero badas kanan atas (12 variasi acak!)
+        // 2) Ornamen hero badas kanan atas (22 variasi, ukuran random lebih besar!)
+        const badasRightStart = parts.length
         if (rightVariant === 'bolt') {
             parts.push(`<polygon points="${ornX + 6},${ornY - 34} ${ornX - 16},${ornY + 2} ${ornX - 2},${ornY + 2} ${ornX - 10},${ornY + 34} ${ornX + 18},${ornY - 4} ${ornX + 3},${ornY - 4}" fill="${palette.ornamentMain}" stroke="${palette.accent}" stroke-width="3" stroke-linejoin="miter"/>`)
         } else if (rightVariant === 'crown') {
@@ -2155,9 +2196,12 @@ function buildDoodleOrnamentsSvg({ themeMeta, firstAnchorX, firstAnchorY, ornX, 
                 <rect x="-3" y="11" width="6" height="6" fill="${palette.accent}"/>
             </g>`)
         }
+        const badasRightSlice = parts.splice(badasRightStart)
+        parts.push(wrapScaled(badasRightSlice, ornX, ornY, effHeroScale))
 
-        // 3) Aksen bawah box badas (12 variasi taktis & garang!)
-        const barY = boxY + boxH + 15
+        // 3) Aksen bawah box badas (12 variasi taktis & garang, ukuran random lebih besar!)
+        const badasBottomStart = parts.length
+        const barY = boxY + boxH + 17
         if (bottomVariant === 'hazardSlant') {
             const barW = Math.min(145, Math.max(70, bottomBoxW * 0.34))
             const barX2 = boxX + bottomBoxW
@@ -2214,6 +2258,8 @@ function buildDoodleOrnamentsSvg({ themeMeta, firstAnchorX, firstAnchorY, ornX, 
             // angledShard
             parts.push(`<polygon points="${boxX + bottomBoxW - 90},${barY + 2} ${boxX + bottomBoxW},${barY + 2} ${boxX + bottomBoxW - 14},${barY + 10}" fill="${palette.ornamentMain}"/>`)
         }
+        const badasBottomSlice = parts.splice(badasBottomStart)
+        parts.push(wrapScaled(badasBottomSlice, boxX + bottomBoxW * 0.5, barY + 4, Math.min(bottomScale, 1.22), bottomScale))
     }
 
     return parts.join('\n        ')
@@ -2226,7 +2272,7 @@ async function renderDoodleFramePng(visibleWordCount = null, layout, themeMeta, 
     const hasTopLines = lines.length > 1
 
     const totalTextH = lines.length * lineH + extraBoxGap + (boxPadY * 2)
-    const singleHeadroom = hasTopLines ? 0 : 34
+    const singleHeadroom = hasTopLines ? 0 : 40
     const topVisualPad = Math.max(pad + 16 + singleHeadroom, Math.round((canvasSize - totalTextH - 18) / 2) + singleHeadroom)
     const fontFamily = "'Noto Sans', 'Liberation Sans', 'DejaVu Sans', sans-serif"
     const fontWeight = bold ? '800' : '500'
@@ -2236,11 +2282,11 @@ async function renderDoodleFramePng(visibleWordCount = null, layout, themeMeta, 
     const lineWidths = lines.map(words => measureDoodleLineWidth(words, fsSize, 0.32, bold))
     const bottomBoxW = Math.min(
         canvasSize - pad * 1.1,
-        Math.max(lineWidths[lastIdx] + boxPadX * 2, hasTopLines ? Math.min(canvasSize - pad * 1.4, lineWidths[0] + sideOrnamentReserveW * 0.88) : 200)
+        Math.max(lineWidths[lastIdx] + boxPadX * 2, hasTopLines ? Math.min(canvasSize - pad * 1.4, lineWidths[0] + sideOrnamentReserveW * 0.90) : 210)
     )
     const blockLeft = Math.max(pad - 6, Math.round((canvasSize - bottomBoxW) / 2))
     const topShiftX = hasTopLines
-        ? Math.max(blockLeft + 10, Math.round((canvasSize - (lineWidths[0] + sideOrnamentReserveW * 0.78)) / 2))
+        ? Math.max(blockLeft + 10, Math.round((canvasSize - (lineWidths[0] + sideOrnamentReserveW * 0.82)) / 2))
         : blockLeft + boxPadX
 
     const boxY = topVisualPad + (lastIdx * lineH) + extraBoxGap
@@ -2254,13 +2300,15 @@ async function renderDoodleFramePng(visibleWordCount = null, layout, themeMeta, 
     const scale = Math.max(0.75, Math.min(1.15, fsSize / 76))
     const firstAnchorX = hasTopLines ? topShiftX + 2 : boxX + 8
     const firstAnchorY = hasTopLines ? topVisualPad + Math.round(fsSize * 0.14) : boxY + 6
+    const effHeroScale = themeMeta.rightVariant === 'sun' ? Math.min(themeMeta.heroScale || 1.24, 1.24) : (themeMeta.heroScale || 1.32)
     const ornRadius = Math.max(26, Math.min(42, Math.round(fsSize * 0.54)))
+    const heroExtent = Math.round(Math.max(ornRadius, 36) * effHeroScale)
     const ornX = hasTopLines
-        ? Math.min(canvasSize - pad - ornRadius * 0.55, Math.max(topShiftX + lineWidths[0] + ornRadius + 16, boxX + bottomBoxW - ornRadius * 0.6))
-        : Math.min(canvasSize - pad - ornRadius * 0.55, boxX + bottomBoxW - ornRadius * 0.45)
+        ? Math.min(canvasSize - 22 - heroExtent * 0.82, Math.max(topShiftX + lineWidths[0] + heroExtent * 0.90 + 10, boxX + bottomBoxW - heroExtent * 0.58))
+        : Math.min(canvasSize - 22 - heroExtent * 0.82, boxX + bottomBoxW - heroExtent * 0.44)
     const ornY = hasTopLines
-        ? Math.max(pad + ornRadius * 0.65, topVisualPad + Math.round(fsSize * 0.48))
-        : Math.max(pad + ornRadius * 0.75, boxY - ornRadius - 18)
+        ? Math.max(26 + heroExtent * 0.72, topVisualPad + Math.round(fsSize * 0.48))
+        : Math.max(24 + heroExtent * 0.78, boxY - heroExtent * 0.72 - 14)
 
     const bgLayers = []
     if (style === 'badas') {
@@ -2964,16 +3012,93 @@ function decodeHtmlEntities(str = '') {
         .trim()
 }
 
-export async function searchMyInstantsSounds(query, limit = 8) {
+const MEME_SEARCH_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
+
+function normalizeMemeSearchText(str = '') {
+    return decodeHtmlEntities(String(str || ''))
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+}
+
+const MEME_HELPER_TOKENS = new Set(['sound', 'meme', 'sfx', 'suara', 'efek', 'effect', 'audio', 'soundboard', 'indonesia', 'indo', 'viral', 'clip'])
+
+function scoreMemeSoundCandidate(query, candidate) {
+    const qNorm = normalizeMemeSearchText(query)
+    const tNorm = normalizeMemeSearchText(candidate?.title || '')
+    if (!qNorm || !tNorm) return -1
+
+    const allQTokens = qNorm.split(' ').filter(Boolean)
+    const coreTokens = allQTokens.filter(t => !MEME_HELPER_TOKENS.has(t))
+    const qTokens = coreTokens.length ? coreTokens : allQTokens
+    const tTokens = tNorm.split(' ').filter(Boolean)
+    const tSet = new Set(tTokens)
+
+    const corePhrase = qTokens.join(' ')
+    const exactPhrase = tNorm === qNorm || tNorm === corePhrase
+    const startsWithPhrase = tNorm.startsWith(qNorm) || tNorm.startsWith(corePhrase)
+    const containsPhrase = tNorm.includes(qNorm) || tNorm.includes(corePhrase)
+
+    let exactTokenHits = 0
+    let partialTokenHits = 0
+    for (const qt of qTokens) {
+        if (tSet.has(qt)) {
+            exactTokenHits++
+            partialTokenHits++
+        } else if (qt.length >= 3 && tTokens.some(tt => tt.includes(qt) || (tt.length >= 3 && qt.includes(tt)))) {
+            partialTokenHits++
+        }
+    }
+
+    // Strict relevance gate: require majority meaningful-token match so multi-word songs don't falsely hit 1-word SFX
+    if (qTokens.length >= 2) {
+        const minRequired = Math.ceil(qTokens.length * 0.6)
+        if (!containsPhrase && exactTokenHits < minRequired) return -1
+    } else if (qTokens.length === 1) {
+        const qt = qTokens[0]
+        const prefixHit = qt.length >= 3 && tTokens.some(tt => tt.startsWith(qt))
+        if (!containsPhrase && exactTokenHits === 0 && !prefixHit) return -1
+    }
+
+    let score = 0
+    if (exactPhrase) score += 1000
+    else if (startsWithPhrase) score += 450
+    else if (containsPhrase) score += 300
+
+    score += (exactTokenHits / Math.max(1, qTokens.length)) * 280
+    score += (partialTokenHits / Math.max(1, qTokens.length)) * 60
+    if (exactTokenHits === qTokens.length) score += 140
+
+    // Prefer tighter title match over super long spammy titles
+    score -= Math.min(50, Math.abs(tNorm.length - qNorm.length) * 1.2)
+
+    // Prioritize Indonesian meme catalog & soundboards when scores are close
+    if (candidate.source === 'MyInstants ID') score += 30
+    else if (candidate.source === 'Tuna Voicemod') score += 18
+    else if (candidate.source === 'SoundButtons') score += 14
+
+    // Prefer crisp short meme SFX (<= 30s) when duration metadata exists
+    if (Number.isFinite(candidate.duration) && candidate.duration > 0) {
+        if (candidate.duration <= 18) score += 24
+        else if (candidate.duration <= 35) score += 10
+        else if (candidate.duration > 60) score -= 50
+    }
+
+    return score
+}
+
+async function searchMyInstantsRegion(query, region = 'id', limit = 8) {
     const clean = String(query || '').trim()
     if (!clean) return []
 
-    const searchUrl = `https://www.myinstants.com/en/search/?name=${encodeURIComponent(clean)}`
+    const langPath = region === 'id' ? 'id' : 'en'
+    const searchUrl = `https://www.myinstants.com/${langPath}/search/?name=${encodeURIComponent(clean)}`
     const res = await axios.get(searchUrl, {
-        timeout: 15_000,
+        timeout: 10_000,
         headers: {
-            'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-            'Accept-Language': 'en-US,en;q=0.9'
+            'User-Agent': MEME_SEARCH_UA,
+            'Accept-Language': region === 'id' ? 'id-ID,id;q=0.9,en-US;q=0.8' : 'en-US,en;q=0.9'
         },
         responseType: 'text'
     })
@@ -2983,7 +3108,7 @@ export async function searchMyInstantsSounds(query, limit = 8) {
     const results = []
 
     for (const block of blocks) {
-        const playMatch = block.match(/play\('([^']+\.mp3)'/i)
+        const playMatch = block.match(/play\('([^']+\.(?:mp3|ogg|wav))'/i)
         if (!playMatch) continue
         const relPath = playMatch[1]
         if (!relPath.startsWith('/media/sounds/')) continue
@@ -2994,47 +3119,282 @@ export async function searchMyInstantsSounds(query, limit = 8) {
         const titleMatch = block.match(/class="instant-link[^"]*"[^>]*>([^<]+)</i)
         const title = decodeHtmlEntities(titleMatch ? titleMatch[1] : clean) || clean
 
-        results.push({ title, url: mp3Url })
+        results.push({
+            title,
+            url: mp3Url,
+            source: region === 'id' ? 'MyInstants ID' : 'MyInstants EN',
+            referer: 'https://www.myinstants.com/'
+        })
         if (results.length >= limit) break
     }
 
     return results
 }
 
-async function downloadMyInstantsSoundOpus(query, outOggPath, tempFiles = []) {
-    const results = await searchMyInstantsSounds(query, 8)
-    if (!results.length) {
-        throw new Error(`Sound "${query}" tidak ditemukan di MyInstants.`)
+export async function searchMyInstantsSounds(query, limit = 8) {
+    const [idRes, enRes] = await Promise.allSettled([
+        searchMyInstantsRegion(query, 'id', limit),
+        searchMyInstantsRegion(query, 'en', limit)
+    ])
+    const seen = new Set()
+    const merged = []
+    for (const item of [
+        ...(idRes.status === 'fulfilled' ? idRes.value : []),
+        ...(enRes.status === 'fulfilled' ? enRes.value : [])
+    ]) {
+        if (seen.has(item.url)) continue
+        seen.add(item.url)
+        merged.push(item)
+        if (merged.length >= limit) break
     }
+    return merged
+}
 
-    // Prefer exact or starts-with title match; otherwise take top MyInstants result
-    const qLower = String(query || '').trim().toLowerCase()
-    const chosen =
-        results.find(r => r.title.toLowerCase() === qLower) ||
-        results.find(r => r.title.toLowerCase().startsWith(qLower)) ||
-        results[0]
+async function searchTunaVoicemodSounds(query, limit = 10) {
+    const clean = String(query || '').trim()
+    if (!clean) return []
 
-    const dlRes = await axios.get(chosen.url, {
-        responseType: 'arraybuffer',
-        timeout: 15_000,
-        maxContentLength: 10 * 1024 * 1024,
+    const url = `https://tuna-api.voicemod.net/v1/sounds/search?search=${encodeURIComponent(clean)}&page=1&size=${limit}`
+    const res = await axios.get(url, {
+        timeout: 10_000,
         headers: {
-            'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-            'Referer': 'https://www.myinstants.com/'
+            'User-Agent': MEME_SEARCH_UA,
+            'Accept': 'application/json'
         }
     })
 
-    const buf = Buffer.from(dlRes.data)
-    if (!buf.length) {
-        throw new Error('File audio MyInstants kosong.')
+    const items = Array.isArray(res.data?.items) ? res.data.items : []
+    const results = []
+    for (const item of items) {
+        const audioUrl = item?.path || item?.oggPath
+        if (!audioUrl || !/^https?:\/\//i.test(audioUrl)) continue
+        const title = decodeHtmlEntities(item?.title || clean) || clean
+        results.push({
+            title,
+            url: audioUrl,
+            duration: Number(item?.duration) || 0,
+            source: 'Tuna Voicemod',
+            referer: 'https://tuna.voicemod.net/'
+        })
+        if (results.length >= limit) break
+    }
+    return results
+}
+
+async function searchSoundButtonsSounds(query, limit = 10) {
+    const clean = String(query || '').trim()
+    if (!clean) return []
+
+    const url = `https://soundbuttons.com/search/${encodeURIComponent(clean)}`
+    const res = await axios.get(url, {
+        timeout: 10_000,
+        headers: {
+            'User-Agent': MEME_SEARCH_UA,
+            'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8'
+        },
+        responseType: 'text'
+    })
+
+    const html = typeof res.data === 'string' ? res.data : ''
+    const results = []
+    const tags = html.match(/<div[^>]+class="sb-root[^"]*"[^>]*>/gi) || []
+
+    for (const tag of tags) {
+        const srcMatch = tag.match(/data-src="([^"]+\.(?:mp3|ogg|wav|m4a))"/i)
+        const nameMatch = tag.match(/data-name="([^"]+)"/i)
+        if (!srcMatch) continue
+        const rawSrc = srcMatch[1].trim()
+        const audioUrl = /^https?:\/\//i.test(rawSrc)
+            ? rawSrc
+            : `https://api-v6.soundbuttons.com/media/${rawSrc.replace(/^\/+/, '')}`
+        const title = decodeHtmlEntities(nameMatch ? nameMatch[1] : clean) || clean
+        results.push({
+            title,
+            url: audioUrl,
+            source: 'SoundButtons',
+            referer: 'https://soundbuttons.com/'
+        })
+        if (results.length >= limit) break
+    }
+    return results
+}
+
+async function searchSoundboardGuySounds(query, limit = 8) {
+    const clean = String(query || '').trim()
+    if (!clean) return []
+
+    const url = `https://soundboardguy.com/?s=${encodeURIComponent(clean)}`
+    const res = await axios.get(url, {
+        timeout: 10_000,
+        headers: {
+            'User-Agent': MEME_SEARCH_UA,
+            'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8'
+        },
+        responseType: 'text'
+    })
+
+    const html = typeof res.data === 'string' ? res.data : ''
+    const results = []
+    const buttons = html.match(/<button[^>]+data-source="[^"]+"[^>]*>/gi) || []
+
+    for (const btn of buttons) {
+        const srcMatch = btn.match(/data-source="([^"]+\.(?:mp3|ogg|wav|m4a))"/i)
+        const nameMatch = btn.match(/data-name="([^"]+)"/i)
+        if (!srcMatch) continue
+        const audioUrl = srcMatch[1].trim()
+        if (!/^https?:\/\//i.test(audioUrl)) continue
+        const rawName = (nameMatch ? nameMatch[1] : clean).replace(/[-_]+/g, ' ')
+        const title = decodeHtmlEntities(rawName) || clean
+        results.push({
+            title,
+            url: audioUrl,
+            source: 'SoundboardGuy',
+            referer: 'https://soundboardguy.com/'
+        })
+        if (results.length >= limit) break
+    }
+    return results
+}
+
+async function searchFreesoundMemeSounds(query, limit = 8) {
+    const clean = String(query || '').trim()
+    if (!clean) return []
+
+    const url = `https://freesound.org/search/?q=${encodeURIComponent(clean)}`
+    const res = await axios.get(url, {
+        timeout: 10_000,
+        headers: {
+            'User-Agent': MEME_SEARCH_UA,
+            'Accept-Language': 'en-US,en;q=0.9'
+        },
+        responseType: 'text'
+    })
+
+    const html = typeof res.data === 'string' ? res.data : ''
+    const results = []
+    const blocks = html.split(/data-mp3="/i).slice(1)
+
+    for (const chunk of blocks) {
+        const mp3End = chunk.indexOf('"')
+        if (mp3End <= 0) continue
+        const mp3Url = chunk.slice(0, mp3End).trim()
+        if (!/^https:\/\/cdn\.freesound\.org\/previews\//i.test(mp3Url)) continue
+
+        const windowSlice = chunk.slice(0, 600)
+        const titleMatch = windowSlice.match(/data-title="([^"]+)"/i)
+        const durMatch = windowSlice.match(/data-duration="([^"]+)"/i)
+        const title = decodeHtmlEntities(titleMatch ? titleMatch[1] : clean) || clean
+        const duration = durMatch ? Number(durMatch[1]) : 0
+
+        results.push({
+            title,
+            url: mp3Url,
+            duration: Number.isFinite(duration) ? duration : 0,
+            source: 'Freesound',
+            referer: 'https://freesound.org/'
+        })
+        if (results.length >= limit) break
+    }
+    return results
+}
+
+export async function searchMultiMemeSounds(query, limit = 12) {
+    const clean = String(query || '').trim()
+    if (!clean) return []
+
+    const normWords = normalizeMemeSearchText(clean).split(' ').filter(Boolean)
+    const coreWords = normWords.filter(w => !MEME_HELPER_TOKENS.has(w))
+    const searchQuery = coreWords.length ? coreWords.join(' ') : clean
+
+    const settled = await Promise.allSettled([
+        searchMyInstantsRegion(searchQuery, 'id', 8),
+        searchTunaVoicemodSounds(searchQuery, 10),
+        searchSoundButtonsSounds(searchQuery, 10),
+        searchMyInstantsRegion(searchQuery, 'en', 8),
+        searchSoundboardGuySounds(searchQuery, 8),
+        searchFreesoundMemeSounds(searchQuery, 8)
+    ])
+
+    const allCandidates = []
+    const seenUrls = new Set()
+    for (const res of settled) {
+        if (res.status !== 'fulfilled' || !Array.isArray(res.value)) continue
+        for (const item of res.value) {
+            if (!item?.url || seenUrls.has(item.url)) continue
+            seenUrls.add(item.url)
+            const score = scoreMemeSoundCandidate(clean, item)
+            if (score < 0) continue
+            allCandidates.push({ ...item, score })
+        }
     }
 
-    const mp3Path = path.join(tmpDir, `myinstants_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.mp3`)
-    tempFiles.push(mp3Path)
-    await fs.writeFile(mp3Path, buf)
+    allCandidates.sort((a, b) => b.score - a.score)
+    return allCandidates.slice(0, limit)
+}
 
-    const soundBuffer = await encodeStickerSoundOpus(mp3Path, outOggPath, 28)
-    return { soundBuffer, title: chosen.title, url: chosen.url }
+async function downloadMemeSoundOpus(query, outOggPath, tempFiles = []) {
+    const candidates = await searchMultiMemeSounds(query, 8)
+    if (!candidates.length) {
+        throw new Error(`Sound meme "${query}" tidak ditemukan di database soundboard.`)
+    }
+
+    let lastErr = null
+    for (const chosen of candidates.slice(0, 4)) {
+        try {
+            const dlRes = await axios.get(chosen.url, {
+                responseType: 'arraybuffer',
+                timeout: 15_000,
+                maxContentLength: 10 * 1024 * 1024,
+                headers: {
+                    'User-Agent': MEME_SEARCH_UA,
+                    'Referer': chosen.referer || 'https://www.myinstants.com/'
+                }
+            })
+
+            const buf = Buffer.from(dlRes.data)
+            if (!buf.length || buf.length < 400) {
+                throw new Error(`File audio ${chosen.source} kosong/korup.`)
+            }
+
+            const ext = /\.ogg(\?|$)/i.test(chosen.url)
+                ? 'ogg'
+                : (/\.wav(\?|$)/i.test(chosen.url) ? 'wav' : 'mp3')
+            const rawPath = path.join(tmpDir, `memesfx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.${ext}`)
+            tempFiles.push(rawPath)
+            await fs.writeFile(rawPath, buf)
+
+            const soundBuffer = await encodeStickerSoundOpus(rawPath, outOggPath, 28)
+            return { soundBuffer, title: chosen.title, source: chosen.source, url: chosen.url }
+        } catch (err) {
+            lastErr = err
+        }
+    }
+
+    throw lastErr || new Error(`Gagal mengunduh sound meme "${query}".`)
+}
+
+async function downloadYouTubeMemeSfxOpus(query, outOggPath, tempFiles = []) {
+    const sfxQuery = /\b(meme|sound|sfx|suara|efek|effect)\b/i.test(query)
+        ? query
+        : `${query} meme sound effect indonesia`
+    const tracks = await searchYouTubeTracks(sfxQuery, 4)
+    if (!tracks.length) throw new Error('SFX YouTube tidak ketemu.')
+
+    const qNorm = normalizeMemeSearchText(query)
+    const qTokens = qNorm.split(' ').filter(Boolean)
+    const sfxTrack = tracks.find(t => {
+        const titleNorm = normalizeMemeSearchText(t.title || '')
+        const hasQueryToken = qTokens.some(qt => titleNorm.includes(qt))
+        const isShortMemeClip = t.duration > 0 && t.duration <= 45
+        const looksLikeMemeSfx = /\b(meme|sound|sfx|suara|efek|effect|viral|clip|shorts?)\b/i.test(t.title || '')
+        return hasQueryToken && isShortMemeClip && looksLikeMemeSfx
+    })
+    if (!sfxTrack) throw new Error('Tidak ada klip SFX pendek yang cocok di YouTube.')
+
+    const dl = await downloadAudioSmart({ url: sfxTrack.url, title: sfxTrack.title || query })
+    tempFiles.push(dl.filePath)
+    const soundBuffer = await encodeStickerSoundOpus(dl.filePath, outOggPath, 28)
+    return { soundBuffer, title: sfxTrack.title || query, source: 'YouTube SFX' }
 }
 
 async function resolveRstAudioSound(cleanText, audioOutPath, tempFiles = []) {
@@ -3043,17 +3403,27 @@ async function resolveRstAudioSound(cleanText, audioOutPath, tempFiles = []) {
         return { soundBuffer, author: 'Stiker Suara' }
     }
 
-    // 1. Prioritize meme sounds from MyInstants (e.g. .rstaudio fahh)
+    // 1. Prioritize multi-website Indonesian & global meme soundboards
     try {
-        const meme = await downloadMyInstantsSoundOpus(cleanText, audioOutPath, tempFiles)
+        const meme = await downloadMemeSoundOpus(cleanText, audioOutPath, tempFiles)
         if (meme.soundBuffer?.length) {
             return { soundBuffer: meme.soundBuffer, author: meme.title.slice(0, 32) || 'Meme Sound' }
         }
     } catch (memeErr) {
-        console.warn('⚠️ MyInstants tidak ketemu untuk .rstaudio, lanjut ke musik/TTS:', memeErr.message)
+        console.warn('⚠️ Soundboard multi-web tidak ketemu untuk .rstaudio, cek YouTube SFX / musik:', memeErr.message)
     }
 
-    // 2. Fallback to music search (SoundCloud / YouTube)
+    // 2. Fallback to short YouTube Indonesian meme SFX clip before general music
+    try {
+        const ytSfx = await downloadYouTubeMemeSfxOpus(cleanText, audioOutPath, tempFiles)
+        if (ytSfx.soundBuffer?.length) {
+            return { soundBuffer: ytSfx.soundBuffer, author: ytSfx.title.slice(0, 32) || 'Meme SFX' }
+        }
+    } catch (sfxErr) {
+        console.warn('⚠️ YouTube SFX pendek tidak ketemu untuk .rstaudio, lanjut ke musik:', sfxErr.message)
+    }
+
+    // 3. Fallback to music search (SoundCloud / YouTube)
     try {
         const music = await downloadMusicSnippetOpus(cleanText, audioOutPath, tempFiles)
         if (music.soundBuffer?.length) {
@@ -3063,7 +3433,7 @@ async function resolveRstAudioSound(cleanText, audioOutPath, tempFiles = []) {
         console.warn('⚠️ Lagu tidak ketemu untuk .rstaudio, fallback ke TTS:', musicErr.message)
     }
 
-    // 3. Final fallback to Indonesian TTS
+    // 4. Final fallback to Indonesian TTS
     const soundBuffer = await synthesizeIndonesianTts(cleanText, audioOutPath, tempFiles)
     return { soundBuffer, author: 'Stiker Suara' }
 }
@@ -3417,7 +3787,7 @@ export async function replyStickerAudio({ sock, msg, from, sender = '', text = '
     if (!hasVisual && !hasAudio && !cleanText) {
         return await sock.sendMessage(from, {
             text: `🎧 *Reply Stiker Audio*
-> \`.rstaudio <sound>\` reply stiker/gambar/video
+> \`.rstaudio <sound meme / lagu>\` reply stiker/gambar/video (cari dari banyak website meme Indo & global)
 > \`.rstaudio tts <teks>\` pakai suara AI
 > \`.rstaudio\` lalu kirim audio atau stiker
 > \`.rstaudio batal\` batalkan sesi`
