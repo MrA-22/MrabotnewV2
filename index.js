@@ -3638,12 +3638,11 @@ async function startBot() {
                 (sock?.user?.id && areJidsSameUser(remoteJid, sock.user.id)) ||
                 (sock?.user?.lid && areJidsSameUser(remoteJid, sock.user.lid))
             )
-            if (!hasGroupStatus && msg.key?.fromMe && !(isExplicitFromMeCmd && isSelfChat)) continue
+            // Simpan sementara media sekali lihat (private, self-chat & grup, termasuk fromMe dari perangkat tertaut)
+            // agar .rvo tetap bisa membuka walau WhatsApp menghapus mediaKey di reply
+            cacheViewOnceMessage(sock, msg).catch(() => {})
 
-            // Simpan sementara media sekali lihat (private & grup) agar .rvo tetap bisa membuka walau WhatsApp menghapus mediaKey di reply
-            if (!msg.key?.fromMe) {
-                cacheViewOnceMessage(sock, msg).catch(() => {})
-            }
+            if (!hasGroupStatus && msg.key?.fromMe && !(isExplicitFromMeCmd && isSelfChat)) continue
 
             // Tangani Anti-Delete (REVOKE) & simpan sementara pesan grup bila fitur antidelete aktif
             if (remoteJid.endsWith('@g.us') && !msg.key?.fromMe) {
