@@ -61,6 +61,21 @@ import {
 import { play, downloaderCommand } from './downloader.js';
 import { lirik } from './lirik_ai.js';
 import { cekLinkCommand, shortLinkCommand, imgToPdfCommand } from './tools.js';
+import {
+    photoStudioMenuCommand,
+    hdPhotoCommand,
+    stylePhotoCommand,
+    polaroidPhotoCommand,
+    kolasePhotoCommand,
+    cropPhotoCommand,
+    rotatePhotoCommand,
+    flipPhotoCommand,
+    blurPhotoCommand,
+    compressPhotoCommand,
+    removeBgPhotoCommand,
+    infoPhotoCommand
+} from './photo.js';
+import { resolvePhotoStyleKey } from '../lib/photoStudio.js';
 import { extractUrlsFromText } from '../lib/steviaLinkGuard.js';
 import { isPdfSessionActive } from '../lib/steviaImgToPdf.js';
 import {
@@ -2070,6 +2085,65 @@ function parseBotToolIntent(rawBody = '', senderJid = '', quotedText = '', chatI
         return { tool: 'img2pdf', mode: 'build', title: cleanSearchTail(extra) };
     }
 
+    // 0d. Studio Foto & Edit AI (HD, Anime/Style, Polaroid, Kolase, Crop, Blur, Kompres, Hapus BG, Info Foto)
+    if (/^(?:tolong\s+|coba\s+|bantu\s+)?(?:fitur|menu|daftar|cara\s+edit)\s+foto\b/i.test(clean)) {
+        return { tool: 'photo_menu' };
+    }
+    if (/^(?:tolong\s+|coba\s+|bantu\s+)?(?:hd(?:in|kan)?|hdr(?:in|kan)?|remini(?:in|kan)?|upscale|jernih(?:in|kan)?|tajam(?:in|kan)?|perjelas|bagusin)\s+(?:foto|gambar|ini|dong|ya|nih)?/i.test(clean)
+        || /\b(?:hd\s*in|jernih(?:in|kan)|upscale|remini)\s+(?:foto|gambar)\b/i.test(clean)) {
+        const isHdr = /\b(?:hdr|ultra|tajam)\b/i.test(clean);
+        return { tool: 'photo_hd', mode: isHdr ? 'hdr' : 'hd', args: clean.split(/\s+/) };
+    }
+    if (/^(?:tolong\s+|coba\s+|bantu\s+)?(?:hapus|hilang(?:in|kan)?|buang|bersih(?:in|kan)?)\s+(?:bg|background|latar(?:\s+belakang)?)(?:\s+(?:foto|gambar|ini))?/i.test(clean)) {
+        return { tool: 'photo_rmbg' };
+    }
+    if (/^(?:tolong\s+|coba\s+|bantu\s+)?(?:bikin|buat|gabung(?:in|kan)?|satukan)\s+(?:kolase|collage|grid)(?:\s+(?:foto|gambar))?(?:\s+([\s\S]+))?$/i.test(clean)) {
+        const m = clean.match(/\b(1x2|2x1|2x2|horizontal|vertical|vertikal)\b/i);
+        return { tool: 'photo_kolase', args: m ? [m[1].toLowerCase()] : [] };
+    }
+    const polaroidMatch = clean.match(/^(?:tolong\s+|coba\s+|bantu\s+)?(?:bikin|buat(?:in|kan)?|jadi(?:in|kan)?|kasih)\s+(?:bingkai\s+|frame\s+)?polaroid(?:\s+([\s\S]+))?$/i);
+    if (polaroidMatch) {
+        return { tool: 'photo_polaroid', args: (polaroidMatch[1] || '').trim().split(/\s+/).filter(Boolean) };
+    }
+    const cropMatch = clean.match(/^(?:tolong\s+|coba\s+|bantu\s+)?(?:crop|potong)\s+(?:foto\s+)?(bulat|circle|lingkaran|square|1:1|4:5|16:9|9:16|3:4|4:3|story|ig)\b/i)
+        || clean.match(/^(?:tolong\s+|coba\s+)?(?:jadi(?:in|kan)?|ubah)\s+(?:foto\s+)?(bulat|lingkaran|kotak)\b/i);
+    if (cropMatch) {
+        return { tool: 'photo_crop', ratio: cropMatch[1].toLowerCase() };
+    }
+    if (/^(?:tolong\s+|coba\s+)?(?:cek|info|lihat|analisa)\s+(?:warna(?:\s+dominan)?|palet|palette|info|ukuran|resolusi)\s+(?:foto|gambar)\b/i.test(clean)) {
+        return { tool: 'photo_info' };
+    }
+    if (/^(?:tolong\s+|coba\s+)?(?:kompres|kecil(?:in|kan)|ringan(?:in|kan))\s+(?:ukuran\s+)?(?:foto|gambar)(?:\s+(\d+))?/i.test(clean)) {
+        const m = clean.match(/(\d{2,4})/);
+        return { tool: 'photo_compress', args: m ? [m[1]] : [] };
+    }
+    if (/^(?:tolong\s+|coba\s+)?(?:blur(?:in|kan)?|sensor(?:in|kan)?)\s+(?:foto|gambar)(?:\s+(\d+))?/i.test(clean)) {
+        const m = clean.match(/(\d{1,2})/);
+        return { tool: 'photo_blur', args: m ? [m[1]] : [] };
+    }
+    if (/^(?:tolong\s+|coba\s+)?(?:putar|rotate)\s+(?:foto|gambar)(?:\s+(90|180|270|kiri|kanan))?/i.test(clean)) {
+        const m = clean.match(/\b(90|180|270|kiri|kanan)\b/i);
+        return { tool: 'photo_rotate', args: m ? [m[1].toLowerCase()] : ['90'] };
+    }
+    if (/^(?:tolong\s+|coba\s+)?(?:flip|mirror|balik)\s+(?:foto|gambar)(?:\s+(h|v|horizontal|vertikal))?/i.test(clean)) {
+        const m = clean.match(/\b(h|v|horizontal|vertikal)\b/i);
+        return { tool: 'photo_flip', args: m ? [m[1].toLowerCase()] : ['h'] };
+    }
+    const styleIntentMatch = clean.match(/^(?:tolong\s+|coba\s+|bantu\s+)?(?:edit(?:in)?|ubah(?:in)?|jadi(?:in|kan)?|ganti|ubah\s+gaya|kasih\s+(?:efek|filter|style)|foto)\s+(?:foto\s+|gambar\s+)?(?:ini\s+)?(?:jadi\s+|ke\s+|style\s+|gaya\s+|efek\s+)?([a-z0-9-]+)(?:\s+(?:dong|ya|nih))?$/i);
+    if (styleIntentMatch) {
+        const maybeStyle = resolvePhotoStyleKey(styleIntentMatch[1]);
+        if (maybeStyle) {
+            return { tool: 'photo_style', style: maybeStyle.key };
+        }
+    }
+    for (const token of clean.toLowerCase().split(/\s+/)) {
+        if (/^(?:anime|ghibli|kartun|cartoon|sketsa|sketch|cyberpunk|vaporwave|watercolor|pixel|noir|glitch|vintage)$/.test(token)
+            && /\b(?:foto|gambar|ini|edit|ubah|jadi(?:in|kan)?|gaya|style)\b/i.test(clean)) {
+            const hit = resolvePhotoStyleKey(token);
+            if (hit) return { tool: 'photo_style', style: hit.key };
+        }
+    }
+
     // 0. Download media from pasted link or replied message:
     // "downloadin ini dong https://...", "tolong unduhin <url>", "download video ini" (reply)
     const hasDownloadVerb = /\b(?:download(?:in|kan)?|unduh(?:in|kan)?|simpan(?:in)?|save(?:in)?|sedot(?:in)?)\b/i.test(clean);
@@ -2276,6 +2350,54 @@ ${listBody}
         const movieData = await searchMoviesKeyless(intent.query, 4);
         await sock.sendMessage(from, { text: formatMoviesReply(intent.query, movieData) }, { quoted: msg });
         await sock.sendMessage(from, { react: { text: movieData.items.length ? '✅' : '🔎', key: msg.key } }).catch(() => {});
+        return true;
+    }
+    if (intent.tool === 'photo_menu') {
+        await photoStudioMenuCommand({ sock, msg, from });
+        return true;
+    }
+    if (intent.tool === 'photo_hd') {
+        await hdPhotoCommand({ sock, msg, from, cmd: intent.mode || 'hd', args: intent.args || [], unwrappedMsg });
+        return true;
+    }
+    if (intent.tool === 'photo_style') {
+        await stylePhotoCommand({ sock, msg, from, cmd: 'editfoto', args: [intent.style || 'anime'], unwrappedMsg });
+        return true;
+    }
+    if (intent.tool === 'photo_polaroid') {
+        await polaroidPhotoCommand({ sock, msg, from, args: intent.args || [], unwrappedMsg });
+        return true;
+    }
+    if (intent.tool === 'photo_kolase') {
+        await kolasePhotoCommand({ sock, msg, from, args: intent.args || [], unwrappedMsg });
+        return true;
+    }
+    if (intent.tool === 'photo_crop') {
+        await cropPhotoCommand({ sock, msg, from, cmd: 'crop', args: [intent.ratio || '1:1'], unwrappedMsg });
+        return true;
+    }
+    if (intent.tool === 'photo_rmbg') {
+        await removeBgPhotoCommand({ sock, msg, from, unwrappedMsg });
+        return true;
+    }
+    if (intent.tool === 'photo_info') {
+        await infoPhotoCommand({ sock, msg, from, unwrappedMsg });
+        return true;
+    }
+    if (intent.tool === 'photo_compress') {
+        await compressPhotoCommand({ sock, msg, from, args: intent.args || [], unwrappedMsg });
+        return true;
+    }
+    if (intent.tool === 'photo_blur') {
+        await blurPhotoCommand({ sock, msg, from, args: intent.args || [], unwrappedMsg });
+        return true;
+    }
+    if (intent.tool === 'photo_rotate') {
+        await rotatePhotoCommand({ sock, msg, from, args: intent.args || ['90'], unwrappedMsg });
+        return true;
+    }
+    if (intent.tool === 'photo_flip') {
+        await flipPhotoCommand({ sock, msg, from, args: intent.args || ['h'], unwrappedMsg });
         return true;
     }
     return false;

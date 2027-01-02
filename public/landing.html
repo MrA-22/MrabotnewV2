@@ -516,6 +516,7 @@
             <button type="button" data-cat="ALL" onclick="filterByCategory('ALL')" class="cmd-cat-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 bg-[#0F766E] text-white">Semua</button>
             <button type="button" data-cat="AI & Suara" onclick="filterByCategory('AI & Suara')" class="cmd-cat-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">AI &amp; Suara</button>
             <button type="button" data-cat="Stiker" onclick="filterByCategory('Stiker')" class="cmd-cat-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">Stiker</button>
+            <button type="button" data-cat="Foto & Edit" onclick="filterByCategory('Foto & Edit')" class="cmd-cat-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">Foto &amp; Edit</button>
             <button type="button" data-cat="Ekonomi" onclick="filterByCategory('Ekonomi')" class="cmd-cat-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">Ekonomi</button>
             <button type="button" data-cat="Game" onclick="filterByCategory('Game')" class="cmd-cat-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">Game</button>
             <button type="button" data-cat="Bucin" onclick="filterByCategory('Bucin')" class="cmd-cat-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">Bucin</button>
@@ -588,6 +589,12 @@
       { cmd: '.rstaudio <nama sound>', copy: '.rstaudio ', cat: 'Stiker', desc: 'Gabungkan gambar atau stiker dengan sound meme pilihan' },
       { cmd: '.qc <teks / reply>', copy: '.qc ', cat: 'Stiker', desc: 'Buat stiker gelembung Quote Chat WA dengan foto profil pengirim' },
       { cmd: '.qr <link / teks>', copy: '.qr ', cat: 'AI & Suara', desc: 'Buat gambar QR Code instan siap pindai dari link atau teks' },
+      { cmd: '.hd / .hdr / .remini', copy: '.hd', cat: 'Foto & Edit', desc: 'Jernihkan foto buram & tingkatkan resolusi 2x–3x HD secara instan' },
+      { cmd: '.toanime / .editfoto <style>', copy: '.toanime', cat: 'Foto & Edit', desc: 'Edit foto ke gaya Anime 2D, Ghibli, Kartun, Sketsa, Cyberpunk, Vintage, Pixel & Glitch' },
+      { cmd: '.polaroid [caption]', copy: '.polaroid ', cat: 'Foto & Edit', desc: 'Buat bingkai Polaroid studio lengkap dengan tanggal & caption kustom' },
+      { cmd: '.kolase / .grid', copy: '.kolase', cat: 'Foto & Edit', desc: 'Gabungkan 2 hingga 6 foto menjadi kolase grid rapi otomatis' },
+      { cmd: '.crop / .bulat / .hapusbg', copy: '.crop 1:1', cat: 'Foto & Edit', desc: 'Potong rasio / lingkaran PNG transparan & hapus latar belakang polos' },
+      { cmd: '.kompres / .resize / .infofoto', copy: '.kompres ', cat: 'Foto & Edit', desc: 'Perkecil ukuran KB, ubah dimensi piksel, watermark & cek palet warna dominan' },
       { cmd: '!daftar Nama | Umur', copy: '!daftar ', cat: 'Ekonomi', desc: 'Daftar akun user dan langsung dapat modal saldo Rp 500.000' },
       { cmd: '.profil', copy: '.profil', cat: 'Ekonomi', desc: 'Kartu profil PNG lengkap dengan level, XP, saldo, dan limit' },
       { cmd: '!daily', copy: '!daily', cat: 'Ekonomi', desc: 'Klaim saldo harian beruntun (streak) dengan bonus bertingkat' },

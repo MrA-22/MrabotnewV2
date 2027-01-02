@@ -134,6 +134,7 @@ Hai, *${safeName}* ✨
 
 *Daftar Menu*
 > \`.allmenu\` semua fitur lengkap
+> \`.foto\` studio foto HD & edit style anime dll
 > \`.menustiker\` stiker & stiker suara
 > \`.tutorial\` panduan penggunaan
 > \`.profil\` kartu profil & XP
@@ -164,6 +165,7 @@ Hai, *${safeName}* ✨
                                                 title: "🌸 Menu Utama",
                                                 rows: [
                                                         { title: "📜 All Menu", description: "Lihat semua perintah lengkap", id: ".allmenu" },
+                                                        { title: "📸 Studio Foto & Edit", description: "HD foto, anime style, polaroid, kolase & alat foto", id: ".foto" },
                                                         { title: "🎨 Menu Stiker", description: "Stiker foto, teks, emoji & audio", id: ".menustiker" },
                                                         { title: "📖 Panduan", description: `Tutorial cara pakai fitur ${botName}`, id: ".tutorial" },
                                                         { title: "🪪 Profil Saya", description: "Kartu profil, saldo & XP", id: ".profil" },
@@ -331,6 +333,17 @@ Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
 > \`.qr <link/teks>\` buat QR Code instan
 > \`.img2pdf\` · \`${botCall} jadiin pdf\` gabung foto → PDF
 
+*Studio Foto & Edit AI*
+> \`.foto\` daftar lengkap studio & gaya foto
+> \`.hd\` / \`.hdr\` / \`.remini\` jernihkan & HD-in foto 2x–3x
+> \`.toanime\` / \`.toghibli\` / \`.tokartun\` / \`.sketsa\` edit style foto
+> \`.editfoto <gaya>\` anime, cyberpunk, watercolor, vintage, noir, pixel, glitch
+> \`.polaroid [caption]\` bingkai polaroid estetis (\`--gelap\`)
+> \`.kolase\` / \`.grid\` gabung 2–6 foto jadi kolase
+> \`.crop <rasio>\` · \`.bulat\` potong foto (\`1:1\`, \`4:5\`, \`16:9\`, \`9:16\`, PNG bulat)
+> \`.rotate <90|180|270>\` · \`.flip\` · \`.blur\` · \`.wm <teks>\`
+> \`.kompres [kb]\` · \`.resize <LxT>\` · \`.hapusbg\` · \`.infofoto\`
+
 *Stiker*
 > \`.stkr\` · \`.toimg\` gambar ↔ stiker
 > \`.qc <teks/reply>\` stiker gelembung Quote Chat WA
@@ -419,6 +432,11 @@ Cara singkat pakai semua fitur ✨
 > \`${botCall} short link ini\` · \`.short <link>\`
 > \`.ceklink <link>\` + auto-cek link random di grup
 > \`${botCall} jadiin pdf\` · \`.img2pdf\` gabung foto → PDF
+
+*Studio Foto & Edit AI*
+> \`.hd\` / \`.hdr\` reply/kirim foto untuk dijernihkan & diperbesar HD
+> \`.toanime\` / \`.editfoto <gaya>\` ubah foto ke gaya anime, kartun, sketsa, cyberpunk dll
+> \`.polaroid [caption]\` · \`.kolase\` · \`.hapusbg\` · \`.infofoto\` · \`.foto\`
 
 *Stiker & Audio*
 > \`.stkr\` reply foto/video → stiker · \`.toimg\` → PNG

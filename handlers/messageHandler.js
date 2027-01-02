@@ -48,6 +48,22 @@ import {
 import { handleQuickQuizCommand, handleQuickQuizAnswer } from '../lib/quickQuizzes.js';
 import { handleMenfessCommand, handleIncomingMenfessReply } from '../lib/menfess.js';
 import { stickerFromImage, stickerFromText, doodleStickerFromText, memeSticker, stickerAnimasi, stickerReply, toImg, stikerAudio, stikerMusik, replyStickerAudio, handlePendingRstAudio, cekLinkCommand, shortLinkCommand, imgToPdfCommand, qrCodeCommand, quoteChatStickerCommand } from '../commands/tools.js'
+import {
+    photoStudioMenuCommand,
+    hdPhotoCommand,
+    stylePhotoCommand,
+    polaroidPhotoCommand,
+    kolasePhotoCommand,
+    cropPhotoCommand,
+    rotatePhotoCommand,
+    flipPhotoCommand,
+    blurPhotoCommand,
+    compressPhotoCommand,
+    resizePhotoCommand,
+    watermarkPhotoCommand,
+    removeBgPhotoCommand,
+    infoPhotoCommand
+} from '../commands/photo.js'
 import { vidsCommand } from "../commands/vids.js";
 import { handleGroupFeatures, groupTagHandler, handlePendingCardReply } from '../commands/fiturgrup.js';
 import { handleVerificationMessage } from '../lib/groupModeration.js';
@@ -445,7 +461,7 @@ export default async function messageHandler(m, sock, botContext = null) {
         }
     }
 
-    const customBotSlug = (botIdentity.isCustomName && botIdentity.triggerSlug && !['menu', 'allmenu', 'tutorial', 'owner', 'adminmenu', 'play', 'media', 'gam', 'vid', 'vids', 'apk', 'lirik', 'cuaca', 'stkr', 's', 'sticker', 'toimg', 'profil', 'daftar', 'slot', 'bom', 'mancing', 'jadibot', 'stopbot', 'delbot', 'statusbot', 'cekbot'].includes(botIdentity.triggerSlug))
+    const customBotSlug = (botIdentity.isCustomName && botIdentity.triggerSlug && !['menu', 'allmenu', 'tutorial', 'owner', 'adminmenu', 'play', 'media', 'gam', 'vid', 'vids', 'apk', 'lirik', 'cuaca', 'stkr', 's', 'sticker', 'toimg', 'profil', 'daftar', 'slot', 'bom', 'mancing', 'jadibot', 'stopbot', 'delbot', 'statusbot', 'cekbot', 'foto', 'menufoto', 'hd', 'hdr', 'remini', 'upscale', 'jernih', 'toanime', 'editfoto', 'polaroid', 'kolase', 'crop', 'bulat', 'hapusbg', 'infofoto'].includes(botIdentity.triggerSlug))
         ? botIdentity.triggerSlug
         : '';
     const isCustomBotCmd = Boolean(customBotSlug && (cmd === customBotSlug || cmd === `${customBotSlug}vn`));
@@ -471,7 +487,7 @@ export default async function messageHandler(m, sock, botContext = null) {
             await sendTemperReply({ sock, msg, from, temper: burst });
             if (burst.block) return;
         }
-        const heavyCmds = ["media", "play", "gam", "vid", "vids", "apk", "lirik", "cuaca", "stiker", "s", "sticker", "strss", "strssvid", "strssvideo", "strssgif", "strsshijau", "strsshitam", "strsscute", "strsscutevid", "stkcute", "stkcutevid", "strssdoodle", "strssbadas", "strssbadasvid", "stkbadas", "stkbadasvid", "badas", "badasvid", "stmm", "stnim", "stkrnim", "toimg"];
+        const heavyCmds = ["media", "play", "gam", "vid", "vids", "apk", "lirik", "cuaca", "stiker", "s", "sticker", "strss", "strssvid", "strssvideo", "strssgif", "strsshijau", "strsshitam", "strsscute", "strsscutevid", "stkcute", "stkcutevid", "strssdoodle", "strssbadas", "strssbadasvid", "stkbadas", "stkbadasvid", "badas", "badasvid", "stmm", "stnim", "stkrnim", "toimg", "hd", "hdr", "remini", "upscale", "jernih", "toanime", "animefoto", "jadianime", "toghibli", "tokartun", "kartun", "sketsa", "sketch", "lukisan", "watercolor", "cyberpunk", "neon", "vintage", "retro", "sepia", "noir", "bw", "pixel", "glitch", "vaporwave", "editfoto", "stylefoto", "efekfoto", "filterfoto", "polaroid", "frame", "kolase", "grid", "crop", "bulat", "kompres", "compress", "resize", "wm", "watermark", "hapusbg", "nobg", "rmbg", "infofoto", "palette"];
         if (heavyCmds.includes(cmd)) {
             const activeTask = getUserActiveTask(from, senderJid);
             if (activeTask && cmd !== "media" && cmd !== "play") {
@@ -814,6 +830,70 @@ export default async function messageHandler(m, sock, botContext = null) {
     if (["img2pdf", "topdf", "fotopdf"].includes(cmd) || (cmd === "selesai" && isPdfSessionActive(from, senderJid))) {
         if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
         return await imgToPdfCommand({ sock, msg, from, sender, text, unwrappedMsg });
+    }
+
+    // STUDIO FOTO: HD, EDIT STYLE ANIME DLL & UTILITAS FOTO
+    if (["foto", "menufoto", "photostudio"].includes(cmd)) {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
+        return await photoStudioMenuCommand({ sock, msg, from });
+    }
+    if (["hd", "hdr", "remini", "upscale", "jernih", "jernihkan"].includes(cmd)) {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
+        return await hdPhotoCommand({ sock, msg, from, cmd, args, unwrappedMsg });
+    }
+    if ([
+        "editfoto", "stylefoto", "efekfoto", "filterfoto",
+        "toanime", "animefoto", "jadianime", "toghibli", "tokartun", "jadikartun", "kartun",
+        "sketsa", "sketch", "tosketch", "lukisan", "watercolor", "catair",
+        "cyberpunk", "neon", "vintage", "retro", "sepia", "noir", "bw", "hitamputih",
+        "pixel", "8bit", "glitch", "vaporwave", "warm", "cool"
+    ].includes(cmd)) {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
+        return await stylePhotoCommand({ sock, msg, from, cmd, args, unwrappedMsg });
+    }
+    if (["polaroid", "frame", "bingkai"].includes(cmd)) {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
+        return await polaroidPhotoCommand({ sock, msg, from, args, unwrappedMsg });
+    }
+    if (["kolase", "collage", "grid"].includes(cmd)) {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
+        return await kolasePhotoCommand({ sock, msg, from, args, unwrappedMsg });
+    }
+    if (["crop", "square", "bulat", "circle", "lingkaran"].includes(cmd)) {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
+        return await cropPhotoCommand({ sock, msg, from, cmd, args, unwrappedMsg });
+    }
+    if (["rotate", "putar"].includes(cmd)) {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
+        return await rotatePhotoCommand({ sock, msg, from, args, unwrappedMsg });
+    }
+    if (["flip", "mirror"].includes(cmd)) {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
+        return await flipPhotoCommand({ sock, msg, from, args, unwrappedMsg });
+    }
+    if (["blur", "sensor"].includes(cmd)) {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
+        return await blurPhotoCommand({ sock, msg, from, args, unwrappedMsg });
+    }
+    if (["kompres", "compress"].includes(cmd)) {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
+        return await compressPhotoCommand({ sock, msg, from, args, unwrappedMsg });
+    }
+    if (cmd === "resize") {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
+        return await resizePhotoCommand({ sock, msg, from, args, unwrappedMsg });
+    }
+    if (["wm", "watermark"].includes(cmd)) {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
+        return await watermarkPhotoCommand({ sock, msg, from, args, unwrappedMsg });
+    }
+    if (["hapusbg", "nobg", "rmbg", "removebg"].includes(cmd)) {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
+        return await removeBgPhotoCommand({ sock, msg, from, unwrappedMsg });
+    }
+    if (["infofoto", "palette", "cekfoto", "warnawarna"].includes(cmd)) {
+        if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
+        return await infoPhotoCommand({ sock, msg, from, unwrappedMsg });
     }
 
     // COMMAND AI (STEVIA / CUSTOM BOT NAME)
