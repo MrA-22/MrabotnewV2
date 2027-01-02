@@ -57,6 +57,8 @@ import {
 } from './lib/steviaChannelAutoPost.js'
 import { startGroupAutoScheduleScheduler, recordRecentGroupJoin } from './lib/groupModeration.js'
 import { sendGroupJoinIntroVn, STEVIA_MOOD_PRESETS, ALL_PRIVATE_CHATS_KEY, getChatAiPrefs, updateChatAiPrefs, loadAiChatConfig, handleIncomingCallReject } from './commands/ai.js'
+import { recordIncomingMessage, recordOutgoingMessage, getTrafficStats24h } from './lib/trafficStats.js'
+import { isUserRegistered } from './moduls/user.js'
 import {
     getOwnerAuthStatus,
     createSessionToken,
@@ -945,26 +947,80 @@ function extractHostnameSafe(rawUrl) {
 
 const PUBLIC_USER_DASH_URL = String(process.env.PUBLIC_DASHBOARD_URL || "").trim().replace(/\/+$/, "");
 const PUBLIC_OWNER_DASH_URL = String(process.env.OWNER_DASHBOARD_URL || "").trim().replace(/\/+$/, "");
+const PUBLIC_LANDING_URL = String(process.env.LANDING_URL || "").trim().replace(/\/+$/, "");
 const USER_DASH_HOST = extractHostnameSafe(PUBLIC_USER_DASH_URL);
 const OWNER_DASH_HOST = extractHostnameSafe(PUBLIC_OWNER_DASH_URL);
+const LANDING_HOST = extractHostnameSafe(PUBLIC_LANDING_URL);
+
+function getRequestHost(req) {
+    const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || req.hostname || "");
+    return rawHost.split(",")[0].split(":")[0].trim().toLowerCase();
+}
+
+function getRequestProto(req) {
+    const rawProto = String(req.headers["x-forwarded-proto"] || req.protocol || "https");
+    return rawProto.split(",")[0].trim().toLowerCase() === "http" ? "http" : "https";
+}
+
+function getDomainRole(req) {
+    const reqHost = getRequestHost(req);
+    if (!reqHost) return "default";
+    if (USER_DASH_HOST && reqHost === USER_DASH_HOST && USER_DASH_HOST !== OWNER_DASH_HOST && USER_DASH_HOST !== LANDING_HOST) {
+        return "user";
+    }
+    if (OWNER_DASH_HOST && reqHost === OWNER_DASH_HOST && OWNER_DASH_HOST !== LANDING_HOST) {
+        return "owner";
+    }
+    if (LANDING_HOST && reqHost === LANDING_HOST) {
+        return "landing";
+    }
+    if (/^usermrabot\./i.test(reqHost)) return "user";
+    if (/^ownermrabot\./i.test(reqHost)) return "owner";
+    if (/^mrabot\./i.test(reqHost)) return "landing";
+    return "default";
+}
 
 function isUserDomainRequest(req) {
-    if (!USER_DASH_HOST) return false;
-    if (OWNER_DASH_HOST && USER_DASH_HOST === OWNER_DASH_HOST) return false;
-    const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || req.hostname || "");
-    const reqHost = rawHost.split(",")[0].split(":")[0].trim().toLowerCase();
-    return reqHost === USER_DASH_HOST;
+    return getDomainRole(req) === "user";
+}
+
+function isOwnerDomainRequest(req) {
+    return getDomainRole(req) === "owner";
+}
+
+function resolvePortalUrls(req) {
+    const reqHost = getRequestHost(req);
+    const reqProto = getRequestProto(req);
+    const subMatch = reqHost.match(/^(?:usermrabot|ownermrabot|mrabot)\.(.+)$/i);
+    const baseDomain = subMatch ? subMatch[1] : "";
+
+    const landingUrl = PUBLIC_LANDING_URL || (baseDomain ? `${reqProto}://mrabot.${baseDomain}` : "/");
+    const userDashboardUrl = PUBLIC_USER_DASH_URL
+        ? ((PUBLIC_OWNER_DASH_URL && PUBLIC_OWNER_DASH_URL.toLowerCase() === PUBLIC_USER_DASH_URL.toLowerCase())
+            ? `${PUBLIC_USER_DASH_URL}/user`
+            : PUBLIC_USER_DASH_URL)
+        : (baseDomain ? `${reqProto}://usermrabot.${baseDomain}` : "/user");
+    const ownerDashboardUrl = PUBLIC_OWNER_DASH_URL || (baseDomain ? `${reqProto}://ownermrabot.${baseDomain}` : "/owner");
+
+    return { landingUrl, userDashboardUrl, ownerDashboardUrl, reqHost, role: getDomainRole(req) };
 }
 
 app.use(express.json({ limit: '6mb' }));
-// Prevent direct static access to index.html on the dedicated user domain
+// Prevent direct static access to index.html on the dedicated user or landing domains
 app.use((req, res, next) => {
-    if (isUserDomainRequest(req) && (req.path === "/index.html" || req.path === "/qr" || req.path === "/get-qr")) {
+    const role = getDomainRole(req);
+    if (role === "user" && (req.path === "/index.html" || req.path === "/owner" || req.path === "/console" || req.path === "/qr" || req.path === "/get-qr")) {
         const userHtml = path.resolve("public", "user.html");
-        if (req.path === "/index.html" && fs.existsSync(userHtml)) {
+        if ((req.path === "/index.html" || req.path === "/owner" || req.path === "/console") && fs.existsSync(userHtml)) {
             return res.sendFile(userHtml);
         }
         return res.status(403).send("Halaman ini hanya tersedia untuk Owner.");
+    }
+    if (role === "landing" && req.path === "/index.html") {
+        const { ownerDashboardUrl } = resolvePortalUrls(req);
+        if (/^https?:\/\//i.test(ownerDashboardUrl)) {
+            return res.redirect(302, ownerDashboardUrl);
+        }
     }
     return next();
 });
@@ -1012,17 +1068,28 @@ const BOT_COMMANDS_CATALOG = [
     { cmd: "!apk <nama aplikasi>", cat: "Downloader", desc: "Unduh file APK Android" },
     { cmd: "!daftar <Nama> | <Umur>", cat: "Profil & Saldo", desc: "Daftar akun bot & bonus saldo Rp 500.000" },
     { cmd: ".profil", cat: "Profil & Saldo", desc: "Tampilkan kartu profil visual (Level, Saldo, Limit, XP)" },
+    { cmd: "!daily", cat: "Profil & Saldo", desc: "Klaim saldo harian beruntun (streak) hingga bonus besar" },
+    { cmd: "!misi / !misi klaim", cat: "Profil & Saldo", desc: "Selesaikan misi harian & klaim hadiah tambahan" },
+    { cmd: "!top [saldo|xp|streak|ikan|pasangan]", cat: "Profil & Saldo", desc: "Leaderboard visual PNG member & pasangan terbaik" },
+    { cmd: "!toko / !beli <no>", cat: "Profil & Saldo", desc: "Beli tema & stiker eksklusif untuk Studio Profil Card" },
+    { cmd: "!gacha [sultan] [jumlah]", cat: "Profil & Saldo", desc: "Buka kotak kejutan berhadiah saldo, XP, limit, ikan & item" },
+    { cmd: "!tfsaldo @user <jumlah>", cat: "Profil & Saldo", desc: "Transfer saldo ke user lain (mendukung 50k, 100rb, 1jt)" },
     { cmd: "!lmclaim", cat: "Profil & Saldo", desc: "Klaim +10 limit media harian" },
     { cmd: "!tflimit @user <jumlah>", cat: "Profil & Saldo", desc: "Transfer limit media ke pengguna lain" },
     { cmd: "!comblang", cat: "Bucin", desc: "Cari pasangan acak sesama anggota grup" },
     { cmd: "!pacaran yuk @user", cat: "Bucin", desc: "Ajak pengguna lain berpasangan di bot" },
+    { cmd: "!pasangan", cat: "Bucin", desc: "Lihat Couple Card PNG, hari bersama & level cinta" },
+    { cmd: "!kado [nama]", cat: "Bucin", desc: "Kirim hadiah ke pasangan untuk menaikkan level cinta" },
+    { cmd: "!anniv", cat: "Bucin", desc: "Cek milestone & klaim bonus anniversary pasangan" },
     { cmd: "!putus yuk @user", cat: "Bucin", desc: "Akhiri status berpasangan" },
     { cmd: "!tebaklagu", cat: "Game", desc: "Tebak judul lagu dari cuplikan audio" },
     { cmd: "!tebakgambar", cat: "Game", desc: "Tebak objek dari gambar" },
     { cmd: "!sambungkata", cat: "Game", desc: "Susun kata berantai bersama member grup" },
-    { cmd: "!mancing", cat: "Game", desc: "Memancing ikan untuk mendapatkan saldo & XP" },
-    { cmd: "!slot", cat: "Game", desc: "Permainan mesin slot saldo" },
-    { cmd: "!bom", cat: "Game", desc: "Tantangan bom keberuntungan" },
+    { cmd: "!mancing", cat: "Game", desc: "Memancing ikan umum hingga mitik ke tas & akuarium" },
+    { cmd: "!tokopancing / !upgradejoran / !beliumpan", cat: "Game", desc: "Upgrade joran & beli umpan untuk peluang ikan langka" },
+    { cmd: "!tas / !akuarium / !jualikan", cat: "Game", desc: "Kelola koleksi ikan di tas, akuarium, atau jual jadi saldo" },
+    { cmd: "!rob @user / !duel @user <taruhan>", cat: "Game", desc: "Aksi rampok berhadiah atau tantang duel taruhan saldo" },
+    { cmd: "!slot / !bom / !kocok", cat: "Game", desc: "Permainan mini game cepat berhadiah saldo" },
     { cmd: "!fam100", cat: "Game", desc: "Kuis Family 100 grup" },
     { cmd: "!truth / !dare", cat: "Game", desc: "Kartu pertanyaan jujur atau tantangan" },
     { cmd: "!tagall [pesan]", cat: "Admin Grup", desc: "Mention seluruh anggota grup (maks 5x/hari)" },
@@ -1081,29 +1148,113 @@ app.get("/health", (req, res) => {
     });
 });
 
-// DASHBOARD ROOT (HOST-AWARE: USER DOMAIN -> user.html, OWNER/DEFAULT -> index.html)
+// ROOT ROUTE (HOST-AWARE: usermrabot -> user.html, ownermrabot -> index.html, mrabot/default -> landing.html)
 app.get("/", (req, res) => {
-    if (isUserDomainRequest(req)) {
+    const role = getDomainRole(req);
+    if (role === "user") {
         const userHtml = path.resolve("public", "user.html");
         if (fs.existsSync(userHtml)) {
             return res.sendFile(userHtml);
         }
         return res.status(404).send("Halaman dashboard user belum tersedia.");
     }
-    const htmlPath = path.resolve("public", "index.html");
-    if (fs.existsSync(htmlPath)) {
-        return res.sendFile(htmlPath);
+    if (role === "owner") {
+        const ownerHtml = path.resolve("public", "index.html");
+        if (fs.existsSync(ownerHtml)) {
+            return res.sendFile(ownerHtml);
+        }
+        return res.status(404).send("Halaman Console Owner belum tersedia.");
+    }
+    const landingPath = path.resolve("public", "landing.html");
+    if (fs.existsSync(landingPath)) {
+        return res.sendFile(landingPath);
+    }
+    const fallbackIndex = path.resolve("public", "index.html");
+    if (fs.existsSync(fallbackIndex)) {
+        return res.sendFile(fallbackIndex);
     }
     res.send("✅ Stevia API RUNNING 🚀");
 });
 
-// DEDICATED USER DASHBOARD
+// DEDICATED OWNER CONSOLE (redirects to ownermrabot on dedicated landing host, serves directly on owner/default)
+app.get(["/owner", "/console"], (req, res) => {
+    const role = getDomainRole(req);
+    if (role === "user") {
+        const userHtml = path.resolve("public", "user.html");
+        if (fs.existsSync(userHtml)) {
+            return res.sendFile(userHtml);
+        }
+        return res.status(403).send("Halaman ini hanya tersedia untuk Owner.");
+    }
+    if (role === "landing") {
+        const { ownerDashboardUrl } = resolvePortalUrls(req);
+        if (/^https?:\/\//i.test(ownerDashboardUrl) && extractHostnameSafe(ownerDashboardUrl) !== getRequestHost(req)) {
+            return res.redirect(302, ownerDashboardUrl);
+        }
+    }
+    const htmlPath = path.resolve("public", "index.html");
+    if (fs.existsSync(htmlPath)) {
+        return res.sendFile(htmlPath);
+    }
+    res.status(404).send("Halaman Console Owner belum tersedia.");
+});
+
+// DEDICATED USER DASHBOARD (redirects to usermrabot on dedicated landing/owner host, serves directly on user/default)
 app.get("/user", (req, res) => {
+    const role = getDomainRole(req);
+    if (role === "landing" || role === "owner") {
+        const { userDashboardUrl } = resolvePortalUrls(req);
+        if (/^https?:\/\//i.test(userDashboardUrl) && extractHostnameSafe(userDashboardUrl) !== getRequestHost(req)) {
+            return res.redirect(302, userDashboardUrl);
+        }
+    }
     const htmlPath = path.resolve("public", "user.html");
     if (fs.existsSync(htmlPath)) {
         return res.sendFile(htmlPath);
     }
     res.status(404).send("Halaman dashboard user belum tersedia.");
+});
+
+// PUBLIC STATS API FOR LANDING PAGE
+app.get("/api/public/stats", async (req, res) => {
+    try {
+        const stats = readJsonSafe("./bot_stats.json", { groups: 0, users: 0 });
+        const groups = readJsonSafe("./group_list.json", []);
+        const userDB = getAllUserData();
+        const registeredUsers = Object.values(userDB).filter((u) => isUserRegistered(u)).length;
+        const multiSummary = getMultiBotSummary();
+        const traffic = getTrafficStats24h();
+
+        const totalGroups = Array.isArray(groups) && groups.length > 0 ? groups.length : (stats.groups || 0);
+        const totalUsers = Array.isArray(groups) && groups.length > 0
+            ? groups.reduce((acc, g) => acc + (Number(g.size) || 0), 0)
+            : (stats.users || 0);
+
+        const rawBotNum = sock?.user?.id ? String(sock.user.id).split(":")[0].replace(/\D/g, "") : "";
+        const { landingUrl, userDashboardUrl, ownerDashboardUrl } = resolvePortalUrls(req);
+
+        return res.json({
+            ok: true,
+            botName: "Stevia",
+            botActive: Boolean(global.BOT_ACTIVE),
+            whatsappConnected: Boolean(sock?.user),
+            botNumber: rawBotNum || null,
+            channelUrl: getSteviaChannelUrl(),
+            uptimeSeconds: Math.floor(process.uptime()),
+            totalGroups,
+            totalUsers,
+            registeredUsers,
+            activeMultiBots: Number(multiSummary?.connected || 0),
+            totalMultiBots: Number(multiSummary?.total || 0),
+            commandCount: BOT_COMMANDS_CATALOG.length,
+            landingUrl,
+            userDashboardUrl,
+            ownerDashboardUrl,
+            traffic
+        });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: "Gagal memuat statistik publik." });
+    }
 });
 
 // ======================
@@ -1145,15 +1296,15 @@ function requireUserAuth(req, res, next) {
 app.get("/api/auth/status", (req, res) => {
     const sess = verifySessionFromRequest(req);
     const onUserDomain = isUserDomainRequest(req);
-    const resolvedUserDashUrl = PUBLIC_USER_DASH_URL
-        ? ((PUBLIC_OWNER_DASH_URL && PUBLIC_OWNER_DASH_URL.toLowerCase() === PUBLIC_USER_DASH_URL.toLowerCase())
-            ? `${PUBLIC_USER_DASH_URL}/user`
-            : PUBLIC_USER_DASH_URL)
-        : "/user";
+    const onOwnerDomain = isOwnerDomainRequest(req);
+    const { landingUrl, userDashboardUrl, ownerDashboardUrl } = resolvePortalUrls(req);
     res.json({
         ok: true,
         isUserDomain: onUserDomain,
-        userDashboardUrl: resolvedUserDashUrl,
+        isOwnerDomain: onOwnerDomain,
+        landingUrl,
+        userDashboardUrl,
+        ownerDashboardUrl,
         owner: onUserDomain ? { envControlled: true, hasPassword: true, needsSetup: false } : getOwnerAuthStatus(),
         authenticated: Boolean(sess),
         role: sess?.role || null,
@@ -2878,6 +3029,12 @@ async function startBot() {
                 return message
             }
         });
+        const rawSendMessage = currentSock.sendMessage.bind(currentSock);
+        currentSock.sendMessage = async (...args) => {
+            const res = await rawSendMessage(...args);
+            try { recordOutgoingMessage(1); } catch {}
+            return res;
+        };
         sock = currentSock;
         isStartingBot = false;
 
@@ -3310,6 +3467,10 @@ async function startBot() {
             )
 
             if (!hasGroupStatus && msg.key?.fromMe && !msg.message?.conversation) continue
+
+            if (!msg.key?.fromMe) {
+                try { recordIncomingMessage(1) } catch {}
+            }
 
             queue.push(msg)
         }

@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="id" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stevia — Bot WhatsApp AI Lokal &amp; Multi-Fitur</title>
+  <meta name="description" content="Bot WhatsApp serbaguna dengan Stevia AI lokal, balasan voice note ekspresif, stiker bersuara &amp; musik, ekonomi game RPG, Couple Card, moderasi grup, dan Multi-Bot pribadi." />
+  <meta property="og:title" content="Stevia — Bot WhatsApp AI Lokal &amp; Multi-Fitur" />
+  <meta property="og:description" content="Bot WhatsApp serbaguna dengan Stevia AI lokal, voice note ekspresif, stiker bersuara, game ekonomi, Couple Card, dan Multi-Bot pribadi." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Bricolage Grotesque"', 'system-ui', 'sans-serif'],
+            sans: ['"Manrope"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      font-family: 'Manrope', system-ui, sans-serif;
+      background-color: #16181A;
+      color: #F4F4F5;
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+      background-size: 36px 36px;
+      background-attachment: fixed;
+    }
+    h1, h2, h3, .font-display {
+      font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    input::placeholder { color: #71717A; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #141618; }
+    ::-webkit-scrollbar-thumb { background: #2D3238; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3F454C; }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#16181A] text-[#F4F4F5] antialiased flex flex-col">
+
+  <!-- Toast Notice -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none" aria-live="polite"></div>
+
+  <!-- 3-Zone Sticky Top Navigation -->
+  <header class="sticky top-0 z-30 h-16 bg-[#141618]/90 backdrop-blur-md border-b border-[#272A2E]">
+    <div class="max-w-[1160px] mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
+      <!-- Zone 1: Clean single-element wordmark -->
+      <a href="/" class="font-display text-xl font-bold tracking-tight text-[#F4F4F5] whitespace-nowrap shrink-0">
+        Stevia
+      </a>
+
+      <!-- Zone 2: 5 concise single-line nav links -->
+      <nav class="hidden md:flex items-center gap-7 text-sm font-medium text-[#A1A1AA]" aria-label="Navigasi utama">
+        <a href="#fitur" class="hover:text-[#F4F4F5] transition-colors whitespace-nowrap shrink-0">Fitur</a>
+        <a href="#kategori" class="hover:text-[#F4F4F5] transition-colors whitespace-nowrap shrink-0">Kategori</a>
+        <a href="#cara" class="hover:text-[#F4F4F5] transition-colors whitespace-nowrap shrink-0">Cara Pakai</a>
+        <a href="#saluran" class="hover:text-[#F4F4F5] transition-colors whitespace-nowrap shrink-0">Saluran</a>
+        <a href="#perintah" class="hover:text-[#F4F4F5] transition-colors whitespace-nowrap shrink-0">Perintah</a>
+      </nav>
+
+      <!-- Zone 3: 1 primary action -->
+      <div class="flex items-center shrink-0">
+        <a id="navDashboardBtn" href="/user" class="px-4 py-2 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg transition-colors whitespace-nowrap shrink-0">
+          Buat Bot
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1">
+
+    <!-- HERO SECTION -->
+    <section class="border-b border-[#272A2E] py-12 sm:py-16 lg:py-20">
+      <div class="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-10">
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
+          <!-- Left Copy Column -->
+          <div class="lg:col-span-7 flex flex-col justify-center space-y-6">
+            <div class="flex flex-wrap items-center gap-2 text-xs font-medium text-[#A1A1AA]">
+              <span id="heroLiveState" class="font-semibold text-[#5EEAD4]">Memeriksa status bot</span>
+              <span aria-hidden="true">·</span>
+              <span>AI Lokal &amp; Voice Note</span>
+              <span aria-hidden="true">·</span>
+              <span class="font-mono">Multi-Prefix ! . / #</span>
+            </div>
+
+            <h1 class="font-display font-bold tracking-tight text-[#F4F4F5] leading-[1.06]" style="font-size: clamp(2.25rem, 4vw, 3.75rem); text-wrap: balance;">
+              Stevia Bot untuk obrolan, suara VN, dan grup WhatsApp.
+            </h1>
+
+            <p class="text-base text-[#A1A1AA] leading-relaxed max-w-2xl">
+              Asisten WhatsApp serbaguna bertenaga <strong class="text-[#F4F4F5] font-semibold">AI lokal</strong> dengan balasan suara natural, <strong class="text-[#F4F4F5] font-semibold">Stiker Bersuara WA</strong>, Studio Profil Card, ekonomi game &amp; mancing RPG, hingga moderasi grup otomatis tanpa ribet.
+            </p>
+
+            <div class="flex flex-col sm:flex-row sm:items-center gap-3 pt-1">
+              <a id="heroChannelBtn" href="https://whatsapp.com/channel/0029VbAljhtKgsNwMt7veY3A" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center px-6 py-3 text-sm font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-xl transition-colors whitespace-nowrap shrink-0">
+                Gabung Saluran WhatsApp
+              </a>
+              <a href="#perintah" class="inline-flex items-center justify-center px-6 py-3 text-sm font-semibold text-[#F4F4F5] bg-[#202428] border border-[#2E3339] hover:border-[#3F454C] hover:bg-[#23272B] rounded-xl transition-colors whitespace-nowrap shrink-0">
+                Lihat Perintah
+              </a>
+            </div>
+
+            <p class="text-sm text-[#8E959E] leading-relaxed">
+              Ingin menjalankan bot pakai nomor WhatsApp kamu sendiri? Kirim <code class="font-mono text-[#5EEAD4]">.jadibot &lt;nomor&gt;</code> atau kelola di <a id="heroMultiBotLink" href="/user" class="text-[#F4F4F5] font-semibold underline decoration-[#0F766E] underline-offset-4 hover:text-[#5EEAD4] transition-colors">Dashboard User</a>.
+            </p>
+          </div>
+
+          <!-- Right Interactive Phone Preview Column -->
+          <div class="lg:col-span-5 flex items-center justify-center">
+            <div class="w-full max-w-[360px] bg-[#131517] border border-[#2E3339] rounded-3xl overflow-hidden flex flex-col">
+              <!-- Phone Top Bar -->
+              <div class="px-4 py-3.5 bg-[#202428] border-b border-[#2E3339] flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-9 h-9 rounded-lg bg-[#0F766E] text-white flex items-center justify-center font-display text-base font-bold shrink-0">S</div>
+                  <div class="min-w-0">
+                    <div class="text-sm font-semibold text-[#F4F4F5] truncate">Stevia</div>
+                    <div id="phonePresence" class="text-[11px] text-[#5EEAD4] truncate">siap membalas</div>
+                  </div>
+                </div>
+                <span class="font-mono text-[11px] text-[#8E959E] shrink-0">WA Preview</span>
+              </div>
+
+              <!-- Interactive Chat Scenario Tabs -->
+              <div class="px-3 pt-2.5 pb-2 bg-[#16181A] border-b border-[#272A2E] flex items-center gap-1 overflow-x-auto" role="tablist" aria-label="Contoh obrolan Stevia">
+                <button type="button" onclick="selectPreview('menu')" data-preview="menu" class="preview-tab px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 bg-[#0F766E] text-white">
+                  .menu
+                </button>
+                <button type="button" onclick="selectPreview('ai')" data-preview="ai" class="preview-tab px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">
+                  stevia vn
+                </button>
+                <button type="button" onclick="selectPreview('stiker')" data-preview="stiker" class="preview-tab px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">
+                  .stkaudio
+                </button>
+                <button type="button" onclick="selectPreview('game')" data-preview="game" class="preview-tab px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">
+                  !mancing
+                </button>
+              </div>
+
+              <!-- Phone Chat Body -->
+              <div id="phoneChatBody" class="p-4 space-y-2.5 bg-[#121416] min-h-[290px] flex flex-col justify-start text-[13px] leading-relaxed">
+                <!-- Populated by JS on load & tab click -->
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Unified 4-KPI Strip -->
+        <div class="bg-[#202428] border border-[#2E3339] rounded-2xl grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#2A2E33]">
+          <div class="p-5">
+            <div id="kpiCommands" class="font-display text-2xl sm:text-3xl font-bold text-[#F4F4F5] tabular-nums">65+</div>
+            <div class="mt-1 text-xs text-[#A1A1AA]">perintah &amp; modul aktif</div>
+          </div>
+          <div class="p-5">
+            <div id="kpiGroups" class="font-display text-2xl sm:text-3xl font-bold text-[#F4F4F5] tabular-nums">—</div>
+            <div class="mt-1 text-xs text-[#A1A1AA]">grup terhubung</div>
+          </div>
+          <div class="p-5">
+            <div id="kpiUsers" class="font-display text-2xl sm:text-3xl font-bold text-[#F4F4F5] tabular-nums">—</div>
+            <div class="mt-1 text-xs text-[#A1A1AA]">pengguna terjangkau</div>
+          </div>
+          <div class="p-5">
+            <div class="font-display text-2xl sm:text-3xl font-bold text-[#5EEAD4] tabular-nums">100%</div>
+            <div class="mt-1 text-xs text-[#A1A1AA]">gratis dipakai di chat</div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- REALTIME METRICS SECTION -->
+    <section id="metrik" class="py-12 sm:py-14 border-b border-[#272A2E]">
+      <div class="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          <div>
+            <h2 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F5]">Metrik Realtime</h2>
+            <p class="mt-1 text-sm text-[#A1A1AA]">Aktivitas pesan server dalam 24 jam terakhir. Diperbarui otomatis setiap 30 detik.</p>
+          </div>
+          <p id="statNote" class="text-xs text-[#8E959E] tabular-nums">Memuat statistik server…</p>
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-[#202428] border border-[#2E3339] rounded-xl p-5">
+            <div id="statSent" class="font-display text-2xl font-bold text-[#F4F4F5] tabular-nums">—</div>
+            <div class="mt-1 text-xs text-[#A1A1AA]">pesan terkirim (24 jam)</div>
+          </div>
+          <div class="bg-[#202428] border border-[#2E3339] rounded-xl p-5">
+            <div id="statRecv" class="font-display text-2xl font-bold text-[#F4F4F5] tabular-nums">—</div>
+            <div class="mt-1 text-xs text-[#A1A1AA]">pesan diterima (24 jam)</div>
+          </div>
+          <div class="bg-[#202428] border border-[#2E3339] rounded-xl p-5">
+            <div id="statAvg" class="font-display text-2xl font-bold text-[#F4F4F5] tabular-nums">—</div>
+            <div class="mt-1 text-xs text-[#A1A1AA]">rata-rata / menit</div>
+          </div>
+          <div class="bg-[#202428] border border-[#2E3339] rounded-xl p-5">
+            <div id="statPeak" class="font-display text-2xl font-bold text-[#5EEAD4] tabular-nums">—</div>
+            <div class="mt-1 text-xs text-[#A1A1AA]">puncak / menit</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CORE FEATURES SECTION -->
+    <section id="fitur" class="py-12 sm:py-16 border-b border-[#272A2E]">
+      <div class="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-8">
+        <div>
+          <h2 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F5]">Fitur Utama</h2>
+          <p class="mt-1 text-sm text-[#A1A1AA]">Semua langsung bekerja dari chat WhatsApp tanpa aplikasi tambahan.</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <article class="bg-[#202428] border border-[#2E3339] hover:border-[#3F454C] rounded-2xl p-6 transition-colors space-y-3">
+            <div class="w-10 h-10 rounded-lg bg-[#0F766E]/20 border border-[#0F766E]/40 text-[#5EEAD4] flex items-center justify-center">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z"/></svg>
+            </div>
+            <h3 class="font-display text-lg font-bold text-[#F4F4F5]">Stevia AI &amp; Voice Note</h3>
+            <p class="text-sm text-[#A1A1AA] leading-relaxed">
+              Obrolan natural bertenaga Ollama lokal yang bisa mengingat profil user, mendengar VN, membalas dengan emosi adaptif, mencatat to-do, dan menolak telepon otomatis. Perintah: <code class="font-mono text-[#5EEAD4]">stevia vn</code>.
+            </p>
+          </article>
+
+          <article class="bg-[#202428] border border-[#2E3339] hover:border-[#3F454C] rounded-2xl p-6 transition-colors space-y-3">
+            <div class="w-10 h-10 rounded-lg bg-[#0F766E]/20 border border-[#0F766E]/40 text-[#5EEAD4] flex items-center justify-center">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path stroke-linecap="round" stroke-linejoin="round" d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </div>
+            <h3 class="font-display text-lg font-bold text-[#F4F4F5]">Stiker Bersuara &amp; Musik</h3>
+            <p class="text-sm text-[#A1A1AA] leading-relaxed">
+              Ubah foto, video, teks, atau lagu YouTube langsung menjadi stiker WhatsApp hingga stiker bersuara asli dengan ikon speaker. Perintah: <code class="font-mono text-[#5EEAD4]">.stkaudio</code> dan <code class="font-mono text-[#5EEAD4]">.stkmusik</code>.
+            </p>
+          </article>
+
+          <article class="bg-[#202428] border border-[#2E3339] hover:border-[#3F454C] rounded-2xl p-6 transition-colors space-y-3">
+            <div class="w-10 h-10 rounded-lg bg-[#0F766E]/20 border border-[#0F766E]/40 text-[#5EEAD4] flex items-center justify-center">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 8h2M15 12h2M7 16h10"/></svg>
+            </div>
+            <h3 class="font-display text-lg font-bold text-[#F4F4F5]">Ekonomi, Toko &amp; Profil Card</h3>
+            <p class="text-sm text-[#A1A1AA] leading-relaxed">
+              Klaim <code class="font-mono text-[#5EEAD4]">!daily</code> streak, selesaikan <code class="font-mono text-[#5EEAD4]">!misi</code> harian, buka <code class="font-mono text-[#5EEAD4]">!gacha</code>, koleksi tema &amp; stiker dari <code class="font-mono text-[#5EEAD4]">!toko</code>, dan pantau peringkat visual di <code class="font-mono text-[#5EEAD4]">!top</code>.
+            </p>
+          </article>
+
+          <article class="bg-[#202428] border border-[#2E3339] hover:border-[#3F454C] rounded-2xl p-6 transition-colors space-y-3">
+            <div class="w-10 h-10 rounded-lg bg-[#0F766E]/20 border border-[#0F766E]/40 text-[#5EEAD4] flex items-center justify-center">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.25 6.087c0-.355.186-.676.401-.959.221-.29.349-.634.349-1.003 0-1.036-1.007-1.875-2.25-1.875s-2.25.84-2.25 1.875c0 .369.128.713.349 1.003.215.283.401.604.401.959v0a.64.64 0 01-.657.643 48.39 48.39 0 01-4.163-.3c.186 1.613.293 3.25.315 4.907a.656.656 0 01-.658.663v0c-.355 0-.676-.186-.959-.401a1.647 1.647 0 00-1.003-.349c-1.036 0-1.875 1.007-1.875 2.25s.84 2.25 1.875 2.25c.369 0 .713-.128 1.003-.349.283-.215.604-.401.959-.401v0c.31 0 .555.26.532.57a48.039 48.039 0 01-.642 5.056c1.518.19 3.058.309 4.616.354a.64.64 0 00.657-.643v0c0-.355-.186-.676-.401-.959a1.647 1.647 0 01-.349-1.003c0-1.035 1.008-1.875 2.25-1.875 1.243 0 2.25.84 2.25 1.875 0 .369-.128.713-.349 1.003-.215.283-.4.604-.4.959v0c0 .333.277.599.61.58a48.1 48.1 0 005.427-.63 48.05 48.05 0 00.582-4.717.532.532 0 00-.533-.57v0c-.355 0-.676.186-.959.401-.29.221-.634.349-1.003.349-1.035 0-1.875-1.007-1.875-2.25s.84-2.25 1.875-2.25c.37 0 .713.128 1.003.349.283.215.604.401.96.401v0a.656.656 0 00.658-.663 48.422 48.422 0 00-.37-5.36c-1.886.342-3.81.574-5.766.689a.578.578 0 01-.61-.58z"/></svg>
+            </div>
+            <h3 class="font-display text-lg font-bold text-[#F4F4F5]">Mancing RPG &amp; Duel Saldo</h3>
+            <p class="text-sm text-[#A1A1AA] leading-relaxed">
+              Pancing ikan langka hingga mitik di <code class="font-mono text-[#5EEAD4]">!mancing</code>, upgrade joran &amp; umpan di <code class="font-mono text-[#5EEAD4]">!tokopancing</code>, pajang di <code class="font-mono text-[#5EEAD4]">!akuarium</code>, hingga adu <code class="font-mono text-[#5EEAD4]">!duel</code> &amp; Family 100.
+            </p>
+          </article>
+
+          <article class="bg-[#202428] border border-[#2E3339] hover:border-[#3F454C] rounded-2xl p-6 transition-colors space-y-3">
+            <div class="w-10 h-10 rounded-lg bg-[#0F766E]/20 border border-[#0F766E]/40 text-[#5EEAD4] flex items-center justify-center">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z"/></svg>
+            </div>
+            <h3 class="font-display text-lg font-bold text-[#F4F4F5]">Couple Card, Kado &amp; Anniv</h3>
+            <p class="text-sm text-[#A1A1AA] leading-relaxed">
+              Cari jodoh lewat <code class="font-mono text-[#5EEAD4]">!comblang</code>, jadian <code class="font-mono text-[#5EEAD4]">!pacaran</code> dengan kartu PNG berdua di <code class="font-mono text-[#5EEAD4]">!pasangan</code>, kirim <code class="font-mono text-[#5EEAD4]">!kado</code> untuk naik level cinta &amp; bonus <code class="font-mono text-[#5EEAD4]">!anniv</code>.
+            </p>
+          </article>
+
+          <article class="bg-[#202428] border border-[#2E3339] hover:border-[#3F454C] rounded-2xl p-6 transition-colors space-y-3">
+            <div class="w-10 h-10 rounded-lg bg-[#0F766E]/20 border border-[#0F766E]/40 text-[#5EEAD4] flex items-center justify-center">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z"/></svg>
+            </div>
+            <h3 class="font-display text-lg font-bold text-[#F4F4F5]">Moderasi Grup &amp; Multi-Bot</h3>
+            <p class="text-sm text-[#A1A1AA] leading-relaxed">
+              Proteksi <code class="font-mono text-[#5EEAD4]">!antilink</code>, <code class="font-mono text-[#5EEAD4]">!antibot</code>, <code class="font-mono text-[#5EEAD4]">!badword</code>, <code class="font-mono text-[#5EEAD4]">!verifikasi</code> suspek bot, jadwal adzan WIB, hingga jalankan bot sendiri via <code class="font-mono text-[#5EEAD4]">.jadibot</code>.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- TOPIC / CATEGORY DIRECTORY -->
+    <section id="kategori" class="py-12 sm:py-16 border-b border-[#272A2E]">
+      <div class="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-6">
+        <div>
+          <h2 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F5]">Kategori Fitur</h2>
+          <p class="mt-1 text-sm text-[#A1A1AA]">Pilih kategori untuk langsung menyaring daftar perintah di bawah, atau ketik <code class="font-mono text-[#5EEAD4]">.allmenu</code> di WhatsApp.</p>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+          <label for="topicSearch" class="text-xs font-semibold text-[#D4D4D8] whitespace-nowrap shrink-0">Cari kategori</label>
+          <input id="topicSearch" type="search" placeholder="misal: stiker, mancing, ai, grup..." autocomplete="off" class="w-full sm:max-w-md px-3.5 py-2.5 text-sm bg-[#131517]/90 border border-[#2A2E33] rounded-xl text-[#F4F4F5] focus:bg-[#16181A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]" />
+        </div>
+
+        <p class="text-xs text-[#8E959E]" id="topicCount" hidden></p>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3" id="topicChips">
+          <button type="button" onclick="filterByCategory('AI & Suara')" class="topic-btn text-left bg-[#202428] border border-[#2E3339] hover:border-[#0F766E] rounded-xl px-4 py-3 flex items-center justify-between gap-2 transition-colors">
+            <span class="text-sm font-medium text-[#F4F4F5] truncate">Stevia AI &amp; Suara</span>
+            <span class="font-mono text-xs font-semibold text-[#5EEAD4] tabular-nums shrink-0">14</span>
+          </button>
+          <button type="button" onclick="filterByCategory('Stiker')" class="topic-btn text-left bg-[#202428] border border-[#2E3339] hover:border-[#0F766E] rounded-xl px-4 py-3 flex items-center justify-between gap-2 transition-colors">
+            <span class="text-sm font-medium text-[#F4F4F5] truncate">Stiker &amp; Audio</span>
+            <span class="font-mono text-xs font-semibold text-[#5EEAD4] tabular-nums shrink-0">9</span>
+          </button>
+          <button type="button" onclick="filterByCategory('Ekonomi')" class="topic-btn text-left bg-[#202428] border border-[#2E3339] hover:border-[#0F766E] rounded-xl px-4 py-3 flex items-center justify-between gap-2 transition-colors">
+            <span class="text-sm font-medium text-[#F4F4F5] truncate">Profil, Toko &amp; Ekonomi</span>
+            <span class="font-mono text-xs font-semibold text-[#5EEAD4] tabular-nums shrink-0">11</span>
+          </button>
+          <button type="button" onclick="filterByCategory('Game')" class="topic-btn text-left bg-[#202428] border border-[#2E3339] hover:border-[#0F766E] rounded-xl px-4 py-3 flex items-center justify-between gap-2 transition-colors">
+            <span class="text-sm font-medium text-[#F4F4F5] truncate">Mancing &amp; Game RPG</span>
+            <span class="font-mono text-xs font-semibold text-[#5EEAD4] tabular-nums shrink-0">15</span>
+          </button>
+          <button type="button" onclick="filterByCategory('Bucin')" class="topic-btn text-left bg-[#202428] border border-[#2E3339] hover:border-[#0F766E] rounded-xl px-4 py-3 flex items-center justify-between gap-2 transition-colors">
+            <span class="text-sm font-medium text-[#F4F4F5] truncate">Pasangan &amp; Bucin</span>
+            <span class="font-mono text-xs font-semibold text-[#5EEAD4] tabular-nums shrink-0">8</span>
+          </button>
+          <button type="button" onclick="filterByCategory('Downloader')" class="topic-btn text-left bg-[#202428] border border-[#2E3339] hover:border-[#0F766E] rounded-xl px-4 py-3 flex items-center justify-between gap-2 transition-colors">
+            <span class="text-sm font-medium text-[#F4F4F5] truncate">Media, Musik &amp; PDF</span>
+            <span class="font-mono text-xs font-semibold text-[#5EEAD4] tabular-nums shrink-0">9</span>
+          </button>
+          <button type="button" onclick="filterByCategory('Admin Grup')" class="topic-btn text-left bg-[#202428] border border-[#2E3339] hover:border-[#0F766E] rounded-xl px-4 py-3 flex items-center justify-between gap-2 transition-colors">
+            <span class="text-sm font-medium text-[#F4F4F5] truncate">Moderasi &amp; Admin Grup</span>
+            <span class="font-mono text-xs font-semibold text-[#5EEAD4] tabular-nums shrink-0">18</span>
+          </button>
+          <button type="button" onclick="filterByCategory('Multi-Bot')" class="topic-btn text-left bg-[#202428] border border-[#2E3339] hover:border-[#0F766E] rounded-xl px-4 py-3 flex items-center justify-between gap-2 transition-colors">
+            <span class="text-sm font-medium text-[#F4F4F5] truncate">Multi-Bot &amp; Panel</span>
+            <span class="font-mono text-xs font-semibold text-[#5EEAD4] tabular-nums shrink-0">5</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- HOW TO USE SECTION -->
+    <section id="cara" class="py-12 sm:py-16 border-b border-[#272A2E]">
+      <div class="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-8">
+        <div>
+          <h2 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F5]">Cara Pakai</h2>
+          <p class="mt-1 text-sm text-[#A1A1AA]">Empat langkah singkat untuk mulai memakai Stevia di chat pribadi atau grup.</p>
+        </div>
+
+        <ol class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <li class="bg-[#202428] border border-[#2E3339] rounded-2xl p-6 space-y-2">
+            <div class="font-mono text-xs font-semibold text-[#5EEAD4]">01. Mulai Chat</div>
+            <h3 class="font-display text-lg font-bold text-[#F4F4F5]">Kirim pesan atau undang ke grup</h3>
+            <p id="stepBotContact" class="text-sm text-[#A1A1AA] leading-relaxed">
+              Chat bot utama langsung di WhatsApp atau gunakan di grup yang sudah terhubung. Semua perintah mendukung awalan <code class="font-mono text-[#5EEAD4]">!</code>, <code class="font-mono text-[#5EEAD4]">.</code>, <code class="font-mono text-[#5EEAD4]">/</code>, maupun <code class="font-mono text-[#5EEAD4]">#</code>.
+            </p>
+          </li>
+          <li class="bg-[#202428] border border-[#2E3339] rounded-2xl p-6 space-y-2">
+            <div class="font-mono text-xs font-semibold text-[#5EEAD4]">02. Daftar Akun</div>
+            <h3 class="font-display text-lg font-bold text-[#F4F4F5]">Buka profil, saldo &amp; semua game</h3>
+            <p class="text-sm text-[#A1A1AA] leading-relaxed">
+              Kirim <code class="font-mono text-[#5EEAD4]">!daftar Nama | Umur</code> untuk aktifkan akun, dapat modal saldo awal <strong class="text-[#F4F4F5]">Rp 500.000</strong>, kartu profil visual, misi harian, dan sistem pasangan.
+            </p>
+          </li>
+          <li class="bg-[#202428] border border-[#2E3339] rounded-2xl p-6 space-y-2">
+            <div class="font-mono text-xs font-semibold text-[#5EEAD4]">03. Panggil Stevia AI</div>
+            <h3 class="font-display text-lg font-bold text-[#F4F4F5]">Chat, suara VN &amp; stiker instan</h3>
+            <p class="text-sm text-[#A1A1AA] leading-relaxed">
+              Cukup ketik <code class="font-mono text-[#5EEAD4]">stevia &lt;pesan&gt;</code> atau <code class="font-mono text-[#5EEAD4]">stevia vn &lt;pesan&gt;</code> untuk dibalas suara natural, atau <code class="font-mono text-[#5EEAD4]">.menu</code> untuk daftar fitur lengkap.
+            </p>
+          </li>
+          <li class="bg-[#202428] border border-[#2E3339] rounded-2xl p-6 space-y-2">
+            <div class="font-mono text-xs font-semibold text-[#5EEAD4]">04. Bot Nomor Sendiri</div>
+            <h3 class="font-display text-lg font-bold text-[#F4F4F5]">Tautkan via .jadibot &amp; Dashboard User</h3>
+            <p class="text-sm text-[#A1A1AA] leading-relaxed">
+              Kirim <code class="font-mono text-[#5EEAD4]">.jadibot &lt;nomor&gt;</code> di chat pribadi bot utama untuk dapat kode pairing + PIN akses ke <a id="stepUserDashLink" href="/user" class="text-[#F4F4F5] font-semibold underline decoration-[#0F766E] underline-offset-4 hover:text-[#5EEAD4]">Dashboard User</a>.
+            </p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- WHATSAPP CHANNEL SECTION -->
+    <section id="saluran" class="py-12 sm:py-16 border-b border-[#272A2E]">
+      <div class="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-6">
+        <div class="bg-[#202428] border border-[#2E3339] rounded-2xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div class="space-y-2 max-w-2xl">
+            <div class="font-mono text-xs font-semibold text-[#5EEAD4]">Saluran Resmi Stevia</div>
+            <h2 class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F5]">Gabung Saluran WhatsApp</h2>
+            <p class="text-sm text-[#A1A1AA] leading-relaxed">
+              Ikuti pembaruan fitur bot terbaru, kiriman stiker bersuara harian, sapaan voice note acak, dan info status server langsung dari Saluran WhatsApp Stevia.
+            </p>
+          </div>
+          <div class="shrink-0">
+            <a id="channelSectionBtn" href="https://whatsapp.com/channel/0029VbAljhtKgsNwMt7veY3A" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center px-6 py-3 text-sm font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-xl transition-colors whitespace-nowrap">
+              Ikuti Saluran Stevia
+            </a>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm text-[#A1A1AA]">
+          <div class="bg-[#202428] border border-[#2E3339] rounded-xl p-5 space-y-1.5">
+            <div class="font-semibold text-[#F4F4F5]">Pembaruan Fitur Otomatis</div>
+            <p class="text-xs leading-relaxed">Setiap pembaruan perintah baru atau perbaikan sistem langsung dipublikasikan ke saluran secara ringkas.</p>
+          </div>
+          <div class="bg-[#202428] border border-[#2E3339] rounded-xl p-5 space-y-1.5">
+            <div class="font-semibold text-[#F4F4F5]">Stiker &amp; Voice Note Harian</div>
+            <p class="text-xs leading-relaxed">Jadwal pagi, sore, dan malam mengirim kiriman santai stiker bersuara serta sapaan audio dari Stevia.</p>
+          </div>
+          <div class="bg-[#202428] border border-[#2E3339] rounded-xl p-5 space-y-1.5">
+            <div class="font-semibold text-[#F4F4F5]">Multi-Bot Terpisah</div>
+            <p class="text-xs leading-relaxed">Bot milik pengguna (<code class="font-mono text-[#5EEAD4]">.jadibot</code>) dapat diatur terpisah lewat panel masing-masing sesuai izin Owner.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- COMMAND REFERENCE TABLE -->
+    <section id="perintah" class="py-12 sm:py-16">
+      <div class="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <h2 id="perintah-heading" class="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F5]">Perintah Populer</h2>
+            <p class="mt-1 text-sm text-[#A1A1AA]">Klik perintah untuk menyalin langsung, atau cari berdasarkan nama fitur.</p>
+          </div>
+          <button type="button" id="resetFilterBtn" onclick="resetCommandFilters()" class="hidden px-3.5 py-2 text-xs font-semibold text-[#F4F4F5] bg-[#202428] border border-[#2E3339] hover:bg-[#23272B] rounded-lg transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto">
+            Tampilkan Semua
+          </button>
+        </div>
+
+        <!-- Search + Category Tabs -->
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="flex items-center gap-3 flex-1 max-w-md">
+            <label for="cmdSearch" class="text-xs font-semibold text-[#D4D4D8] whitespace-nowrap shrink-0">Cari</label>
+            <input id="cmdSearch" type="search" placeholder="misal: stkaudio, mancing, kado, gacha..." autocomplete="off" class="w-full px-3.5 py-2.5 text-sm bg-[#131517]/90 border border-[#2A2E33] rounded-xl text-[#F4F4F5] focus:bg-[#16181A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30 focus:border-[#0F766E]" />
+          </div>
+
+          <div class="flex items-center gap-1 p-1 bg-[#131517] border border-[#272A2E] rounded-xl overflow-x-auto" id="cmdCatBar" role="tablist" aria-label="Filter kategori perintah">
+            <button type="button" data-cat="ALL" onclick="filterByCategory('ALL')" class="cmd-cat-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 bg-[#0F766E] text-white">Semua</button>
+            <button type="button" data-cat="AI & Suara" onclick="filterByCategory('AI & Suara')" class="cmd-cat-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">AI &amp; Suara</button>
+            <button type="button" data-cat="Stiker" onclick="filterByCategory('Stiker')" class="cmd-cat-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">Stiker</button>
+            <button type="button" data-cat="Ekonomi" onclick="filterByCategory('Ekonomi')" class="cmd-cat-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">Ekonomi</button>
+            <button type="button" data-cat="Game" onclick="filterByCategory('Game')" class="cmd-cat-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">Game</button>
+            <button type="button" data-cat="Bucin" onclick="filterByCategory('Bucin')" class="cmd-cat-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">Bucin</button>
+            <button type="button" data-cat="Downloader" onclick="filterByCategory('Downloader')" class="cmd-cat-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">Media</button>
+            <button type="button" data-cat="Admin Grup" onclick="filterByCategory('Admin Grup')" class="cmd-cat-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">Grup</button>
+            <button type="button" data-cat="Multi-Bot" onclick="filterByCategory('Multi-Bot')" class="cmd-cat-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">Multi-Bot</button>
+          </div>
+        </div>
+
+        <p class="text-xs text-[#8E959E]" id="cmdCount" hidden></p>
+
+        <div class="bg-[#202428] border border-[#2E3339] rounded-2xl overflow-hidden" role="region" aria-labelledby="perintah-heading">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr class="bg-[#16181A] border-b border-[#272A2E] text-xs font-semibold text-[#A1A1AA]">
+                  <th scope="col" class="px-5 py-3.5 whitespace-nowrap">Perintah</th>
+                  <th scope="col" class="px-5 py-3.5 whitespace-nowrap hidden sm:table-cell">Kategori</th>
+                  <th scope="col" class="px-5 py-3.5">Fungsi</th>
+                </tr>
+              </thead>
+              <tbody id="cmdRows" class="divide-y divide-[#272A2E]">
+                <!-- Populated cleanly via JS array -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bg-[#202428] border border-[#2E3339] rounded-2xl p-6 space-y-3 text-sm text-[#A1A1AA]">
+          <h3 class="font-display text-base font-bold text-[#F4F4F5]">Catatan Penggunaan</h3>
+          <ul class="space-y-2 text-xs sm:text-sm leading-relaxed">
+            <li><strong class="text-[#F4F4F5]">Multi-Prefix Didukung</strong> — semua perintah bisa diawali dengan <code class="font-mono text-[#5EEAD4]">!</code>, <code class="font-mono text-[#5EEAD4]">.</code>, <code class="font-mono text-[#5EEAD4]">/</code>, atau <code class="font-mono text-[#5EEAD4]">#</code>.</li>
+            <li><strong class="text-[#F4F4F5]">Pendaftaran Akun</strong> — ketik <code class="font-mono text-[#5EEAD4]">!daftar Nama | Umur</code> satu kali agar fitur ekonomi, mancing, dan pasangan langsung terbuka di nomor atau LID kamu.</li>
+            <li><strong class="text-[#F4F4F5]">Tag Member Modern</strong> — mendukung mention <code class="font-mono text-[#5EEAD4]">@nama</code> maupun reply pesan langsung untuk fitur <code class="font-mono text-[#5EEAD4]">!pacaran</code>, <code class="font-mono text-[#5EEAD4]">!tfsaldo</code>, <code class="font-mono text-[#5EEAD4]">!duel</code>, dan <code class="font-mono text-[#5EEAD4]">!rob</code>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Quiet Footer -->
+  <footer class="bg-[#141618] border-t border-[#272A2E] py-8">
+    <div class="max-w-[1160px] mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#8E959E]">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="font-display text-sm font-bold text-[#F4F4F5]">Stevia</span>
+        <span aria-hidden="true">·</span>
+        <span>MR.A Dev</span>
+        <span aria-hidden="true">·</span>
+        <span>Multi-Prefix ! . / #</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-5">
+        <a id="footerUserLink" href="/user" class="text-[#D4D4D8] hover:text-[#5EEAD4] transition-colors whitespace-nowrap">Dashboard User</a>
+        <a id="footerOwnerLink" href="/owner" class="text-[#D4D4D8] hover:text-[#5EEAD4] transition-colors whitespace-nowrap">Console Owner</a>
+        <a id="footerChannelLink" href="https://whatsapp.com/channel/0029VbAljhtKgsNwMt7veY3A" target="_blank" rel="noopener noreferrer" class="text-[#D4D4D8] hover:text-[#5EEAD4] transition-colors whitespace-nowrap">Saluran WhatsApp</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const COMMANDS = [
+      { cmd: '.menu / .allmenu', copy: '.menu', cat: 'AI & Suara', desc: 'Tampilkan menu tombol interaktif atau daftar seluruh perintah bot' },
+      { cmd: 'stevia <pesan>', copy: 'stevia ', cat: 'AI & Suara', desc: 'Ngobrol dengan Stevia AI lokal (ingat nama & konteks chat)' },
+      { cmd: 'stevia vn <pesan>', copy: 'stevia vn ', cat: 'AI & Suara', desc: 'Balas obrolan langsung menggunakan voice note dengan emosi adaptif' },
+      { cmd: 'stevia ingetin <waktu> <pesan>', copy: 'stevia ingetin ', cat: 'AI & Suara', desc: 'Pasang pengingat sekali jalan atau rutin harian / kerja (WIB)' },
+      { cmd: '.stkr / .stnim', copy: '.stkr', cat: 'Stiker', desc: 'Ubah gambar atau video/GIF menjadi stiker WhatsApp' },
+      { cmd: '.stkaudio <teks/reply>', copy: '.stkaudio ', cat: 'Stiker', desc: 'Buat Stiker Bersuara asli WA (ikon speaker) dari teks atau audio' },
+      { cmd: '.stkmusik <judul lagu>', copy: '.stkmusik ', cat: 'Stiker', desc: 'Buat Stiker Musik langsung dari potongan lagu YouTube' },
+      { cmd: '.rstaudio <nama sound>', copy: '.rstaudio ', cat: 'Stiker', desc: 'Gabungkan gambar atau stiker dengan sound meme pilihan' },
+      { cmd: '!daftar Nama | Umur', copy: '!daftar ', cat: 'Ekonomi', desc: 'Daftar akun user dan langsung dapat modal saldo Rp 500.000' },
+      { cmd: '.profil', copy: '.profil', cat: 'Ekonomi', desc: 'Kartu profil PNG lengkap dengan level, XP, saldo, dan limit' },
+      { cmd: '!daily', copy: '!daily', cat: 'Ekonomi', desc: 'Klaim saldo harian beruntun (streak) dengan bonus bertingkat' },
+      { cmd: '!misi / !misi klaim', copy: '!misi', cat: 'Ekonomi', desc: 'Selesaikan 3 misi harian (reset WIB) untuk hadiah ekstra' },
+      { cmd: '!top [saldo|xp|streak|ikan|pasangan]', copy: '!top saldo', cat: 'Ekonomi', desc: 'Leaderboard visual PNG member terkaya, tertinggi XP & pasangan' },
+      { cmd: '!toko / !beli <no>', copy: '!toko', cat: 'Ekonomi', desc: 'Beli tema & stiker eksklusif untuk Studio Profil Card' },
+      { cmd: '!gacha [sultan] [jumlah]', copy: '!gacha', cat: 'Ekonomi', desc: 'Buka kotak kejutan berhadiah saldo, XP, limit, ikan & item toko' },
+      { cmd: '!tfsaldo @user <jumlah>', copy: '!tfsaldo ', cat: 'Ekonomi', desc: 'Transfer saldo ke user lain (mendukung format 50k, 100rb, 1jt)' },
+      { cmd: '!mancing', copy: '!mancing', cat: 'Game', desc: 'Memancing ikan biasa hingga mitik lengkap dengan berat & nilai jual' },
+      { cmd: '!tokopancing / !upgradejoran', copy: '!tokopancing', cat: 'Game', desc: 'Upgrade joran & beli umpan untuk memperbesar peluang ikan langka' },
+      { cmd: '!tas / !akuarium / !jualikan', copy: '!tas', cat: 'Game', desc: 'Kelola ikan tangkapan, pajang di akuarium, atau jual jadi saldo' },
+      { cmd: '!duel @user <taruhan>', copy: '!duel ', cat: 'Game', desc: 'Tantang anggota grup berduel taruhan saldo (terima / tolak)' },
+      { cmd: '!rob @user', copy: '!rob ', cat: 'Game', desc: 'Coba rampok sebagian saldo target dengan peluang & cooldown' },
+      { cmd: '!tebaklagu / !fam100 / !slot', copy: '!tebaklagu', cat: 'Game', desc: 'Mini game grup cepat berhadiah saldo dan XP' },
+      { cmd: '!comblang', copy: '!comblang', cat: 'Bucin', desc: 'Pasangkan dua member grup secara acak untuk seru-seruan' },
+      { cmd: '!pacaran yuk @user', copy: '!pacaran yuk ', cat: 'Bucin', desc: 'Tembak gebetan dan otomatis kirim Couple Card PNG jika diterima' },
+      { cmd: '!pasangan', copy: '!pasangan', cat: 'Bucin', desc: 'Lihat Couple Card PNG, jumlah hari jadian, dan Level Cinta' },
+      { cmd: '!kado [nama]', copy: '!kado', cat: 'Bucin', desc: 'Kirim kado (bunga, coklat, cincin, liburan) untuk naik Level Cinta' },
+      { cmd: '!anniv', copy: '!anniv', cat: 'Bucin', desc: 'Cek milestone hari jadian & klaim bonus saldo anniversary' },
+      { cmd: '.play <judul lagu>', copy: '.play ', cat: 'Downloader', desc: 'Cari dan unduh audio musik YouTube resmi (reply angka)' },
+      { cmd: '.media <link>', copy: '.media ', cat: 'Downloader', desc: 'Unduh video atau foto dari TikTok, Instagram, YouTube & Facebook' },
+      { cmd: '.vid / .gam / !lirik', copy: '.vid ', cat: 'Downloader', desc: 'Cari video YouTube, gambar, lirik lagu, atau PDF buku & artikel' },
+      { cmd: '!antilink / !antibot on|off', copy: '!antilink on', cat: 'Admin Grup', desc: 'Blokir tautan asing dan deteksi bot pengganggu di grup' },
+      { cmd: '!badword / !antispam on|off', copy: '!antispam on', cat: 'Admin Grup', desc: 'Filter kata kasar, pesan forward promosi, dan spam beruntun' },
+      { cmd: '!verifikasi / !shield on|off', copy: '!verifikasi on', cat: 'Admin Grup', desc: 'Tantangan verifikasi otomatis khusus akun suspek perusuh' },
+      { cmd: '!tagall / !hidetag [pesan]', copy: '!hidetag ', cat: 'Admin Grup', desc: 'Panggil seluruh anggota grup untuk pengumuman penting' },
+      { cmd: '.jadibot <nomor>', copy: '.jadibot ', cat: 'Multi-Bot', desc: 'Jalankan bot pada nomormu via kode pairing & PIN Dashboard User' },
+      { cmd: '.statusbot / .resetpinbot', copy: '.statusbot', cat: 'Multi-Bot', desc: 'Cek status koneksi bot pribadi atau buat ulang PIN akses /user' }
+    ];
+
+    const PHONE_SCENARIOS = {
+      menu: {
+        presence: 'siap membalas · prefix ! . / #',
+        messages: [
+          { out: true, text: '.menu' },
+          { out: false, html: '🌸 <b>Stevia AI &amp; Menu Utama</b><br>Pilih kategori:<br><code class="text-[#5EEAD4]">AI &amp; VN · STIKER SUARA · EKONOMI · MANCING · BUCIN</code><small class="block text-[#8E959E] mt-1">Ketik .allmenu untuk daftar perintah lengkap.</small>' },
+          { out: true, text: '!top saldo' },
+          { out: false, html: '🏆 Mengirim kartu gambar <b>Top 10 Saldo</b> terbaru lengkap dengan posisi kamu.' }
+        ]
+      },
+      ai: {
+        presence: 'sedang merekam audio…',
+        messages: [
+          { out: true, text: 'stevia vn semangatin aku kerja dong' },
+          { out: false, html: '🎤 <b>Voice Note (0:06)</b><br><span class="text-[#D4D4D8]">“Semangat yaa kerjanya hari ini! Jangan lupa minum air putih, nanti malam kita lanjut lagi.”</span><small class="block text-[#8E959E] mt-1">Emosi: ceria · Suara natural lokal</small>' },
+          { out: true, text: 'stevia tiap jam 8 pagi ingetin minum air' },
+          { out: false, html: '⏰ Siap! Pengingat harian jam <b>08:00 WIB</b> sudah aku simpan.' }
+        ]
+      },
+      stiker: {
+        presence: 'memproses audio stiker…',
+        messages: [
+          { out: true, text: '.stkmusik Laskar Pelangi' },
+          { out: false, html: '🎵 Mengambil cuplikan audio &amp; menyematkan ke stiker WhatsApp…' },
+          { out: false, html: '✅ <b>Stiker Musik Terkirim</b><small class="block text-[#8E959E] mt-1">Ketuk ikon speaker di stiker untuk memutar lagunya langsung di chat.</small>' }
+        ]
+      },
+      game: {
+        presence: 'area pemancingan aktif',
+        messages: [
+          { out: true, text: '!mancing' },
+          { out: false, html: '🎣 <b>HASIL PANCINGAN</b><br>Joran: <b class="text-[#5EEAD4]">Karbon</b> · Umpan: Emas<br>Dapat: <b>🐉 Ikan Naga Emas (Mitik)</b> · 18.4 kg<br>Nilai jual: <b class="text-[#4ADE80]">Rp 185.000</b> + 2 Limit<small class="block text-[#8E959E] mt-1">Simpan ke !akuarium atau jual dengan !jualikan.</small>' },
+          { out: true, text: '!kado bunga' },
+          { out: false, html: '💐 Kado terkirim ke pasangan! Level Cinta naik ke <b>Lv.4</b> &amp; Couple Card diperbarui.' }
+        ]
+      }
+    };
+
+    let activeCategory = 'ALL';
+
+    function showToast(msg) {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+      const el = document.createElement('div');
+      el.className = 'px-4 py-2.5 text-xs font-medium text-[#F4F4F5] bg-[#202428] border border-[#0F766E] rounded-xl shadow-lg';
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => { el.remove(); }, 2200);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, (ch) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[ch]));
+    }
+
+    function renderCommandsTable() {
+      const tbody = document.getElementById('cmdRows');
+      const searchEl = document.getElementById('cmdSearch');
+      const countEl = document.getElementById('cmdCount');
+      const resetBtn = document.getElementById('resetFilterBtn');
+      const q = (searchEl?.value || '').trim().toLowerCase();
+
+      const matched = COMMANDS.filter((item) => {
+        const catMatch = activeCategory === 'ALL' || item.cat === activeCategory;
+        if (!catMatch) return false;
+        if (!q) return true;
+        return item.cmd.toLowerCase().includes(q) || item.desc.toLowerCase().includes(q) || item.cat.toLowerCase().includes(q);
+      });
+
+      if (matched.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" class="px-5 py-8 text-center text-sm text-[#8E959E]">Tidak ada perintah yang cocok dengan pencarian tersebut.</td></tr>';
+      } else {
+        tbody.innerHTML = matched.map((item) => `
+          <tr class="hover:bg-[#1C1F22]/70 transition-colors">
+            <th scope="row" class="px-5 py-3.5 font-mono text-xs sm:text-[13px] font-semibold text-[#5EEAD4] whitespace-nowrap">
+              <button type="button" onclick="copyCmd('${escapeHtml(item.copy)}')" class="text-left hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] rounded" title="Klik untuk menyalin perintah">
+                ${escapeHtml(item.cmd)}
+              </button>
+            </th>
+            <td class="px-5 py-3.5 text-xs text-[#8E959E] whitespace-nowrap hidden sm:table-cell">${escapeHtml(item.cat)}</td>
+            <td class="px-5 py-3.5 text-xs sm:text-sm text-[#D4D4D8] leading-relaxed">${escapeHtml(item.desc)}</td>
+          </tr>
+        `).join('');
+      }
+
+      const isFiltered = Boolean(q || activeCategory !== 'ALL');
+      if (resetBtn) resetBtn.classList.toggle('hidden', !isFiltered);
+      if (countEl) {
+        if (!isFiltered) {
+          countEl.hidden = true;
+        } else {
+          countEl.hidden = false;
+          countEl.textContent = `Menampilkan ${matched.length} dari ${COMMANDS.length} perintah populer${activeCategory !== 'ALL' ? ` · Kategori: ${activeCategory}` : ''}.`;
+        }
+      }
+    }
+
+    window.copyCmd = function (txt) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt.trim()).then(() => {
+          showToast(`Disalin: ${txt.trim()}`);
+        }).catch(() => {});
+      }
+    };
+
+    window.filterByCategory = function (cat) {
+      activeCategory = cat || 'ALL';
+      document.querySelectorAll('.cmd-cat-btn').forEach((btn) => {
+        const isActive = btn.dataset.cat === activeCategory;
+        btn.className = isActive
+          ? 'cmd-cat-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 bg-[#0F766E] text-white'
+          : 'cmd-cat-btn px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white';
+      });
+      renderCommandsTable();
+      if (cat !== 'ALL') {
+        const target = document.getElementById('perintah');
+        if (target && window.event && window.event.currentTarget?.classList.contains('topic-btn')) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }
+    };
+
+    window.resetCommandFilters = function () {
+      const searchEl = document.getElementById('cmdSearch');
+      if (searchEl) searchEl.value = '';
+      filterByCategory('ALL');
+    };
+
+    window.selectPreview = function (key) {
+      const data = PHONE_SCENARIOS[key] || PHONE_SCENARIOS.menu;
+      const bodyEl = document.getElementById('phoneChatBody');
+      const presenceEl = document.getElementById('phonePresence');
+      if (presenceEl) presenceEl.textContent = data.presence;
+
+      document.querySelectorAll('.preview-tab').forEach((btn) => {
+        const active = btn.dataset.preview === key;
+        btn.className = active
+          ? 'preview-tab px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 bg-[#0F766E] text-white'
+          : 'preview-tab px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white';
+      });
+
+      if (bodyEl) {
+        bodyEl.innerHTML = data.messages.map((m) => {
+          if (m.out) {
+            return `<div class="self-end max-w-[85%] bg-[#0F766E] text-white px-3 py-2 rounded-xl rounded-br-sm font-mono text-xs">${escapeHtml(m.text)}</div>`;
+          }
+          return `<div class="self-start max-w-[90%] bg-[#202428] border border-[#2E3339] text-[#F4F4F5] px-3 py-2 rounded-xl rounded-bl-sm">${m.html}</div>`;
+        }).join('');
+      }
+    };
+
+    function bindTopicFilter() {
+      const input = document.getElementById('topicSearch');
+      const countEl = document.getElementById('topicCount');
+      const buttons = Array.from(document.querySelectorAll('#topicChips .topic-btn'));
+      if (!input) return;
+
+      input.addEventListener('input', () => {
+        const q = input.value.trim().toLowerCase();
+        let shown = 0;
+        buttons.forEach((btn) => {
+          const hit = !q || btn.textContent.toLowerCase().includes(q);
+          btn.hidden = !hit;
+          if (hit) shown += 1;
+        });
+        if (!q) {
+          countEl.hidden = true;
+        } else {
+          countEl.hidden = false;
+          countEl.textContent = shown === 0
+            ? 'Tidak ada kategori yang cocok.'
+            : `${shown} dari ${buttons.length} kategori cocok.`;
+        }
+      });
+    }
+
+    function fmtNum(n) {
+      return Number(n || 0).toLocaleString('id-ID');
+    }
+
+    async function loadPublicStats() {
+      const noteEl = document.getElementById('statNote');
+      try {
+        const res = await fetch('/api/public/stats', { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        if (!data || !data.ok) throw new Error('Invalid payload');
+
+        const kpiCommands = document.getElementById('kpiCommands');
+        const kpiGroups = document.getElementById('kpiGroups');
+        const kpiUsers = document.getElementById('kpiUsers');
+        if (kpiCommands && data.commandCount) kpiCommands.textContent = fmtNum(data.commandCount) + '+';
+        if (kpiGroups) kpiGroups.textContent = fmtNum(data.totalGroups);
+        if (kpiUsers) kpiUsers.textContent = fmtNum(Math.max(Number(data.totalUsers) || 0, Number(data.registeredUsers) || 0));
+
+        const t = data.traffic || {};
+        const sentEl = document.getElementById('statSent');
+        const recvEl = document.getElementById('statRecv');
+        const avgEl = document.getElementById('statAvg');
+        const peakEl = document.getElementById('statPeak');
+        if (sentEl) sentEl.textContent = fmtNum(t.sent24h || 0);
+        if (recvEl) recvEl.textContent = fmtNum(t.recv24h || 0);
+        if (avgEl) avgEl.textContent = Number(t.avgPerMin || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (peakEl) peakEl.textContent = fmtNum(t.peakPerMin || 0);
+
+        const stateEl = document.getElementById('heroLiveState');
+        if (stateEl) {
+          if (data.whatsappConnected && data.botActive) {
+            stateEl.textContent = 'Bot terhubung & aktif';
+            stateEl.className = 'font-semibold text-[#4ADE80]';
+          } else if (data.botActive) {
+            stateEl.textContent = 'Server aktif · menunggu WhatsApp';
+            stateEl.className = 'font-semibold text-[#FBBF24]';
+          } else {
+            stateEl.textContent = 'Server nonaktif sementara';
+            stateEl.className = 'font-semibold text-[#A1A1AA]';
+          }
+        }
+
+        if (data.channelUrl) {
+          ['heroChannelBtn', 'channelSectionBtn', 'footerChannelLink'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.href = data.channelUrl;
+          });
+        }
+
+        if (data.userDashboardUrl) {
+          ['navDashboardBtn', 'heroMultiBotLink', 'stepUserDashLink', 'footerUserLink'].forEach((id) => {
+            const el = document.getElementById(id);
+            if (el) el.href = data.userDashboardUrl;
+          });
+        }
+
+        if (data.ownerDashboardUrl) {
+          const ownerEl = document.getElementById('footerOwnerLink');
+          if (ownerEl) ownerEl.href = data.ownerDashboardUrl;
+        }
+
+        if (data.botNumber) {
+          const stepEl = document.getElementById('stepBotContact');
+          if (stepEl) {
+            stepEl.innerHTML = `Chat bot di WhatsApp pada nomor <a href="https://wa.me/${escapeHtml(data.botNumber)}" target="_blank" rel="noopener noreferrer" class="font-mono font-semibold text-[#5EEAD4] hover:underline">+${escapeHtml(data.botNumber)}</a> atau gunakan langsung di grup. Semua perintah mendukung awalan <code class="font-mono text-[#5EEAD4]">!</code>, <code class="font-mono text-[#5EEAD4]">.</code>, <code class="font-mono text-[#5EEAD4]">/</code>, maupun <code class="font-mono text-[#5EEAD4]">#</code>.`;
+          }
+        }
+
+        if (noteEl) {
+          const multiText = data.totalMultiBots > 0 ? ` · ${data.activeMultiBots}/${data.totalMultiBots} multi-bot aktif` : '';
+          noteEl.textContent = `Diperbarui otomatis${multiText} · ${fmtNum(data.registeredUsers || 0)} user terdaftar`;
+        }
+      } catch {
+        if (noteEl) noteEl.textContent = 'Statistik realtime belum tersedia.';
+      }
+    }
+
+    document.getElementById('cmdSearch')?.addEventListener('input', renderCommandsTable);
+    bindTopicFilter();
+    renderCommandsTable();
+    selectPreview('menu');
+    loadPublicStats();
+    setInterval(loadPublicStats, 30000);
+  </script>
+</body>
+</html>

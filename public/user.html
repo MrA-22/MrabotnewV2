@@ -143,8 +143,8 @@
         </div>
 
         <div id="ownerLinkFooter" class="flex items-center justify-between px-1 text-xs text-[#94A3B8]">
-          <span>Pemilik server utama?</span>
-          <a href="/" class="font-semibold text-[#F4F4F5] hover:text-[#5EEAD4] transition-colors">Buka Console Owner →</a>
+          <a id="userHomeLink" href="/" class="hover:text-[#F4F4F5] transition-colors">← Halaman Utama</a>
+          <a id="userOwnerLink" href="/owner" class="font-semibold text-[#F4F4F5] hover:text-[#5EEAD4] transition-colors">Console Owner →</a>
         </div>
       </div>
     </div>
@@ -1528,8 +1528,12 @@
       try {
         const res = await fetch('/api/auth/status', { cache: 'no-store' });
         const data = await res.json();
+        const homeEl = document.getElementById('userHomeLink');
+        const ownerEl = document.getElementById('userOwnerLink');
+        if (homeEl && data?.landingUrl) homeEl.href = data.landingUrl;
+        if (ownerEl && data?.ownerDashboardUrl) ownerEl.href = data.ownerDashboardUrl;
         if (data?.isUserDomain) {
-          document.getElementById('ownerLinkFooter')?.classList.add('hidden');
+          ownerEl?.classList.add('hidden');
         }
       } catch {}
     }

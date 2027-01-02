@@ -141,8 +141,8 @@
         </div>
 
         <div class="flex items-center justify-between px-1 text-xs text-[#94A3B8]">
-          <span>Punya bot sendiri?</span>
-          <a href="/user" class="font-semibold text-[#F4F4F5] hover:text-[#5EEAD4] transition-colors">Buka Dashboard User →</a>
+          <a href="/" class="hover:text-[#F4F4F5] transition-colors">← Halaman Utama</a>
+          <a href="/user" class="font-semibold text-[#F4F4F5] hover:text-[#5EEAD4] transition-colors">Dashboard User →</a>
         </div>
       </div>
     </div>
@@ -223,11 +223,14 @@
         <div class="truncate">Model: <span id="sidebarModel" class="font-mono text-white">-</span></div>
         <div class="text-zinc-400">MR.A Dev · Prefix ! . / #</div>
       </div>
-      <div class="flex items-center gap-2 pt-2 border-t border-white/10">
+      <div class="flex items-center gap-1.5 pt-2 border-t border-white/10">
+        <a href="/" class="px-2.5 py-2 text-xs font-medium text-zinc-300 bg-[#1C1F22]/90/5 border border-white/10 rounded-lg hover:bg-[#23272B]/10 hover:text-white transition-colors whitespace-nowrap">
+          Beranda
+        </a>
         <a href="/user" class="flex-1 text-center px-2.5 py-2 text-xs font-medium text-white bg-[#1C1F22]/90/5 border border-white/10 rounded-lg hover:bg-[#23272B]/10 transition-colors whitespace-nowrap">
           Hal. User
         </a>
-        <button type="button" onclick="logoutOwner()" class="px-3 py-2 text-xs font-medium text-red-300 bg-[#1C1F22]/90/5 border border-white/10 rounded-lg hover:bg-red-500/100/150/20 hover:text-red-200 transition-colors whitespace-nowrap">
+        <button type="button" onclick="logoutOwner()" class="px-2.5 py-2 text-xs font-medium text-red-300 bg-[#1C1F22]/90/5 border border-white/10 rounded-lg hover:bg-red-500/100/150/20 hover:text-red-200 transition-colors whitespace-nowrap">
           Keluar
         </button>
       </div>
@@ -1359,6 +1362,11 @@
               a.setAttribute('target', '_blank');
               a.setAttribute('rel', 'noopener');
             }
+          });
+        }
+        if (res?.landingUrl) {
+          document.querySelectorAll('a[href="/"]').forEach(a => {
+            a.setAttribute('href', res.landingUrl);
           });
         }
         showOwnerAuthOverlay(Boolean(res?.owner?.needsSetup));
