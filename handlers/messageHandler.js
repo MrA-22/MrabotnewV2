@@ -805,7 +805,7 @@ export default async function messageHandler(m, sock, botContext = null) {
     if (cmd === "beli" || cmd === "buy") {
         return await beliCommand({ sock, msg, from, args });
     }
-    if (cmd === "koleksi" || cmd === "tas") {
+    if (cmd === "koleksi") {
         return await koleksiCommand({ sock, msg, from });
     }
     if (cmd === "tflimit") {
@@ -889,7 +889,7 @@ export default async function messageHandler(m, sock, botContext = null) {
                 }, { quoted: msg });
             }
         }
-    } else if (['pacaran', 'putus', 'pasangan', 'statuscinta', 'jadian', 'bucin', 'gombal', 'whoami', 'tebaklagu', 'tebakgambar', 'sambungkata', 'susunkata', 'sk', 'comblang', 'kocok', 'tampar', 'cium', 'peluk', 'pukul', 'mister', 'roast', 'ramal', 'mancing', 'slot', 'bom', 'fam100', 'truth', 'dare', 'waifu', 'anime'].includes(cmd)) {
+    } else if (['pacaran', 'putus', 'pasangan', 'statuscinta', 'jadian', 'bucin', 'gombal', 'whoami', 'tebaklagu', 'tebakgambar', 'sambungkata', 'susunkata', 'sk', 'comblang', 'kocok', 'tampar', 'cium', 'peluk', 'pukul', 'mister', 'roast', 'ramal', 'mancing', 'tas', 'tasikan', 'akuarium', 'koleksiikan', 'simpanikan', 'pajangikan', 'ambilikan', 'lepasikan', 'jualikan', 'infoikan', 'daftarikan', 'slot', 'bom', 'fam100', 'truth', 'dare', 'waifu', 'anime'].includes(cmd)) {
         return await notifyFeatOff('Game & Hiburan');
     }
 

@@ -345,7 +345,9 @@ Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
 > \`!comblang\` · \`!pacaran yuk @user\` · \`!putus\`
 > \`!pasangan\` kartu pasangan (Couple Card) · \`!bucin\` · \`!gombal\`
 > \`!tebaklagu\` · \`!tebakgambar\` · \`!sambungkata\` · \`!fam100\`
-> \`!mancing\` · \`!slot\` · \`!bom\` · \`!kocok\`
+> \`!mancing\` · \`!tas\` · \`!akuarium\` · \`!infoikan\`
+> \`!simpanikan <no/rarity>\` · \`!ambilikan <no>\` · \`!jualikan <no/semua>\`
+> \`!slot\` · \`!bom\` · \`!kocok\`
 > \`!truth\` · \`!dare\` · \`!mister\` · \`!roast\` · \`!ramal\`
 > \`!tampar\` · \`!pukul\` · \`!cium\` · \`!peluk\`
 

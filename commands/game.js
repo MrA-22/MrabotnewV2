@@ -1,4 +1,15 @@
 import { getAllUserData, setAllUserData } from '../lib/userDB.js';
+import {
+    MAX_BAG_SLOTS,
+    MAX_AQUARIUM_SLOTS,
+    RARITY_META,
+    ensureFishState,
+    getRarityLabel,
+    performFishing,
+    sellFish,
+    moveFishToAquarium,
+    takeFishFromAquarium
+} from '../lib/fishing.js';
 import fs from 'fs';
 import path from 'path';
 import fetch from 'node-fetch';
@@ -279,59 +290,277 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
         }, { quoted: msg });
     }
 
-    // 🐟 !mancing
+    // 🐟 !mancing (Sistem Kelangkaan + Tas Ikan + Akuarium)
     if (cmd === "mancing") {
-        const ikanList = [
-            // Umum
-            { nama: "🐟 Ikan Lele", xp: 5, saldo: 25000 },
-            { nama: "🐠 Ikan Nila", xp: 3, saldo: 22000 },
-            { nama: "🎣 Ikan Mas", xp: 4, saldo: 23000 },
-            { nama: "🦐 Udang", xp: 2, saldo: 20000 },
-            { nama: "🦀 Kepiting", xp: 6, saldo: 27000 },
-            { nama: "🐡 Buntal", xp: 4, saldo: 21000 },
-            { nama: "🐙 Gurita", xp: 5, saldo: 26000 },
-            { nama: "🐚 Kerang", xp: 2, saldo: 18000 },
-            { nama: "🐌 Siput Laut", xp: 1, saldo: 16000 },
-            { nama: "🐋 Ikan Paus Mini", xp: 7, saldo: 30000 },
-
-            // Barang gak berharga
-            { nama: "🧱 Batu Bata", xp: 0, saldo: 0 },
-            { nama: "🪵 Kayu Busuk", xp: 0, saldo: 0 },
-            { nama: "🪣 Ember Bocor", xp: 0, saldo: 0 },
-            { nama: "📦 Sampah Kardus", xp: 0, saldo: 0 },
-            { nama: "🩲 Celana Dalam Bekas", xp: 0, saldo: 0 },
-
-            // Langka
-            { nama: "🐬 Lumba-lumba (dilepasin)", xp: 0, saldo: 0 },
-            { nama: "🦑 Cumi Raksasa", xp: 10, saldo: 50000, langka: true },
-            { nama: "🧜‍♀️ Putri Duyung Langka!", xp: 20, saldo: 150000, langka: true },
-            { nama: "💎 Peti Harta Karun!!!", xp: 15, saldo: 250000, langka: true },
-            { nama: "🪙 Koin Emas", xp: 10, saldo: 100000, langka: true },
-            { nama: "🐉 Ikan Naga Laut", xp: 25, saldo: 300000, langka: true },
-            { nama: "🧊 Es Batu Ajaib", xp: 5, saldo: 75000, langka: true },
-            { nama: "🦈 Hiu Putih", xp: 12, saldo: 130000, langka: true },
-            { nama: "🐳 Paus Legendaris", xp: 30, saldo: 500000, langka: true },
-            { nama: "🌊 Gelombang Misterius", xp: 0, saldo: 0, langka: true }
-        ];
-
-        const hasil = ikanList[Math.floor(Math.random() * ikanList.length)];
         const userDB = getAllUserData();
         const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
         if (!userKey) {
             return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
         }
 
-        const userData = userDB[userKey];
-        userData.saldo = (Number(userData.saldo) || 0) + hasil.saldo;
-        userData.xp = (Number(userData.xp) || 0) + hasil.xp;
+        const res = performFishing(userDB, userKey);
+        if (!res.ok && res.reason === 'cooldown') {
+            return sock.sendMessage(from, {
+                text: formatGameCard('⏳', 'JEDA MEMANCING', [
+                    `Sabar sebentar ya, tunggu *${res.waitSec} detik* lagi untuk melempar kail.`
+                ])
+            }, { quoted: msg });
+        }
+
+        const f = res.fish;
+        if (res.isTrash) {
+            return sock.sendMessage(from, {
+                text: formatGameCard('🗑️', 'HASIL PANCINGAN', [
+                    `${f.emoji} *${f.nama}* (Sampah)`,
+                    'Yah, belum beruntung! Coba lempar kail lagi.'
+                ])
+            }, { quoted: msg });
+        }
+
         setAllUserData(userDB);
 
-        const title = hasil.langka ? 'TANGKAPAN LANGKA!' : 'HASIL PANCINGAN';
+        const isMythic = f.rarity === 'mitik';
+        const isLegend = f.rarity === 'legendaris';
+        const isHigh = isMythic || isLegend || f.rarity === 'epik';
+        const title = isMythic
+            ? 'TANGKAPAN MITIK!'
+            : (isLegend ? 'TANGKAPAN LEGENDARIS!' : (f.rarity === 'epik' ? 'TANGKAPAN EPIK!' : (f.rarity === 'langka' ? 'TANGKAPAN LANGKA!' : 'HASIL PANCINGAN')));
+        const icon = isMythic ? '🌌' : (isLegend ? '👑' : (isHigh ? '🎉' : '🎣'));
+        const limitNote = f.limitBonus > 0 ? ` · Bonus jual: *+${f.limitBonus} Limit*` : '';
+
+        const lines = [
+            `${f.emoji} *${f.nama}* (${f.weightKg} kg)`,
+            `Tingkat: *${getRarityLabel(f.rarity)}*`,
+            `Nilai jual: *${formatRp(f.sellPrice)}* · *+${f.sellXp} XP*${limitNote}`,
+            `XP menangkap: *+${res.catchXp} XP*`,
+            res.bagFull
+                ? `⚠️ Tas penuh (*${MAX_BAG_SLOTS}/${MAX_BAG_SLOTS}*) — ikan tidak masuk tas! Jual dulu dengan \`!jualikan\`.`
+                : `Disimpan ke Tas Ikan (#${res.bagIndex} · *${res.bagCount}/${MAX_BAG_SLOTS}*)`,
+            '',
+            'Cek tas: `!tas` · Pajang: `!simpanikan <no>` · Jual: `!jualikan <no/semua>`'
+        ];
+
+        return sock.sendMessage(from, { text: formatGameCard(icon, title, lines) }, { quoted: msg });
+    }
+
+    // 🎒 !tas / !tasikan
+    if (cmd === "tas" || cmd === "tasikan") {
+        const userDB = getAllUserData();
+        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+        if (!userKey) {
+            return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
+        }
+
+        const user = ensureFishState(userDB[userKey]);
+        if (!user.fishBag.length) {
+            return sock.sendMessage(from, {
+                text: formatGameCard('🎒', 'TAS IKAN KOSONG', [
+                    `Slot: *0/${MAX_BAG_SLOTS}* · Akuarium: *${user.aquarium.length}/${MAX_AQUARIUM_SLOTS}*`,
+                    'Belum ada ikan di tasmu.',
+                    'Ketik `!mancing` untuk mulai menangkap ikan!',
+                    'Lihat item profil card: `!koleksi`'
+                ])
+            }, { quoted: msg });
+        }
+
+        const totalEst = user.fishBag.reduce((acc, f) => acc + (Number(f.sellPrice) || 0), 0);
+        const totalLimitEst = user.fishBag.reduce((acc, f) => acc + (Number(f.limitBonus) || 0), 0);
+        const showLimit = 20;
+        const rows = user.fishBag.slice(0, showLimit).map((f, idx) => {
+            const lm = f.limitBonus > 0 ? ` · +${f.limitBonus}L` : '';
+            return `\`${idx + 1}.\` ${f.emoji} *${f.nama}* (${f.weightKg}kg) · ${getRarityLabel(f.rarity)} · ${formatRp(f.sellPrice)}${lm}`;
+        });
+        if (user.fishBag.length > showLimit) {
+            rows.push(`_...dan ${user.fishBag.length - showLimit} ikan lainnya._`);
+        }
+
         return sock.sendMessage(from, {
-            text: formatGameCard(hasil.langka ? '🎉' : '🎣', title, [
-                hasil.nama,
-                `Bonus: *+${formatRp(hasil.saldo)}* · *+${hasil.xp} XP*`,
-                `Saldo sekarang: *${formatRp(userData.saldo)}*`
+            text: formatGameCard('🎒', `TAS IKAN (${user.fishBag.length}/${MAX_BAG_SLOTS})`, [
+                `Estimasi jual semua: *${formatRp(totalEst)}*${totalLimitEst > 0 ? ` · *+${totalLimitEst} Limit*` : ''}`,
+                `Akuarium: *${user.aquarium.length}/${MAX_AQUARIUM_SLOTS}*`,
+                '',
+                ...rows,
+                '',
+                'Jual: `!jualikan <no/rarity/semua>` · Simpan: `!simpanikan <no/rarity>`',
+                'Item tema/stiker profil: `!koleksi`'
+            ])
+        }, { quoted: msg });
+    }
+
+    // 🐠 !akuarium / !koleksiikan
+    if (cmd === "akuarium" || cmd === "koleksiikan") {
+        const userDB = getAllUserData();
+        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+        if (!userKey) {
+            return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
+        }
+
+        const user = ensureFishState(userDB[userKey]);
+        const st = user.fishStats || {};
+        if (!user.aquarium.length) {
+            return sock.sendMessage(from, {
+                text: formatGameCard('🐠', `AKUARIUM (0/${MAX_AQUARIUM_SLOTS})`, [
+                    'Akuariummu masih kosong nih.',
+                    'Pindahkan ikan favorit dari tas pakai `!simpanikan <no/mitik/legendaris>`.',
+                    `Rekor berat: *${st.bestWeightKg || 0} kg* · Total tangkapan: *${st.totalCaught || 0}*`
+                ])
+            }, { quoted: msg });
+        }
+
+        const rows = user.aquarium.map((f, idx) => {
+            const lm = f.limitBonus > 0 ? ` · +${f.limitBonus}L` : '';
+            return `\`${idx + 1}.\` ${f.emoji} *${f.nama}* (${f.weightKg}kg) · ${getRarityLabel(f.rarity)}${lm}`;
+        });
+
+        return sock.sendMessage(from, {
+            text: formatGameCard('🐠', `AKUARIUM (${user.aquarium.length}/${MAX_AQUARIUM_SLOTS})`, [
+                `Total tangkapan: *${st.totalCaught || 0}* · Terjual: *${st.totalSold || 0}* · Rekor: *${st.bestWeightKg || 0} kg*`,
+                'Ikan di akuarium *aman* dan tidak ikut terjual.',
+                '',
+                ...rows,
+                '',
+                'Ambil kembali ke tas: `!ambilikan <no/nama>`'
+            ])
+        }, { quoted: msg });
+    }
+
+    // 📥 !simpanikan / !pajangikan
+    if (cmd === "simpanikan" || cmd === "pajangikan") {
+        const query = Array.isArray(args) ? args.join(' ').trim() : String(args || '').trim();
+        if (!query) {
+            return sock.sendMessage(from, {
+                text: formatGameCard('🐠', 'SIMPAN KE AKUARIUM', [
+                    'Contoh: `!simpanikan 1` atau `!simpanikan legendaris` atau `!simpanikan mitik`'
+                ])
+            }, { quoted: msg });
+        }
+
+        const userDB = getAllUserData();
+        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+        if (!userKey) return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
+
+        const res = moveFishToAquarium(userDB, userKey, query);
+        if (!res.ok) {
+            const map = {
+                empty_bag: 'Tas ikanmu masih kosong. Ketik `!mancing` dulu!',
+                aquarium_full: `Akuarium penuh (*${MAX_AQUARIUM_SLOTS}/${MAX_AQUARIUM_SLOTS}*). Ambil dulu dengan \`!ambilikan <no>\`.`,
+                not_found: `Ikan "${query}" tidak ditemukan di tas. Cek nomor di \`!tas\`.`
+            };
+            return sock.sendMessage(from, {
+                text: formatGameCard('⚠️', 'GAGAL MENYIMPAN', [map[res.reason] || 'Coba lagi ya.'])
+            }, { quoted: msg });
+        }
+
+        setAllUserData(userDB);
+        const names = res.moved.slice(0, 8).map(f => `${f.emoji} *${f.nama}* (${getRarityLabel(f.rarity)})`).join(', ');
+        const extraSkip = res.skippedForSpace > 0 ? `\n> ${res.skippedForSpace} ikan tidak muat karena akuarium penuh.` : '';
+        return sock.sendMessage(from, {
+            text: formatGameCard('🐠', 'DISIMPAN KE AKUARIUM', [
+                `${res.moved.length} ikan dipajang: ${names}`,
+                `Akuarium: *${res.aquariumCount}/${MAX_AQUARIUM_SLOTS}* · Sisa tas: *${res.bagCount}/${MAX_BAG_SLOTS}*${extraSkip}`
+            ])
+        }, { quoted: msg });
+    }
+
+    // 📤 !ambilikan / !lepasikan
+    if (cmd === "ambilikan" || cmd === "lepasikan") {
+        const query = Array.isArray(args) ? args.join(' ').trim() : String(args || '').trim();
+        if (!query) {
+            return sock.sendMessage(from, {
+                text: formatGameCard('📤', 'AMBIL DARI AKUARIUM', [
+                    'Contoh: `!ambilikan 1` atau `!ambilikan semua`'
+                ])
+            }, { quoted: msg });
+        }
+
+        const userDB = getAllUserData();
+        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+        if (!userKey) return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
+
+        const res = takeFishFromAquarium(userDB, userKey, query);
+        if (!res.ok) {
+            const map = {
+                empty_aquarium: 'Akuariummu masih kosong.',
+                bag_full: `Tas ikan penuh (*${MAX_BAG_SLOTS}/${MAX_BAG_SLOTS}*). Jual beberapa ikan dulu dengan \`!jualikan\`.`,
+                not_found: `Ikan "${query}" tidak ditemukan di akuarium. Cek \`!akuarium\`.`
+            };
+            return sock.sendMessage(from, {
+                text: formatGameCard('⚠️', 'GAGAL MENGAMBIL', [map[res.reason] || 'Coba lagi ya.'])
+            }, { quoted: msg });
+        }
+
+        setAllUserData(userDB);
+        return sock.sendMessage(from, {
+            text: formatGameCard('📤', 'DIKEMBALIKAN KE TAS', [
+                `${res.moved.length} ikan dipindahkan dari akuarium ke tas.`,
+                `Akuarium: *${res.aquariumCount}/${MAX_AQUARIUM_SLOTS}* · Tas: *${res.bagCount}/${MAX_BAG_SLOTS}*`
+            ])
+        }, { quoted: msg });
+    }
+
+    // 💰 !jualikan
+    if (cmd === "jualikan") {
+        const query = Array.isArray(args) ? args.join(' ').trim() : String(args || '').trim();
+        if (!query) {
+            return sock.sendMessage(from, {
+                text: formatGameCard('💰', 'JUAL IKAN', [
+                    'Pilih ikan dari tas untuk dijual (ikan di akuarium tetap aman!):',
+                    '• `!jualikan 1` — jual nomor tertentu',
+                    '• `!jualikan umum` / `langka` / `epik` / `legendaris` / `mitik`',
+                    '• `!jualikan semua` — jual seluruh isi tas',
+                    '',
+                    'Ikan *Legendaris* (+1–2) & *Mitik* (+4–5) memberi bonus *Limit Media*!'
+                ])
+            }, { quoted: msg });
+        }
+
+        const userDB = getAllUserData();
+        const userKey = findUserKey(userDB, senderRaw) || findUserKey(userDB, sender);
+        if (!userKey) return sock.sendMessage(from, { text: notRegisteredCard() }, { quoted: msg });
+
+        const res = sellFish(userDB, userKey, query);
+        if (!res.ok) {
+            const map = {
+                empty_bag: 'Tas ikanmu masih kosong. Ketik `!mancing` dulu!',
+                not_found: `Ikan "${query}" tidak ditemukan di tas. Cek nomor/rarity di \`!tas\`.`
+            };
+            return sock.sendMessage(from, {
+                text: formatGameCard('⚠️', 'GAGAL MENJUAL', [map[res.reason] || 'Coba lagi ya.'])
+            }, { quoted: msg });
+        }
+
+        setAllUserData(userDB);
+        const lines = [
+            `Terjual: *${res.soldCount} ikan*`,
+            `Koin / Saldo: *+${formatRp(res.totalSaldo)}* (Total: *${formatRp(res.newSaldo)}*)`,
+            `XP didapat: *+${res.totalXp} XP*`
+        ];
+        if (res.limitApplied > 0) {
+            lines.push(`Bonus Limit Media: *+${res.limitApplied} Limit* (Total: *${res.newLimit}*)`);
+        } else if (res.limitBonus > 0) {
+            lines.push(`Bonus Limit: *∞ Unlimited* (Akun Owner)`);
+        }
+        lines.push(`Sisa tas: *${res.bagLeft}/${MAX_BAG_SLOTS}*`);
+
+        return sock.sendMessage(from, {
+            text: formatGameCard('💰', 'PENJUALAN BERHASIL', lines)
+        }, { quoted: msg });
+    }
+
+    // 📘 !infoikan / !daftarikan
+    if (cmd === "infoikan" || cmd === "daftarikan") {
+        const order = ['umum', 'langka', 'epik', 'legendaris', 'mitik', 'sampah'];
+        const lines = order.map(k => {
+            const m = RARITY_META[k];
+            const lm = k === 'legendaris' ? ' · Bonus +1–2 Limit' : (k === 'mitik' ? ' · Bonus +4–5 Limit' : '');
+            return `${m.badge} — peluang *${m.chance}%*${lm}`;
+        });
+        return sock.sendMessage(from, {
+            text: formatGameCard('📘', 'INFO KELANGKAAN IKAN', [
+                ...lines,
+                '',
+                'Ikan *Legendaris* & *Mitik* memberi bonus *Limit Media* saat dijual!',
+                'Simpan koleksi favorit di akuarium dengan `!simpanikan <no>`.'
             ])
         }, { quoted: msg });
     }
