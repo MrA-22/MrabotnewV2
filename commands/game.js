@@ -23,6 +23,7 @@ import {
     takeFishFromAquarium
 } from '../lib/fishing.js';
 import { recordQuestProgress } from '../lib/dailyQuests.js';
+import { recordQuizScore } from '../lib/quickQuizzes.js';
 import fs from 'fs';
 import path from 'path';
 import fetch from 'node-fetch';
@@ -1046,6 +1047,9 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
 
         if (trimmed.toUpperCase().replace(/\s+/g, '') === session.jawaban) {
             session.totalHadiah += session.hadiahPerRonde;
+            const userDBScore = getAllUserData();
+            const playerName = userDBScore[session.userKey]?.name || msg?.pushName || senderNum || 'Pemain';
+            recordQuizScore({ chatId: from, playerKey: session.userKey, playerName, points: 10, wins: 1, mode: 'susunkata' });
 
             if (session.ronde >= 10) {
                 const userDB = getAllUserData();
@@ -1061,7 +1065,8 @@ export const funCommands = async (sock, msg, from, sender, cmd, args) => {
                     text: formatGameCard('🎉', 'SUSUN KATA SELESAI!', [
                         'Hebat! Kamu menyelesaikan semua 10 ronde.',
                         `Total hadiah: *+${formatRp(session.totalHadiah)}*`,
-                        `Saldo sekarang: *${formatRp(saldoNow)}*`
+                        `Saldo sekarang: *${formatRp(saldoNow)}*`,
+                        'Cek papan skor: `.skorkuis`'
                     ])
                 }, { quoted: msg });
             }

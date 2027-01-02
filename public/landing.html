@@ -68,9 +68,9 @@
       <!-- Zone 2: 5 concise single-line nav links -->
       <nav class="hidden md:flex items-center gap-7 text-sm font-medium text-[#A1A1AA]" aria-label="Navigasi utama">
         <a href="#fitur" class="hover:text-[#F4F4F5] transition-colors whitespace-nowrap shrink-0">Fitur</a>
-        <a href="#kategori" class="hover:text-[#F4F4F5] transition-colors whitespace-nowrap shrink-0">Kategori</a>
+        <a href="#suara" class="hover:text-[#F4F4F5] transition-colors whitespace-nowrap shrink-0">Suara VN</a>
+        <a href="#peringkat" class="hover:text-[#F4F4F5] transition-colors whitespace-nowrap shrink-0">Leaderboard</a>
         <a href="#cara" class="hover:text-[#F4F4F5] transition-colors whitespace-nowrap shrink-0">Cara Pakai</a>
-        <a href="#saluran" class="hover:text-[#F4F4F5] transition-colors whitespace-nowrap shrink-0">Saluran</a>
         <a href="#perintah" class="hover:text-[#F4F4F5] transition-colors whitespace-nowrap shrink-0">Perintah</a>
       </nav>
 
@@ -120,6 +120,23 @@
             <p class="text-sm text-[#8E959E] leading-relaxed">
               Ingin menjalankan bot pakai nomor WhatsApp kamu sendiri? Kirim <code class="font-mono text-[#5EEAD4]">.jadibot &lt;nomor&gt;</code> atau kelola di <a id="heroMultiBotLink" href="/user" class="text-[#F4F4F5] font-semibold underline decoration-[#0F766E] underline-offset-4 hover:text-[#5EEAD4] transition-colors">Dashboard User</a>.
             </p>
+
+            <!-- Compact F5-TTS Stevia Intro Player -->
+            <div id="introPlayerBar" class="bg-[#202428] border border-[#2E3339] rounded-xl px-4 py-3 flex items-center justify-between gap-3 max-w-xl">
+              <div class="flex items-center gap-3 min-w-0">
+                <button id="introAudioBtn" type="button" onclick="toggleIntroAudio()" class="px-3.5 py-2 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg transition-colors whitespace-nowrap shrink-0">
+                  Putar Intro
+                </button>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 text-xs font-semibold text-[#F4F4F5]">
+                    <span id="introAudioDot" class="w-2 h-2 rounded-full bg-[#5EEAD4] shrink-0"></span>
+                    <span class="truncate">Perkenalan Stevia · F5-TTS</span>
+                  </div>
+                  <div id="introAudioStatus" class="text-[11px] text-[#A1A1AA] truncate">Menyiapkan suara perkenalan otomatis...</div>
+                </div>
+              </div>
+              <span class="font-mono text-[11px] text-[#5EEAD4] hidden sm:inline shrink-0">F5-TTS Indo</span>
+            </div>
           </div>
 
           <!-- Right Interactive Phone Preview Column -->
@@ -340,6 +357,59 @@
       </div>
     </section>
 
+    <!-- VOICE PREVIEW SECTION (SPEAKER 0-9) -->
+    <section id="suara" class="py-12 sm:py-16 border-b border-[#272A2E]">
+      <div class="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-6">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div>
+            <div class="font-mono text-xs font-semibold text-[#5EEAD4]">F5-TTS Indo &amp; Karakter Suara · Speaker 0–9</div>
+            <h2 class="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F5]">Preview Suara Stevia</h2>
+            <p class="mt-1 text-sm text-[#A1A1AA]">Dengarkan langsung suara asli <strong class="text-[#F4F4F5] font-medium">F5-TTS Stevia (F1–F5)</strong> &amp; karakter pria (M1–M5) dari browser sebelum mengatur lewat <code class="font-mono text-[#5EEAD4]">stevia speaker &lt;0-9&gt;</code>.</p>
+          </div>
+          <div id="voiceNowPlaying" class="hidden items-center gap-3 px-4 py-2.5 bg-[#202428] border border-[#0F766E]/60 rounded-xl text-xs">
+            <span class="w-2 h-2 rounded-full bg-[#4ADE80] animate-pulse shrink-0"></span>
+            <span id="voiceNowPlayingLabel" class="font-medium text-[#F4F4F5] truncate max-w-[220px]">Memutar suara...</span>
+            <button type="button" onclick="stopVoicePreview()" class="px-2.5 py-1 text-[11px] font-semibold bg-[#16181A] border border-[#2E3339] hover:border-[#3F454C] text-[#D4D4D8] rounded-md transition-colors shrink-0">Stop</button>
+          </div>
+        </div>
+
+        <div id="voiceGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div class="md:col-span-2 bg-[#202428] border border-[#2E3339] rounded-xl p-6 text-sm text-[#A1A1AA]">Memuat daftar preset suara Stevia...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIVE PUBLIC LEADERBOARD SECTION -->
+    <section id="peringkat" class="py-12 sm:py-16 border-b border-[#272A2E]">
+      <div class="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-6">
+        <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div>
+            <div class="font-mono text-xs font-semibold text-[#5EEAD4]">Peringkat Real-Time</div>
+            <h2 class="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F4F5]">Leaderboard Publik Live</h2>
+            <p class="mt-1 text-sm text-[#A1A1AA]">Klasemen user terdaftar berdasarkan saldo, level XP, rekor pemancing ikan, daily streak, dan pasangan.</p>
+          </div>
+
+          <div class="flex items-center gap-1 p-1 bg-[#131517] border border-[#272A2E] rounded-xl overflow-x-auto" role="tablist" aria-label="Kategori leaderboard publik">
+            <button type="button" data-lb="saldo" onclick="loadPublicLeaderboard('saldo')" class="lb-tab px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 bg-[#0F766E] text-white">Top Saldo</button>
+            <button type="button" data-lb="xp" onclick="loadPublicLeaderboard('xp')" class="lb-tab px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">Level &amp; XP</button>
+            <button type="button" data-lb="ikan" onclick="loadPublicLeaderboard('ikan')" class="lb-tab px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">Kolektor Ikan</button>
+            <button type="button" data-lb="streak" onclick="loadPublicLeaderboard('streak')" class="lb-tab px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">Daily Streak</button>
+            <button type="button" data-lb="pasangan" onclick="loadPublicLeaderboard('pasangan')" class="lb-tab px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white">Pasangan</button>
+          </div>
+        </div>
+
+        <div class="bg-[#202428] border border-[#2E3339] rounded-2xl overflow-hidden">
+          <div class="px-5 py-3.5 bg-[#16181A] border-b border-[#272A2E] flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span id="lbMetaTitle" class="font-mono font-semibold text-[#5EEAD4]">TOP SALDO</span>
+            <span id="lbMetaCount" class="text-[#8E959E] tabular-nums">Memuat data peringkat...</span>
+          </div>
+          <div id="lbRows" class="divide-y divide-[#272A2E]">
+            <div class="px-5 py-8 text-center text-sm text-[#8E959E]">Mengambil peringkat terbaru...</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- HOW TO USE SECTION -->
     <section id="cara" class="py-12 sm:py-16 border-b border-[#272A2E]">
       <div class="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-8">
@@ -509,9 +579,13 @@
       { cmd: '.stkaudio <teks/reply>', copy: '.stkaudio ', cat: 'Stiker', desc: 'Buat Stiker Bersuara asli WA (ikon speaker) dari teks atau audio' },
       { cmd: '.stkmusik <judul lagu>', copy: '.stkmusik ', cat: 'Stiker', desc: 'Buat Stiker Musik langsung dari potongan lagu YouTube' },
       { cmd: '.rstaudio <nama sound>', copy: '.rstaudio ', cat: 'Stiker', desc: 'Gabungkan gambar atau stiker dengan sound meme pilihan' },
+      { cmd: '.qc <teks / reply>', copy: '.qc ', cat: 'Stiker', desc: 'Buat stiker gelembung Quote Chat WA dengan foto profil pengirim' },
+      { cmd: '.qr <link / teks>', copy: '.qr ', cat: 'AI & Suara', desc: 'Buat gambar QR Code instan siap pindai dari link atau teks' },
       { cmd: '!daftar Nama | Umur', copy: '!daftar ', cat: 'Ekonomi', desc: 'Daftar akun user dan langsung dapat modal saldo Rp 500.000' },
       { cmd: '.profil', copy: '.profil', cat: 'Ekonomi', desc: 'Kartu profil PNG lengkap dengan level, XP, saldo, dan limit' },
       { cmd: '!daily', copy: '!daily', cat: 'Ekonomi', desc: 'Klaim saldo harian beruntun (streak) dengan bonus bertingkat' },
+      { cmd: '.kerja', copy: '.kerja', cat: 'Ekonomi', desc: 'Kerja shift harian bertingkat untuk gaji saldo, XP & bonus pet' },
+      { cmd: '.pet [adopsi|makan|main]', copy: '.pet', cat: 'Ekonomi', desc: 'Adopsi & rawat peliharaan virtual untuk bonus gaji .kerja & hadiah' },
       { cmd: '!misi / !misi klaim', copy: '!misi', cat: 'Ekonomi', desc: 'Selesaikan 3 misi harian (reset WIB) untuk hadiah ekstra' },
       { cmd: '!top [saldo|xp|streak|ikan|pasangan]', copy: '!top saldo', cat: 'Ekonomi', desc: 'Leaderboard visual PNG member terkaya, tertinggi XP & pasangan' },
       { cmd: '!toko / !beli <no>', copy: '!toko', cat: 'Ekonomi', desc: 'Beli tema & stiker eksklusif untuk Studio Profil Card' },
@@ -520,9 +594,13 @@
       { cmd: '!mancing', copy: '!mancing', cat: 'Game', desc: 'Memancing ikan biasa hingga mitik lengkap dengan berat & nilai jual' },
       { cmd: '!tokopancing / !upgradejoran', copy: '!tokopancing', cat: 'Game', desc: 'Upgrade joran & beli umpan untuk memperbesar peluang ikan langka' },
       { cmd: '!tas / !akuarium / !jualikan', copy: '!tas', cat: 'Game', desc: 'Kelola ikan tangkapan, pajang di akuarium, atau jual jadi saldo' },
+      { cmd: '.tebakbendera', copy: '.tebakbendera', cat: 'Game', desc: 'Kuis tebak bendera negara 5 ronde berhadiah saldo + papan skor' },
+      { cmd: '.math [mudah|sedang|sulit]', copy: '.math', cat: 'Game', desc: 'Kuis hitung cepat berhadiah saldo & XP + papan skor otomatis' },
+      { cmd: '.skorkuis', copy: '.skorkuis', cat: 'Game', desc: 'Lihat papan skor kuis otomatis chat & top global sepanjang masa' },
       { cmd: '!duel @user <taruhan>', copy: '!duel ', cat: 'Game', desc: 'Tantang anggota grup berduel taruhan saldo (terima / tolak)' },
       { cmd: '!rob @user', copy: '!rob ', cat: 'Game', desc: 'Coba rampok sebagian saldo target dengan peluang & cooldown' },
-      { cmd: '!tebaklagu / !fam100 / !slot', copy: '!tebaklagu', cat: 'Game', desc: 'Mini game grup cepat berhadiah saldo dan XP' },
+      { cmd: '!tebaklagu / !susunkata / !fam100', copy: '!susunkata', cat: 'Game', desc: 'Mini game grup cepat berhadiah saldo dan XP' },
+      { cmd: '.menfess <nomor> | <pesan>', copy: '.menfess ', cat: 'Bucin', desc: 'Kirim pesan rahasia lewat PM dan dukung balasan anonim dua arah' },
       { cmd: '!comblang', copy: '!comblang', cat: 'Bucin', desc: 'Pasangkan dua member grup secara acak untuk seru-seruan' },
       { cmd: '!pacaran yuk @user', copy: '!pacaran yuk ', cat: 'Bucin', desc: 'Tembak gebetan dan otomatis kirim Couple Card PNG jika diterima' },
       { cmd: '!pasangan', copy: '!pasangan', cat: 'Bucin', desc: 'Lihat Couple Card PNG, jumlah hari jadian, dan Level Cinta' },
@@ -794,12 +872,326 @@
       }
     }
 
+    let activeVoiceAudio = null;
+    let activeVoiceSid = null;
+    let loadingVoiceSid = null;
+    let voicesCatalog = [];
+    let activeLeaderboardCat = 'saldo';
+
+    let introAudioEl = null;
+    let introPlaying = false;
+    let introLoading = false;
+    let introUnavailable = false;
+    let introUnlockBound = false;
+
+    function updateIntroPlayerUi(statusText = null) {
+      const btn = document.getElementById('introAudioBtn');
+      const statusEl = document.getElementById('introAudioStatus');
+      const dotEl = document.getElementById('introAudioDot');
+      if (btn) {
+        btn.disabled = introLoading;
+        if (introLoading) {
+          btn.textContent = 'Memuat...';
+          btn.className = 'px-3.5 py-2 text-xs font-semibold text-white bg-[#0F766E]/70 rounded-lg whitespace-nowrap shrink-0';
+        } else if (introPlaying) {
+          btn.textContent = 'Stop';
+          btn.className = 'px-3.5 py-2 text-xs font-semibold text-white bg-[#DC2626] hover:bg-[#B91C1C] rounded-lg transition-colors whitespace-nowrap shrink-0';
+        } else {
+          btn.textContent = 'Putar Intro';
+          btn.className = 'px-3.5 py-2 text-xs font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] rounded-lg transition-colors whitespace-nowrap shrink-0';
+        }
+      }
+      if (dotEl) {
+        dotEl.className = introPlaying
+          ? 'w-2 h-2 rounded-full bg-[#4ADE80] animate-pulse shrink-0'
+          : (introUnavailable ? 'w-2 h-2 rounded-full bg-[#FBBF24] shrink-0' : 'w-2 h-2 rounded-full bg-[#5EEAD4] shrink-0');
+      }
+      if (statusEl && statusText !== null) {
+        statusEl.textContent = statusText;
+      }
+    }
+
+    function detachIntroGestureUnlock() {
+      if (!introUnlockBound) return;
+      introUnlockBound = false;
+      window.removeEventListener('pointerdown', handleFirstGestureIntroPlay, true);
+      window.removeEventListener('keydown', handleFirstGestureIntroPlay, true);
+    }
+
+    function handleFirstGestureIntroPlay(ev) {
+      if (ev?.target && ev.target.closest && ev.target.closest('#voiceGrid button, #introAudioBtn')) {
+        detachIntroGestureUnlock();
+        return;
+      }
+      detachIntroGestureUnlock();
+      if (!introPlaying && !introUnavailable) {
+        playIntroAudio({ fromAutoplay: true });
+      }
+    }
+
+    function bindIntroGestureUnlock() {
+      if (introUnlockBound) return;
+      introUnlockBound = true;
+      window.addEventListener('pointerdown', handleFirstGestureIntroPlay, { capture: true, passive: true });
+      window.addEventListener('keydown', handleFirstGestureIntroPlay, { capture: true, passive: true });
+    }
+
+    window.stopIntroAudio = function (quiet = false) {
+      detachIntroGestureUnlock();
+      if (introAudioEl) {
+        try {
+          introAudioEl.pause();
+          introAudioEl.currentTime = 0;
+        } catch {}
+      }
+      introPlaying = false;
+      introLoading = false;
+      if (!quiet) {
+        updateIntroPlayerUi('Perkenalan Stevia siap diputar ulang.');
+      } else {
+        updateIntroPlayerUi(null);
+      }
+    };
+
+    async function playIntroAudio({ fromAutoplay = false } = {}) {
+      if (introLoading) return;
+      if (typeof window.stopVoicePreview === 'function') {
+        window.stopVoicePreview();
+      }
+      introLoading = true;
+      introUnavailable = false;
+      updateIntroPlayerUi('Memuat suara F5-TTS Stevia...');
+
+      if (!introAudioEl) {
+        introAudioEl = new Audio('/api/public/intro-audio');
+        introAudioEl.preload = 'auto';
+        introAudioEl.addEventListener('ended', () => {
+          introPlaying = false;
+          introLoading = false;
+          updateIntroPlayerUi('Perkenalan selesai · klik Putar Intro untuk ulang.');
+        });
+        introAudioEl.addEventListener('error', () => {
+          introPlaying = false;
+          introLoading = false;
+          introUnavailable = true;
+          updateIntroPlayerUi('Suara F5-TTS Stevia sedang disiapkan oleh bot.');
+        });
+      }
+
+      try {
+        introAudioEl.currentTime = 0;
+        await introAudioEl.play();
+        detachIntroGestureUnlock();
+        introLoading = false;
+        introPlaying = true;
+        updateIntroPlayerUi('Sedang memutar perkenalan Stevia (F5-TTS)...');
+      } catch (err) {
+        introLoading = false;
+        introPlaying = false;
+        if (err && err.name === 'NotAllowedError') {
+          updateIntroPlayerUi('Klik di mana saja atau tekan Putar Intro untuk dengar suara Stevia.');
+          bindIntroGestureUnlock();
+        } else {
+          introUnavailable = true;
+          updateIntroPlayerUi('Suara perkenalan F5-TTS sedang disiapkan oleh bot.');
+          if (!fromAutoplay) {
+            showToast('Suara perkenalan F5-TTS sedang disiapkan.');
+          }
+        }
+      }
+    }
+
+    window.toggleIntroAudio = function () {
+      if (introPlaying) {
+        window.stopIntroAudio(false);
+      } else {
+        playIntroAudio({ fromAutoplay: false });
+      }
+    };
+
+    function renderVoicesGrid() {
+      const grid = document.getElementById('voiceGrid');
+      const nowPlayingEl = document.getElementById('voiceNowPlaying');
+      const nowLabelEl = document.getElementById('voiceNowPlayingLabel');
+      if (!grid) return;
+
+      if (activeVoiceSid !== null && nowPlayingEl && nowLabelEl) {
+        const cur = voicesCatalog.find((v) => v.sid === activeVoiceSid);
+        nowPlayingEl.classList.remove('hidden');
+        nowPlayingEl.classList.add('flex');
+        nowLabelEl.textContent = cur ? `#${cur.sid} ${cur.label}` : `Speaker ${activeVoiceSid}`;
+      } else if (nowPlayingEl) {
+        nowPlayingEl.classList.add('hidden');
+        nowPlayingEl.classList.remove('flex');
+      }
+
+      if (!voicesCatalog.length) {
+        grid.innerHTML = '<div class="md:col-span-2 bg-[#202428] border border-[#2E3339] rounded-xl p-6 text-sm text-[#8E959E]">Preset suara belum tersedia.</div>';
+        return;
+      }
+
+      grid.innerHTML = voicesCatalog.map((v) => {
+        const isPlaying = activeVoiceSid === v.sid;
+        const isLoading = loadingVoiceSid === v.sid;
+        const cardBorder = isPlaying ? 'border-[#0F766E] bg-[#1D2427]' : 'border-[#2E3339] bg-[#202428] hover:border-[#3F454C]';
+        const btnClass = isPlaying
+          ? 'bg-[#DC2626] hover:bg-[#B91C1C] text-white'
+          : 'bg-[#0F766E] hover:bg-[#115E59] text-white';
+        const btnLabel = isLoading ? 'Memuat...' : (isPlaying ? 'Stop' : 'Putar');
+        const engText = v.engineLabel || (v.sid <= 4 ? 'F5-TTS Stevia' : 'Neural Pria');
+        return `
+          <div class="border ${cardBorder} rounded-xl p-4 flex flex-col justify-between gap-3 transition-colors">
+            <div class="flex items-start justify-between gap-3">
+              <div class="space-y-1 min-w-0">
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+                  <span class="font-mono font-bold text-[#5EEAD4]">#${escapeHtml(String(v.sid))}</span>
+                  <span class="font-semibold text-[#F4F4F5] truncate">${escapeHtml(v.label)}</span>
+                  <span class="text-[#8E959E]">· ${escapeHtml(v.gender)} · ${escapeHtml(engText)}</span>
+                </div>
+                <p class="text-xs text-[#A1A1AA] leading-relaxed">“${escapeHtml(v.sampleText)}”</p>
+              </div>
+              <button type="button" onclick="toggleVoicePreview(${v.sid})" ${isLoading ? 'disabled' : ''} class="px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${btnClass}">
+                ${btnLabel}
+              </button>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-[#272A2E] text-[11px] text-[#8E959E]">
+              <button type="button" onclick="copyCmd('${escapeHtml(v.command)}')" class="font-mono text-[#5EEAD4] hover:underline" title="Salin perintah speaker">
+                ${escapeHtml(v.command)}
+              </button>
+              <span>${v.isDefault ? 'Default aktif' : (v.cached ? 'Tersimpan permanen' : 'Klik untuk salin')}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function loadPublicVoices() {
+      const grid = document.getElementById('voiceGrid');
+      if (!grid) return;
+      try {
+        const res = await fetch('/api/public/voices', { cache: 'no-store' });
+        const data = await res.json();
+        if (data?.ok && Array.isArray(data.voices)) {
+          voicesCatalog = data.voices;
+          renderVoicesGrid();
+        }
+      } catch {
+        grid.innerHTML = '<div class="md:col-span-2 bg-[#202428] border border-[#2E3339] rounded-xl p-6 text-sm text-[#8E959E]">Daftar preset suara gagal dimuat.</div>';
+      }
+    }
+
+    window.stopVoicePreview = function () {
+      if (activeVoiceAudio) {
+        try { activeVoiceAudio.pause(); } catch {}
+        activeVoiceAudio = null;
+      }
+      activeVoiceSid = null;
+      loadingVoiceSid = null;
+      renderVoicesGrid();
+    };
+
+    window.toggleVoicePreview = async function (sid) {
+      window.stopIntroAudio(true);
+      if (activeVoiceSid === sid) {
+        window.stopVoicePreview();
+        return;
+      }
+      window.stopVoicePreview();
+      loadingVoiceSid = sid;
+      renderVoicesGrid();
+
+      const spec = voicesCatalog.find((v) => v.sid === sid);
+      const audio = new Audio(spec?.previewUrl || `/api/public/voices/${sid}/preview`);
+      activeVoiceAudio = audio;
+
+      audio.addEventListener('ended', () => {
+        if (activeVoiceAudio === audio) {
+          activeVoiceSid = null;
+          loadingVoiceSid = null;
+          renderVoicesGrid();
+        }
+      });
+      audio.addEventListener('error', () => {
+        if (activeVoiceAudio === audio) {
+          activeVoiceSid = null;
+          loadingVoiceSid = null;
+          renderVoicesGrid();
+          showToast('Preview audio F5-TTS sedang disiapkan oleh bot.');
+        }
+      });
+
+      try {
+        await audio.play();
+        if (activeVoiceAudio === audio) {
+          loadingVoiceSid = null;
+          activeVoiceSid = sid;
+          renderVoicesGrid();
+        }
+      } catch {
+        loadingVoiceSid = null;
+        activeVoiceSid = null;
+        renderVoicesGrid();
+        showToast('Preview audio F5-TTS belum siap diputar.');
+      }
+    };
+
+    window.loadPublicLeaderboard = async function (cat = activeLeaderboardCat) {
+      activeLeaderboardCat = cat || 'saldo';
+      document.querySelectorAll('.lb-tab').forEach((btn) => {
+        const active = btn.dataset.lb === activeLeaderboardCat;
+        btn.className = active
+          ? 'lb-tab px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 bg-[#0F766E] text-white'
+          : 'lb-tab px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 text-[#A1A1AA] hover:text-white';
+      });
+
+      const rowsEl = document.getElementById('lbRows');
+      const titleEl = document.getElementById('lbMetaTitle');
+      const countEl = document.getElementById('lbMetaCount');
+      try {
+        const res = await fetch(`/api/public/leaderboard?category=${encodeURIComponent(activeLeaderboardCat)}&limit=8`, { cache: 'no-store' });
+        const data = await res.json();
+        if (!data?.ok) throw new Error('Invalid');
+        if (titleEl) titleEl.textContent = data.title || 'LEADERBOARD';
+        if (countEl) countEl.textContent = `${fmtNum(data.totalEntries || 0)} peserta tercatat`;
+
+        if (!rowsEl) return;
+        if (!data.rows || data.rows.length === 0) {
+          rowsEl.innerHTML = '<div class="px-5 py-8 text-center text-sm text-[#8E959E]">Belum ada data untuk kategori ini. Mulai bermain di WhatsApp sekarang!</div>';
+          return;
+        }
+        rowsEl.innerHTML = data.rows.map((r) => {
+          const rankColor = r.rank === 1 ? 'text-[#FBBF24]' : (r.rank === 2 ? 'text-[#E4E4E7]' : (r.rank === 3 ? 'text-[#F59E0B]' : 'text-[#8E959E]'));
+          return `
+            <div class="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-[#1C1F22]/70 transition-colors">
+              <div class="flex items-center gap-4 min-w-0">
+                <span class="font-mono text-sm font-bold w-8 shrink-0 tabular-nums ${rankColor}">#${escapeHtml(String(r.rank))}</span>
+                <div class="min-w-0">
+                  <div class="text-sm font-semibold text-[#F4F4F5] truncate">${escapeHtml(r.name)}</div>
+                  <div class="text-xs text-[#8E959E] truncate">${escapeHtml(r.sub || '')}</div>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-mono text-sm font-semibold text-[#5EEAD4] tabular-nums">${escapeHtml(r.valueText)}</div>
+                <div class="text-[11px] text-[#8E959E] tabular-nums">${escapeHtml(r.badgeText || '')}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch {
+        if (rowsEl) rowsEl.innerHTML = '<div class="px-5 py-8 text-center text-sm text-[#8E959E]">Leaderboard live belum dapat dimuat.</div>';
+      }
+    };
+
     document.getElementById('cmdSearch')?.addEventListener('input', renderCommandsTable);
     bindTopicFilter();
     renderCommandsTable();
     selectPreview('menu');
     loadPublicStats();
+    loadPublicVoices();
+    loadPublicLeaderboard('saldo');
+    playIntroAudio({ fromAutoplay: true });
     setInterval(loadPublicStats, 30000);
+    setInterval(() => loadPublicLeaderboard(activeLeaderboardCat), 30000);
   </script>
 </body>
 </html>

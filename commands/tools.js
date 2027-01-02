@@ -4,6 +4,7 @@ import path from 'path'
 import util from 'util'
 import axios from 'axios'
 import twemoji from 'twemoji'
+import QRCode from 'qrcode'
 import { Sticker } from 'wa-sticker-formatter'
 import { execFile } from 'child_process'
 import { pipeline } from 'stream/promises'
@@ -1713,6 +1714,230 @@ export async function imgToPdfCommand({ sock, msg, from, sender = '', text = '',
         }, { quoted: msg })
     }
 }
+
+export async function qrCodeCommand({ sock, msg, from, args = [], text = '' }) {
+    const { quoted } = getMessageParts(msg);
+    const quotedText = quoted?.conversation
+        || quoted?.extendedTextMessage?.text
+        || quoted?.imageMessage?.caption
+        || quoted?.videoMessage?.caption
+        || '';
+    const argText = Array.isArray(args) ? args.join(' ').trim() : String(args || '').trim();
+    const fallbackText = String(text || '').replace(/^[!.\/#](?:qr|qrcode)\b/i, '').trim();
+    const payload = (argText || fallbackText || quotedText).trim();
+
+    if (!payload) {
+        return sock.sendMessage(from, {
+            text: [
+                '🔳 *BUAT QR CODE*',
+                '> Format: `.qr <link atau teks>` (atau reply pesan)',
+                '> Contoh: `.qr https://mrabot.mrapro.site`'
+            ].join('\n')
+        }, { quoted: msg });
+    }
+
+    await sock.sendMessage(from, { react: { text: '⏳', key: msg.key } }).catch(() => {});
+    try {
+        const qrPng = await QRCode.toBuffer(payload.slice(0, 1000), {
+            type: 'png',
+            width: 640,
+            margin: 2,
+            errorCorrectionLevel: 'M',
+            color: { dark: '#0F172A', light: '#FFFFFF' }
+        });
+        const cardSvg = `
+<svg width="720" height="800" xmlns="http://www.w3.org/2000/svg">
+  <rect width="720" height="800" rx="36" fill="#16181A"/>
+  <rect x="20" y="20" width="680" height="760" rx="28" fill="#202428" stroke="#2E3339" stroke-width="2"/>
+  <text x="52" y="72" font-family="DejaVu Sans, Arial, sans-serif" font-size="24" font-weight="700" fill="#5EEAD4">STEVIA QR CODE</text>
+  <rect x="40" y="96" width="640" height="640" rx="24" fill="#FFFFFF"/>
+  <text x="360" y="762" text-anchor="middle" font-family="DejaVu Sans Mono, monospace" font-size="16" fill="#A1A1AA">${escapeXmlLocal(payload.length > 52 ? payload.slice(0, 49) + '...' : payload)}</text>
+</svg>`;
+        const finalBuf = await sharp(Buffer.from(cardSvg))
+            .composite([{ input: qrPng, top: 96, left: 40 }])
+            .png({ compressionLevel: 8 })
+            .toBuffer();
+
+        await sock.sendMessage(from, {
+            image: finalBuf,
+            caption: `🔳 *QR Code Berhasil Dibuat*\n> Isi: \`${payload.slice(0, 160)}${payload.length > 160 ? '...' : ''}\`\n> 🌐 ${String(process.env.LANDING_URL || '').trim().replace(/\/+$/, '') || 'https://mrabot.mrapro.site'}`
+        }, { quoted: msg });
+        await sock.sendMessage(from, { react: { text: '✅', key: msg.key } }).catch(() => {});
+    } catch (err) {
+        await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {});
+        await sock.sendMessage(from, {
+            text: `⚠️ Gagal membuat QR Code: ${err?.message || 'terjadi kesalahan'}`
+        }, { quoted: msg });
+    }
+}
+
+function escapeXmlLocal(str = '') {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function wrapQuoteLines(input = '', maxChars = 28, maxLines = 8) {
+    const clean = String(input || '').replace(/\r/g, '').trim();
+    const paragraphs = clean.split('\n');
+    const lines = [];
+    for (const para of paragraphs) {
+        const words = para.split(/\s+/).filter(Boolean);
+        if (words.length === 0) {
+            if (lines.length < maxLines) lines.push('');
+            continue;
+        }
+        let cur = '';
+        for (const w of words) {
+            if (w.length > maxChars) {
+                if (cur) {
+                    lines.push(cur);
+                    cur = '';
+                }
+                for (let i = 0; i < w.length; i += maxChars) {
+                    if (lines.length >= maxLines) break;
+                    lines.push(w.slice(i, i + maxChars));
+                }
+                continue;
+            }
+            const next = cur ? `${cur} ${w}` : w;
+            if (next.length > maxChars) {
+                lines.push(cur);
+                cur = w;
+            } else {
+                cur = next;
+            }
+            if (lines.length >= maxLines) break;
+        }
+        if (cur && lines.length < maxLines) lines.push(cur);
+        if (lines.length >= maxLines) break;
+    }
+    if (lines.length === maxLines && clean.length > lines.join(' ').length + 4) {
+        lines[maxLines - 1] = `${lines[maxLines - 1].slice(0, Math.max(0, maxChars - 3))}...`;
+    }
+    return lines.slice(0, maxLines);
+}
+
+export async function quoteChatStickerCommand({ sock, msg, from, args = [], text = '', senderName = '' }) {
+    const { contextInfo, quoted } = getMessageParts(msg);
+    const quotedText = quoted?.conversation
+        || quoted?.extendedTextMessage?.text
+        || quoted?.imageMessage?.caption
+        || quoted?.videoMessage?.caption
+        || '';
+    const argText = Array.isArray(args) ? args.join(' ').trim() : String(args || '').trim();
+    const fallbackText = String(text || '').replace(/^[!.\/#](?:qc|quotechat)\b/i, '').trim();
+    const quoteText = (argText || fallbackText || quotedText).trim();
+
+    if (!quoteText) {
+        return sock.sendMessage(from, {
+            text: [
+                '💬 *STIKER QUOTE CHAT (.qc)*',
+                '> Format: `.qc <teks>` atau reply pesan orang lain dengan `.qc`',
+                '> Contoh: `.qc jangan lupa makan siang ya!`'
+            ].join('\n')
+        }, { quoted: msg });
+    }
+
+    await sock.sendMessage(from, { react: { text: '⏳', key: msg.key } }).catch(() => {});
+
+    try {
+        const quotedSender = contextInfo?.participant || '';
+        const ownSender = msg?.key?.participantAlt || msg?.key?.participant || msg?.key?.remoteJid || from;
+        const targetJid = (quoted && quotedSender) ? quotedSender : ownSender;
+
+        const cleanNameSource = (quoted && quotedSender && quotedSender !== ownSender)
+            ? (msg?.pushName && quotedSender === ownSender ? msg.pushName : `@${String(quotedSender).split('@')[0].split(':')[0]}`)
+            : (senderName || msg?.pushName || `@${String(ownSender).split('@')[0].split(':')[0]}`);
+        const displayName = String(cleanNameSource || 'User').replace(/\s+/g, ' ').trim().slice(0, 28);
+
+        let avatarBuf = null;
+        if (targetJid && typeof sock?.profilePictureUrl === 'function') {
+            try {
+                const ppUrl = await sock.profilePictureUrl(targetJid, 'image').catch(() => null);
+                if (ppUrl) {
+                    const res = await axios.get(ppUrl, { responseType: 'arraybuffer', timeout: 6000 });
+                    if (res.data && res.data.byteLength > 200) {
+                        const circleMask = Buffer.from('<svg width="72" height="72"><circle cx="36" cy="36" r="36" fill="#fff"/></svg>');
+                        avatarBuf = await sharp(Buffer.from(res.data))
+                            .resize(72, 72, { fit: 'cover' })
+                            .composite([{ input: circleMask, blend: 'dest-in' }])
+                            .png()
+                            .toBuffer();
+                    }
+                }
+            } catch {}
+        }
+
+        const accentPalette = ['#5EEAD4', '#38BDF8', '#F472B6', '#FBBF24', '#A78BFA', '#4ADE80'];
+        let hash = 0;
+        for (let i = 0; i < displayName.length; i++) hash = (hash * 31 + displayName.charCodeAt(i)) >>> 0;
+        const nameColor = accentPalette[hash % accentPalette.length];
+
+        const lines = wrapQuoteLines(quoteText, 26, 8);
+        const lineH = 31;
+        const maxCharsInLine = Math.max(displayName.length + 3, ...lines.map((l) => l.length), 12);
+        const bubbleW = Math.min(396, Math.max(220, Math.round(maxCharsInLine * 13.5 + 48)));
+        const bubbleH = Math.min(430, Math.max(106, 62 + lines.length * lineH + 26));
+        const totalW = 512;
+        const totalH = 512;
+        const avatarX = 22;
+        const bubbleX = 108;
+        const bubbleY = Math.round((totalH - bubbleH) / 2);
+        const avatarY = bubbleY;
+
+        const nowTime = new Date().toLocaleTimeString('id-ID', {
+            timeZone: 'Asia/Jakarta',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false
+        }).replace(':', '.');
+
+        const initialChar = escapeXmlLocal((displayName.replace(/^@/, '')[0] || 'S').toUpperCase());
+        const fallbackAvatarSvg = `
+  <circle cx="${avatarX + 36}" cy="${avatarY + 36}" r="36" fill="#0F766E"/>
+  <text x="${avatarX + 36}" y="${avatarY + 46}" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="30" font-weight="700" fill="#FFFFFF">${initialChar}</text>`;
+
+        const textLinesSvg = lines.map((line, idx) => (
+            `<text x="${bubbleX + 20}" y="${bubbleY + 62 + idx * lineH}" font-family="DejaVu Sans, Arial, sans-serif" font-size="22" fill="#F4F4F5">${escapeXmlLocal(line)}</text>`
+        )).join('\n  ');
+
+        const svg = `
+<svg width="${totalW}" height="${totalH}" xmlns="http://www.w3.org/2000/svg">
+  ${avatarBuf ? '' : fallbackAvatarSvg}
+  <path d="M ${bubbleX - 12} ${bubbleY + 14} L ${bubbleX + 6} ${bubbleY + 8} L ${bubbleX + 6} ${bubbleY + 30} Z" fill="#1F2C34"/>
+  <rect x="${bubbleX}" y="${bubbleY}" width="${bubbleW}" height="${bubbleH}" rx="22" fill="#1F2C34" stroke="#2D3D46" stroke-width="1.5"/>
+  <text x="${bubbleX + 20}" y="${bubbleY + 32}" font-family="DejaVu Sans, Arial, sans-serif" font-size="18" font-weight="700" fill="${nameColor}">${escapeXmlLocal(displayName)}</text>
+  ${textLinesSvg}
+  <text x="${bubbleX + bubbleW - 18}" y="${bubbleY + bubbleH - 14}" text-anchor="end" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#8696A0">${escapeXmlLocal(nowTime)}</text>
+</svg>`;
+
+        let img = sharp(Buffer.from(svg));
+        if (avatarBuf) {
+            img = img.composite([{ input: avatarBuf, top: avatarY, left: avatarX }]);
+        }
+        const webpBuf = await img.webp({ quality: 90 }).toBuffer();
+        const sticker = new Sticker(webpBuf, {
+            pack: 'Stevia Quote Chat',
+            author: displayName,
+            type: 'full',
+            quality: 85
+        });
+        const stickerBuf = await sticker.toBuffer();
+        await sock.sendMessage(from, { sticker: stickerBuf }, { quoted: msg });
+        await sock.sendMessage(from, { react: { text: '✅', key: msg.key } }).catch(() => {});
+    } catch (err) {
+        console.error('❌ Error quoteChatStickerCommand:', err);
+        await sock.sendMessage(from, { react: { text: '❌', key: msg.key } }).catch(() => {});
+        await sock.sendMessage(from, {
+            text: `⚠️ Gagal membuat stiker quote chat: ${err?.message || 'terjadi kesalahan'}`
+        }, { quoted: msg });
+    }
+}
+
 
 
 

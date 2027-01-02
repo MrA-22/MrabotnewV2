@@ -23,6 +23,8 @@ import {
     leaderboardCommand,
     misiCommand,
     gachaCommand,
+    kerjaCommand,
+    petCommand,
     grantAutoXp,
     isOwner
 } from "../commands/user.js";
@@ -43,7 +45,9 @@ import {
     getRandomWaifu,
     getRandomAnime
 } from '../commands/game.js';
-import { stickerFromImage, stickerFromText, memeSticker, stickerAnimasi, stickerReply, toImg, stikerAudio, stikerMusik, replyStickerAudio, handlePendingRstAudio, cekLinkCommand, shortLinkCommand, imgToPdfCommand } from '../commands/tools.js'
+import { handleQuickQuizCommand, handleQuickQuizAnswer } from '../lib/quickQuizzes.js';
+import { handleMenfessCommand, handleIncomingMenfessReply } from '../lib/menfess.js';
+import { stickerFromImage, stickerFromText, memeSticker, stickerAnimasi, stickerReply, toImg, stikerAudio, stikerMusik, replyStickerAudio, handlePendingRstAudio, cekLinkCommand, shortLinkCommand, imgToPdfCommand, qrCodeCommand, quoteChatStickerCommand } from '../commands/tools.js'
 import { vidsCommand } from "../commands/vids.js";
 import { handleGroupFeatures, groupTagHandler, handlePendingCardReply } from '../commands/fiturgrup.js';
 import { handleVerificationMessage } from '../lib/groupModeration.js';
@@ -653,7 +657,7 @@ export default async function messageHandler(m, sock, botContext = null) {
         return await groupTagHandler({ sock, msg, from, cmd, args, groupId });
     }
 
-    if (["stkr", "strss", "stmm", "stnim", "stkrnim", "rstkr", "stikeraudio", "stkaudio", "stikersuara", "stiksuara", "stsuara", "stikermusik", "stkmusik", "stmusik", "rstaudio", "rsta", "toimg"].includes(cmd)) {
+    if (["stkr", "strss", "stmm", "stnim", "stkrnim", "rstkr", "stikeraudio", "stkaudio", "stikersuara", "stiksuara", "stsuara", "stikermusik", "stkmusik", "stmusik", "rstaudio", "rsta", "toimg", "qc", "quotechat"].includes(cmd)) {
         if (!isFeatOn('stickers')) return await notifyFeatOff('Stiker');
     }
     if (cmd === "stkr") {
@@ -674,9 +678,28 @@ export default async function messageHandler(m, sock, botContext = null) {
         await stikerMusik({ sock, msg, from, text: args.join(" ") })
     } else if (["rstaudio", "rsta"].includes(cmd)) {
         await replyStickerAudio({ sock, msg, from, sender, text: args.join(" ") })
+    } else if (["qc", "quotechat"].includes(cmd)) {
+        return await quoteChatStickerCommand({ sock, msg, from, args, text, senderName })
     }
     if (cmd === "toimg") {
         await toImg({ sock, msg, from })
+    }
+    if (["qr", "qrcode"].includes(cmd)) {
+        return await qrCodeCommand({ sock, msg, from, args, text });
+    }
+    if (["menfess", "confess", "balasmenfess", "balasconfess", "stopmenfess", "stopconfess"].includes(cmd)) {
+        if (isSubBot) return await reply('ℹ️ Fitur Menfess Anonim tersedia di nomor Bot Utama.');
+        return await handleMenfessCommand({
+            sock,
+            msg,
+            from,
+            senderJid,
+            senderAltJid: msg.key?.participantAlt || msg.key?.remoteJidAlt || '',
+            cmd,
+            args,
+            text,
+            isGroup
+        });
     }
     if (["ceklink", "checklink"].includes(cmd)) {
         if (!isFeatOn('searchTools')) return await notifyFeatOff('Tools & Pencarian');
@@ -826,6 +849,21 @@ export default async function messageHandler(m, sock, botContext = null) {
     if (cmd === "gacha" || cmd === "box" || cmd === "mysterybox") {
         return await gachaCommand({ sock, msg, from, args });
     }
+    if (cmd === "kerja" || cmd === "work") {
+        return await kerjaCommand({ sock, msg, from });
+    }
+    if (cmd === "pet" || cmd === "peliharaan") {
+        return await petCommand({ sock, msg, from, args });
+    }
+    if (cmd === "adopsipet") {
+        return await petCommand({ sock, msg, from, args, subOverride: 'adopsi' });
+    }
+    if (cmd === "kasihmakan" || cmd === "feedpet") {
+        return await petCommand({ sock, msg, from, args, subOverride: 'makan' });
+    }
+    if (cmd === "petmain" || cmd === "mainpet") {
+        return await petCommand({ sock, msg, from, args, subOverride: 'main' });
+    }
     if (cmd === "tfsaldo" || cmd === "transfersaldo" || cmd === "kirimsaldo") {
         return await tfsaldoCommand({ sock, msg, from, args });
     }
@@ -881,6 +919,11 @@ export default async function messageHandler(m, sock, botContext = null) {
         if (cmd === "cluegm") return await clueGambar(sock, msg, from, sender, cmd);
         if (cmd === "stopgm") return await stopgm(sock, msg, from, sender, cmd, args);
 
+        // === KUIS CEPAT & PAPAN SKOR (.tebakbendera, .math, .skorkuis) ===
+        if (['tebakbendera', 'bendera', 'flag', 'math', 'matematika', 'hitung', 'kuis', 'quiz', 'skorkuis', 'quizrank', 'skorquiz', 'skipkuis', 'skipquiz', 'stopkuis', 'stopquiz'].includes(cmd)) {
+            return await handleQuickQuizCommand({ sock, msg, from, cmd, args, senderName });
+        }
+
         if (cmd === "waifu") {
             await sock.sendMessage(from, { react: { text: "⏳", key: msg.key } });
             try {
@@ -914,12 +957,26 @@ export default async function messageHandler(m, sock, botContext = null) {
                 }, { quoted: msg });
             }
         }
-    } else if (['pacaran', 'putus', 'pasangan', 'statuscinta', 'jadian', 'bucin', 'gombal', 'kado', 'hadiahcinta', 'anniv', 'anniversary', 'whoami', 'tebaklagu', 'tebakgambar', 'sambungkata', 'susunkata', 'sk', 'comblang', 'kocok', 'tampar', 'cium', 'peluk', 'pukul', 'mister', 'roast', 'ramal', 'mancing', 'tokopancing', 'joran', 'upgradejoran', 'beliumpan', 'tas', 'tasikan', 'akuarium', 'koleksiikan', 'simpanikan', 'pajangikan', 'ambilikan', 'lepasikan', 'jualikan', 'infoikan', 'daftarikan', 'slot', 'bom', 'rob', 'curi', 'rampok', 'duel', 'fam100', 'truth', 'dare', 'waifu', 'anime'].includes(cmd)) {
+    } else if (['pacaran', 'putus', 'pasangan', 'statuscinta', 'jadian', 'bucin', 'gombal', 'kado', 'hadiahcinta', 'anniv', 'anniversary', 'whoami', 'tebaklagu', 'tebakgambar', 'sambungkata', 'susunkata', 'sk', 'comblang', 'kocok', 'tampar', 'cium', 'peluk', 'pukul', 'mister', 'roast', 'ramal', 'mancing', 'tokopancing', 'joran', 'upgradejoran', 'beliumpan', 'tas', 'tasikan', 'akuarium', 'koleksiikan', 'simpanikan', 'pajangikan', 'ambilikan', 'lepasikan', 'jualikan', 'infoikan', 'daftarikan', 'slot', 'bom', 'rob', 'curi', 'rampok', 'duel', 'fam100', 'truth', 'dare', 'waifu', 'anime', 'tebakbendera', 'bendera', 'flag', 'math', 'matematika', 'hitung', 'kuis', 'quiz', 'skorkuis', 'quizrank', 'skorquiz', 'skipkuis', 'skipquiz', 'stopkuis', 'stopquiz'].includes(cmd)) {
         return await notifyFeatOff('Game & Hiburan');
     }
 
     // STEVIA: VOICE NOTE MASUK & AUTO-BALAS / NIMBRUNG / PANGGIL TANPA PREFIX
     if (!isCommand && !handledByRule) {
+        if (!isSubBot && await handleIncomingMenfessReply({
+            sock,
+            msg,
+            from,
+            senderJid,
+            senderAltJid: msg.key?.participantAlt || msg.key?.remoteJidAlt || '',
+            text,
+            isGroup
+        })) {
+            return;
+        }
+        if (isFeatOn('games') && await handleQuickQuizAnswer({ sock, msg, from, text, senderName })) {
+            return;
+        }
         if (unwrappedMsg?.audioMessage) {
             if (!isFeatOn('stt')) return;
             await handleIncomingVoiceNote({

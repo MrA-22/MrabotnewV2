@@ -30,6 +30,19 @@ import {
     GACHA_TIERS
 } from '../lib/gacha.js';
 import {
+    PET_CATALOG,
+    PET_FEED_COST,
+    performWorkShift,
+    adoptPet,
+    feedUserPet,
+    playWithUserPet,
+    syncPetDecay,
+    getPetWorkBonusPct,
+    formatDurationCompact,
+    renderPetBar,
+    getWorkTier
+} from '../lib/petWork.js';
+import {
     cleanUserDigits,
     getSenderRawId,
     resolveUserKeySmart,
@@ -1119,6 +1132,194 @@ export async function gachaCommand({ sock, msg, from, args = [] }) {
             `>`,
             `> Biaya: *${senderIsOwner ? 'Gratis (Owner)' : formatRupiah(res.totalCost)}*`,
             `> Saldo sekarang: *${senderIsOwner ? '∞ Unlimited' : formatRupiah(res.newSaldo)}*${questLine}`
+        ].join('\n')
+    }, { quoted: msg });
+}
+
+export async function kerjaCommand({ sock, msg, from }) {
+    const userDB = getAllUserData();
+    const senderRes = await resolveRegisteredSender(sock, from, msg, userDB);
+    if (senderRes.idsChanged) setAllUserData(userDB);
+
+    if (!senderRes.userKey || !senderRes.registered) {
+        return sock.sendMessage(from, {
+            text: `⚠️ *BELUM TERDAFTAR*\n> Ketik \`!daftar Nama | Umur\` dulu ya.`
+        }, { quoted: msg });
+    }
+
+    const user = userDB[senderRes.userKey];
+    const res = performWorkShift(user);
+    if (!res.ok && res.reason === 'cooldown') {
+        const tier = getWorkTier(user.workCount || 0);
+        return sock.sendMessage(from, {
+            text: [
+                `⏳ *MASIH ISTIRAHAT KERJA*`,
+                `> Profesi: *${tier.title}* (${user.workCount || 0} shift)`,
+                `> Tunggu *${formatDurationCompact(res.remainingMs)}* lagi sebelum shift berikutnya.`
+            ].join('\n')
+        }, { quoted: msg });
+    }
+
+    const questUpdate = recordQuestProgress(userDB, senderRes.userKey, 'game', 1);
+    setAllUserData(userDB);
+
+    const lines = [
+        `💼 *SHIFT KERJA SELESAI*`,
+        `> Profesi: *${res.jobTitle}* (${res.tier.title})`,
+        `> Gaji Pokok: *+${formatRupiah(res.basePay)}*`,
+        ...(res.petBonusSaldo > 0 ? [`> Bonus Pet (+${res.petBonusPct}%): *+${formatRupiah(res.petBonusSaldo)}*`] : []),
+        `> Total Diterima: *+${formatRupiah(res.totalPay)}* · *+${res.xpGain} XP*`,
+        `> Shift ke-*${res.workCount}* · Saldo: *${formatRupiah(res.newSaldo)}*`
+    ];
+    if (res.promotedTo) {
+        lines.push(`> 🎉 *PROMOSI KARIR:* Naik level ke *${res.promotedTo.title}*!`);
+    }
+    if (questUpdate?.completedNow) {
+        lines.push(`> 📋 *Misi Selesai:* Klaim hadiahmu di \`!misi klaim\``);
+    }
+
+    return sock.sendMessage(from, { text: lines.join('\n') }, { quoted: msg });
+}
+
+export async function petCommand({ sock, msg, from, args = [], subOverride = '' }) {
+    const userDB = getAllUserData();
+    const senderRes = await resolveRegisteredSender(sock, from, msg, userDB);
+    if (senderRes.idsChanged) setAllUserData(userDB);
+
+    if (!senderRes.userKey || !senderRes.registered) {
+        return sock.sendMessage(from, {
+            text: `⚠️ *BELUM TERDAFTAR*\n> Ketik \`!daftar Nama | Umur\` dulu ya.`
+        }, { quoted: msg });
+    }
+
+    const user = userDB[senderRes.userKey];
+    const cleanArgs = Array.isArray(args) ? args.map((a) => String(a || '').trim()).filter(Boolean) : [];
+    const sub = String(subOverride || cleanArgs[0] || '').toLowerCase();
+    const restArgs = subOverride ? cleanArgs : cleanArgs.slice(1);
+
+    if (['adopsi', 'adopt', 'beli'].includes(sub)) {
+        const query = restArgs[0] || '';
+        const customName = restArgs.slice(1).join(' ');
+        if (!query) {
+            return sock.sendMessage(from, {
+                text: [
+                    `🐾 *ADOPSI PELIHARAAN VIRTUAL*`,
+                    ...PET_CATALOG.map((p, i) => `> \`${i + 1}.\` ${p.emoji} *${p.name}* (${formatRupiah(p.price)}) — _${p.desc}_`),
+                    `>`,
+                    `> Adopsi: \`!pet adopsi <no/nama> [nama panggilan]\``,
+                    `> Contoh: \`!pet adopsi kucing Mochi\``
+                ].join('\n')
+            }, { quoted: msg });
+        }
+
+        const res = adoptPet(user, query, customName);
+        if (!res.ok) {
+            if (res.reason === 'already_has_pet') {
+                return sock.sendMessage(from, {
+                    text: `🐾 Kamu sudah memelihara *${res.pet.emoji} ${res.pet.name}* (Lv.${res.pet.level || 1}).\n> Rawat dengan \`.pet makan\` atau \`.pet main\`!`
+                }, { quoted: msg });
+            }
+            if (res.reason === 'insufficient_saldo') {
+                return sock.sendMessage(from, {
+                    text: `💸 *SALDO KURANG*\n> Harga ${res.spec.emoji} *${res.spec.name}*: *${formatRupiah(res.spec.price)}*\n> Saldo kamu: *${formatRupiah(res.saldo)}*`
+                }, { quoted: msg });
+            }
+            return sock.sendMessage(from, {
+                text: `❌ Jenis pet tidak ditemukan. Pilih: \`kucing\`, \`kelinci\`, \`rubah\`, atau \`naga\`.`
+            }, { quoted: msg });
+        }
+        setAllUserData(userDB);
+        return sock.sendMessage(from, {
+            text: [
+                `🎉 *ADOPSI BERHASIL!*`,
+                `> ${res.pet.emoji} *${res.pet.name}* resmi jadi peliharaanmu!`,
+                `> Bonus Kerja: *+${res.spec.baseBonusPct}%* · Sisa Saldo: *${formatRupiah(res.newSaldo)}*`,
+                `> Rawat dia: \`.pet makan\` · \`.pet main\``
+            ].join('\n')
+        }, { quoted: msg });
+    }
+
+    if (['makan', 'feed', 'kasihmakan'].includes(sub)) {
+        const res = feedUserPet(user);
+        if (!res.ok) {
+            if (res.reason === 'no_pet') {
+                return sock.sendMessage(from, { text: `🐾 Kamu belum punya pet. Ketik \`.pet adopsi\` untuk melihat pilihan.` }, { quoted: msg });
+            }
+            if (res.reason === 'cooldown') {
+                return sock.sendMessage(from, { text: `⏳ *${user.pet.emoji} ${user.pet.name}* masih kenyang! Tunggu *${formatDurationCompact(res.remainingMs)}* lagi.` }, { quoted: msg });
+            }
+            return sock.sendMessage(from, { text: `💸 Saldo tidak cukup untuk beli makanan pet (*${formatRupiah(PET_FEED_COST)}*).` }, { quoted: msg });
+        }
+        setAllUserData(userDB);
+        return sock.sendMessage(from, {
+            text: [
+                `🍖 *${res.pet.emoji} ${res.pet.name} LAHAP MAKAN!*`,
+                `> Kenyangan: \`${renderPetBar(res.pet.hunger)}\``,
+                `> Senang: \`${renderPetBar(res.pet.happiness)}\``,
+                `> Level: *Lv.${res.pet.level}* (${res.pet.xp} XP)${res.leveledUp ? ' 🎉 *NAIK LEVEL!*' : ''}`,
+                `> Biaya makan: *${formatRupiah(res.cost)}* · Bonus user: *+6 XP*`
+            ].join('\n')
+        }, { quoted: msg });
+    }
+
+    if (['main', 'play', 'ajakmain'].includes(sub)) {
+        const res = playWithUserPet(user);
+        if (!res.ok) {
+            if (res.reason === 'no_pet') {
+                return sock.sendMessage(from, { text: `🐾 Kamu belum punya pet. Ketik \`.pet adopsi\` untuk mulai!` }, { quoted: msg });
+            }
+            return sock.sendMessage(from, { text: `⏳ *${user.pet.emoji} ${user.pet.name}* sedang istirahat. Tunggu *${formatDurationCompact(res.remainingMs)}* lagi.` }, { quoted: msg });
+        }
+        setAllUserData(userDB);
+        return sock.sendMessage(from, {
+            text: [
+                `🎾 *BERMAIN DENGAN ${res.pet.emoji} ${res.pet.name.toUpperCase()}!*`,
+                `> Pet menemukan rezeki: *+${formatRupiah(res.bonusSaldo)}* & *+10 XP*`,
+                `> Senang: \`${renderPetBar(res.pet.happiness)}\``,
+                `> Kenyangan: \`${renderPetBar(res.pet.hunger)}\``,
+                `> Level Pet: *Lv.${res.pet.level}*${res.leveledUp ? ' 🎉 *NAIK LEVEL!*' : ''}`
+            ].join('\n')
+        }, { quoted: msg });
+    }
+
+    if (['nama', 'rename', 'gantinama'].includes(sub)) {
+        if (!user.pet?.type) {
+            return sock.sendMessage(from, { text: `🐾 Kamu belum punya pet. Ketik \`.pet adopsi\` dulu.` }, { quoted: msg });
+        }
+        const newName = restArgs.join(' ').trim().slice(0, 24);
+        if (!newName) {
+            return sock.sendMessage(from, { text: `✏️ Format: \`.pet nama <nama baru>\`` }, { quoted: msg });
+        }
+        user.pet.name = newName;
+        setAllUserData(userDB);
+        return sock.sendMessage(from, { text: `✅ Nama pet berhasil diubah menjadi *${user.pet.emoji} ${newName}*!` }, { quoted: msg });
+    }
+
+    if (!user.pet?.type) {
+        return sock.sendMessage(from, {
+            text: [
+                `🐾 *PELIHARAAN VIRTUAL (.pet)*`,
+                `> Kamu belum mengadopsi pet! Pet memberi bonus gaji setiap \`.kerja\` dan hadiah saat \`.pet main\`.`,
+                `>`,
+                ...PET_CATALOG.map((p, i) => `> \`${i + 1}.\` ${p.emoji} *${p.name}* (${formatRupiah(p.price)}) — _${p.desc}_`),
+                `>`,
+                `> Adopsi: \`.pet adopsi kucing [nama]\``
+            ].join('\n')
+        }, { quoted: msg });
+    }
+
+    syncPetDecay(user.pet);
+    setAllUserData(userDB);
+    const bonusPct = getPetWorkBonusPct(user);
+    return sock.sendMessage(from, {
+        text: [
+            `${user.pet.emoji} *PET KAMU: ${user.pet.name.toUpperCase()}*`,
+            `> Level: *Lv.${user.pet.level}* (${user.pet.xp} XP)`,
+            `> Kenyangan: \`${renderPetBar(user.pet.hunger)}\``,
+            `> Kebahagiaan: \`${renderPetBar(user.pet.happiness)}\``,
+            `> Bonus Gaji \`.kerja\`: *+${bonusPct}%*`,
+            `>`,
+            `> Perintah: \`.pet makan\` (${formatRupiah(PET_FEED_COST)}) · \`.pet main\` · \`.pet nama <baru>\``
         ].join('\n')
     }, { quoted: msg });
 }

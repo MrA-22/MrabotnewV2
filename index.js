@@ -39,7 +39,8 @@ import {
 import { clearUserMemory } from './lib/steviaMemory.js'
 import { rememberContactsBatch, rememberMessagePushName, rememberLidPhonePair, resolveMemberDisplayName } from './lib/contactCache.js'
 import { isLocalAIOnline, getOllamaConfig, detectAvailableOllamaModel, resetLocalAIChat, prewarmLocalAI } from './lib/localAI.js'
-import { prewarmTtsEngines, getTtsStatusLabel, SUPERTONIC_SPEAKER_PRESETS, VOICE_PROFILE_PRESETS, normalizeVoiceProfile, getPreferredTtsEngine, isF5TtsReady, getVnCacheStats, clearVnCache, listVnCacheItems, resolveVnCacheFilePath, deleteVnCacheItem } from './lib/tts.js'
+import { prewarmTtsEngines, getTtsStatusLabel, SUPERTONIC_SPEAKER_PRESETS, VOICE_PROFILE_PRESETS, normalizeVoiceProfile, getPreferredTtsEngine, isF5TtsReady, findSupertonicModelDir, getVnCacheStats, clearVnCache, listVnCacheItems, resolveVnCacheFilePath, deleteVnCacheItem, SPEAKER_PREVIEW_SAMPLES, getDefaultSupertonicSid, synthesizeSpeakerPreviewAudio, getOrCreateWebIntroAudio, isWebIntroAudioCached, isSpeakerPreviewCached, WEB_INTRO_TEXT } from './lib/tts.js'
+import { buildLeaderboardRows, normalizeLeaderboardCategory } from './lib/leaderboardCard.js'
 import { getSttStatus } from './lib/stt.js'
 import { startSteviaReminderScheduler, formatWibDateTime } from './lib/steviaReminder.js'
 import { listBlockedCallers, removeBlockedCaller, isUserInAngryMode } from './lib/steviaTemper.js'
@@ -1062,13 +1063,18 @@ const BOT_COMMANDS_CATALOG = [
     { cmd: ".stkaudio <teks / reply video/audio>", cat: "Stiker", desc: "Buat Stiker Bersuara asli WA (ikon speaker) · Stevia" },
     { cmd: ".stkmusik <judul lagu / reply media>", cat: "Stiker", desc: "Buat Stiker Musik langsung dari lagu YouTube · Stevia" },
     { cmd: ".rstaudio <nama sound>", cat: "Stiker", desc: "Gabungkan stiker/gambar dengan sound meme MyInstants" },
+    { cmd: ".qc <teks / reply>", cat: "Stiker", desc: "Buat stiker gelembung Quote Chat WA dengan foto profil" },
     { cmd: ".toimg", cat: "Stiker", desc: "Ubah stiker kembali menjadi gambar PNG" },
+    { cmd: ".qr <link/teks>", cat: "AI & Suara", desc: "Buat gambar QR Code instan siap pindai" },
+    { cmd: ".menfess <nomor> | <pesan>", cat: "Bucin", desc: "Kirim pesan anonim lewat PM dan dukung balas rahasia dua arah" },
     { cmd: ".media <url>", cat: "Downloader", desc: "Unduh media TikTok, YouTube, Instagram, Facebook, dll" },
     { cmd: ".play <judul/penyanyi>", cat: "Downloader", desc: "Cari lagu YouTube (filter khusus musik, bebas podcast/vlog) lalu reply angka" },
     { cmd: "!apk <nama aplikasi>", cat: "Downloader", desc: "Unduh file APK Android" },
     { cmd: "!daftar <Nama> | <Umur>", cat: "Profil & Saldo", desc: "Daftar akun bot & bonus saldo Rp 500.000" },
     { cmd: ".profil", cat: "Profil & Saldo", desc: "Tampilkan kartu profil visual (Level, Saldo, Limit, XP)" },
     { cmd: "!daily", cat: "Profil & Saldo", desc: "Klaim saldo harian beruntun (streak) hingga bonus besar" },
+    { cmd: ".kerja", cat: "Profil & Saldo", desc: "Kerja shift harian berhadiah saldo, XP & bonus peliharaan" },
+    { cmd: ".pet [adopsi|makan|main]", cat: "Profil & Saldo", desc: "Adopsi & rawat peliharaan virtual untuk bonus gaji dan hadiah" },
     { cmd: "!misi / !misi klaim", cat: "Profil & Saldo", desc: "Selesaikan misi harian & klaim hadiah tambahan" },
     { cmd: "!top [saldo|xp|streak|ikan|pasangan]", cat: "Profil & Saldo", desc: "Leaderboard visual PNG member & pasangan terbaik" },
     { cmd: "!toko / !beli <no>", cat: "Profil & Saldo", desc: "Beli tema & stiker eksklusif untuk Studio Profil Card" },
@@ -1082,9 +1088,12 @@ const BOT_COMMANDS_CATALOG = [
     { cmd: "!kado [nama]", cat: "Bucin", desc: "Kirim hadiah ke pasangan untuk menaikkan level cinta" },
     { cmd: "!anniv", cat: "Bucin", desc: "Cek milestone & klaim bonus anniversary pasangan" },
     { cmd: "!putus yuk @user", cat: "Bucin", desc: "Akhiri status berpasangan" },
+    { cmd: ".tebakbendera", cat: "Game", desc: "Kuis tebak bendera negara 5 ronde berhadiah saldo + papan skor" },
+    { cmd: ".math [mudah|sedang|sulit]", cat: "Game", desc: "Kuis hitung cepat berhadiah saldo & XP + papan skor" },
+    { cmd: ".skorkuis", cat: "Game", desc: "Lihat papan skor otomatis kuis grup dan global" },
     { cmd: "!tebaklagu", cat: "Game", desc: "Tebak judul lagu dari cuplikan audio" },
     { cmd: "!tebakgambar", cat: "Game", desc: "Tebak objek dari gambar" },
-    { cmd: "!sambungkata", cat: "Game", desc: "Susun kata berantai bersama member grup" },
+    { cmd: "!susunkata", cat: "Game", desc: "Susun kata acak 10 ronde berhadiah saldo" },
     { cmd: "!mancing", cat: "Game", desc: "Memancing ikan umum hingga mitik ke tas & akuarium" },
     { cmd: "!tokopancing / !upgradejoran / !beliumpan", cat: "Game", desc: "Upgrade joran & beli umpan untuk peluang ikan langka" },
     { cmd: "!tas / !akuarium / !jualikan", cat: "Game", desc: "Kelola koleksi ikan di tas, akuarium, atau jual jadi saldo" },
@@ -1247,6 +1256,9 @@ app.get("/api/public/stats", async (req, res) => {
             activeMultiBots: Number(multiSummary?.connected || 0),
             totalMultiBots: Number(multiSummary?.total || 0),
             commandCount: BOT_COMMANDS_CATALOG.length,
+            introAudioReady: isWebIntroAudioCached() || isF5TtsReady(),
+            introAudioCached: isWebIntroAudioCached(),
+            f5Ready: isF5TtsReady(),
             landingUrl,
             userDashboardUrl,
             ownerDashboardUrl,
@@ -1254,6 +1266,111 @@ app.get("/api/public/stats", async (req, res) => {
         });
     } catch (err) {
         return res.status(500).json({ ok: false, error: "Gagal memuat statistik publik." });
+    }
+});
+
+// PUBLIC STEVIA INTRO AUDIO (F5-TTS PERMANEN)
+app.get("/api/public/intro-audio", async (req, res) => {
+    try {
+        const result = await getOrCreateWebIntroAudio({ priority: "high" });
+        res.setHeader("Content-Type", result.mimetype || "audio/mpeg");
+        res.setHeader("Cache-Control", "public, max-age=86400");
+        res.setHeader("Accept-Ranges", "bytes");
+        res.setHeader("X-TTS-Engine", result.engine || "f5-tts-indo");
+        return res.send(result.buffer);
+    } catch (err) {
+        const status = err?.statusCode || 503;
+        return res.status(status).json({
+            ok: false,
+            error: err?.message || "Audio perkenalan F5-TTS Stevia sedang disiapkan oleh bot."
+        });
+    }
+});
+
+// PUBLIC VOICE SPEAKERS LIST (Speaker 0-9)
+app.get("/api/public/voices", (req, res) => {
+    const defaultSid = getDefaultSupertonicSid();
+    const f5Ready = isF5TtsReady();
+    const hasSupertonic = Boolean(findSupertonicModelDir());
+    const voices = Object.entries(SUPERTONIC_SPEAKER_PRESETS).map(([id, label]) => {
+        const sid = Number(id);
+        const cached = isSpeakerPreviewCached(sid);
+        const engineLabel = sid <= 4
+            ? (f5Ready || cached ? "F5-TTS Stevia" : (hasSupertonic ? "Supertonic 3" : "F5-TTS Stevia"))
+            : (hasSupertonic ? "Supertonic 3" : "Neural Pria");
+        return {
+            sid,
+            label,
+            gender: sid >= 5 ? "Pria" : "Wanita",
+            engineLabel,
+            cached,
+            command: `stevia speaker ${sid}`,
+            sampleText: SPEAKER_PREVIEW_SAMPLES[sid]?.sampleText || "",
+            previewUrl: `/api/public/voices/${sid}/preview`,
+            isDefault: sid === defaultSid
+        };
+    });
+    return res.json({
+        ok: true,
+        defaultSid,
+        f5Ready,
+        introAudioReady: isWebIntroAudioCached() || f5Ready,
+        introAudioUrl: "/api/public/intro-audio",
+        introText: WEB_INTRO_TEXT,
+        voices
+    });
+});
+
+// PUBLIC VOICE PREVIEW AUDIO STREAM (Speaker 0-9)
+app.get("/api/public/voices/:id/preview", async (req, res) => {
+    const rawId = Number(req.params.id);
+    if (!Number.isInteger(rawId) || rawId < 0 || rawId > 9) {
+        return res.status(400).json({ ok: false, error: "Speaker ID harus antara 0 sampai 9." });
+    }
+    try {
+        const result = await synthesizeSpeakerPreviewAudio(rawId, { priority: "high" });
+        res.setHeader("Content-Type", result.mimetype || "audio/mpeg");
+        res.setHeader("Cache-Control", "public, max-age=86400");
+        res.setHeader("Accept-Ranges", "bytes");
+        res.setHeader("X-TTS-Engine", result.engine || "f5-tts-indo");
+        return res.send(result.buffer);
+    } catch (err) {
+        console.warn(`⚠️ Gagal membuat preview speaker ${rawId}:`, err?.message || err);
+        const status = err?.statusCode || 503;
+        return res.status(status).json({
+            ok: false,
+            error: err?.message || "Preview audio F5-TTS sedang disiapkan."
+        });
+    }
+});
+
+// PUBLIC LIVE LEADERBOARD (Sanitized, no raw phone/JID exposed)
+app.get("/api/public/leaderboard", (req, res) => {
+    try {
+        const category = normalizeLeaderboardCategory(String(req.query.category || "saldo"));
+        const rawLimit = Number(req.query.limit || 8);
+        const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(20, Math.round(rawLimit))) : 8;
+        const userDB = getAllUserData();
+        const lb = buildLeaderboardRows(userDB, category, { limit });
+        const safeRows = (lb.rows || []).map((r) => ({
+            rank: r.rank,
+            name: r.name,
+            sub: r.sub,
+            valueText: r.valueText,
+            badgeText: r.badgeText
+        }));
+        return res.json({
+            ok: true,
+            category: lb.category,
+            title: lb.meta?.title || "LEADERBOARD",
+            subtitle: lb.meta?.subtitle || "",
+            unitLabel: lb.meta?.unitLabel || "",
+            totalEntries: Number(lb.totalEntries || 0),
+            rows: safeRows,
+            updatedAt: Date.now()
+        });
+    } catch (err) {
+        return res.status(500).json({ ok: false, error: "Gagal memuat leaderboard publik." });
     }
 });
 

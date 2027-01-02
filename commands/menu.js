@@ -328,10 +328,12 @@ Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
 > \`${botCall} cariin film <judul>\` info & streaming
 > \`.short <link>\` · \`${botCall} short link ini\`
 > \`.ceklink <link>\` · auto cek link grup (\`${botCall} matikan ceklink\`)
+> \`.qr <link/teks>\` buat QR Code instan
 > \`.img2pdf\` · \`${botCall} jadiin pdf\` gabung foto → PDF
 
 *Stiker*
 > \`.stkr\` · \`.toimg\` gambar ↔ stiker
+> \`.qc <teks/reply>\` stiker gelembung Quote Chat WA
 > \`.strss <teks>\` stiker teks & emoji warna
 > \`.stmm <atas>|<bawah>\` stiker meme
 > \`.stnim\` stiker animasi video/GIF
@@ -344,6 +346,8 @@ Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
 > \`!daftar Nama | Umur\` daftar akun
 > \`.profil\` kartu profil, saldo & XP
 > \`.daily\` klaim saldo harian beruntun (streak)
+> \`.kerja\` shift kerja berhadiah saldo + bonus pet
+> \`.pet\` · \`.pet adopsi\` · \`.pet makan\` · \`.pet main\`
 > \`.misi\` · \`!misi klaim\` misi harian berhadiah
 > \`.top\` leaderboard visual (saldo/xp/streak/ikan/pasangan)
 > \`.toko\` · \`!beli <nomor>\` tema & stiker profil card
@@ -352,10 +356,12 @@ Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
 > \`.lmclaim\` klaim +10 limit & +15 XP
 > \`!tflimit @user <jumlah>\` · \`!tfsaldo @user <jumlah>\`
 
-*Seru-seruan, Bucin & Game*
+*Seru-seruan, Menfess, Bucin & Game*
+> \`.menfess <nomor> | <pesan>\` kirim pesan anonim & balas rahasia (PM)
 > \`!comblang\` · \`!pacaran yuk @user\` · \`!putus\`
 > \`!pasangan\` Couple Card · \`!kado\` · \`!anniv\` · \`!bucin\` · \`!gombal\`
-> \`!tebaklagu\` · \`!tebakgambar\` · \`!sambungkata\` · \`!fam100\`
+> \`!tebakbendera\` · \`!math [level]\` · \`!skorkuis\` kuis + papan skor
+> \`!tebaklagu\` · \`!tebakgambar\` · \`!susunkata\` · \`!fam100\`
 > \`!mancing\` · \`!tas\` · \`!akuarium\` · \`!infoikan\`
 > \`!tokopancing\` · \`!upgradejoran\` · \`!beliumpan <jenis>\`
 > \`!simpanikan <no/rarity>\` · \`!ambilikan <no>\` · \`!jualikan <no/semua>\`
@@ -415,6 +421,7 @@ Cara singkat pakai semua fitur ✨
 
 *Stiker & Audio*
 > \`.stkr\` reply foto/video → stiker · \`.toimg\` → PNG
+> \`.qc <teks/reply>\` stiker Quote Chat WA
 > \`.strss <teks>\` stiker teks + emoji warna
 > \`.stmm <atas>|<bawah>\` stiker meme
 > \`.stnim\` stiker animasi · \`.rstkr <pack>|<author>\`
@@ -444,6 +451,7 @@ Pilih format stiker favoritmu ✨
 *Stiker Dasar*
 > \`.stkr\` balas/kirim gambar jadi stiker
 > \`.toimg\` ubah stiker jadi gambar PNG
+> \`.qc <teks/reply>\` stiker gelembung Quote Chat WA
 > \`.strss <teks>\` stiker teks + emoji berwarna
 > \`.stmm <atas>|<bawah>\` stiker meme teks
 > \`.stnim\` stiker animasi video atau GIF
