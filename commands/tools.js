@@ -996,6 +996,36 @@ const CUTE_PALETTES = Object.freeze({
         ornamentSub: '#FBCFE8',
         boxBg: '#FDF4FF',
         label: 'Cute Candy'
+    },
+    roseQuartz: {
+        bg: '#FFFFFF',
+        fg: '#B97896',
+        accent: '#F472B6',
+        accentSoft: '#FBCFE8',
+        ornamentMain: '#FDA4AF',
+        ornamentSub: '#FFE4E6',
+        boxBg: '#FFF1F7',
+        label: 'Cute Rose Quartz'
+    },
+    blossomPink: {
+        bg: '#FFFFFF',
+        fg: '#B8849B',
+        accent: '#F9A8D4',
+        accentSoft: '#FCE7F3',
+        ornamentMain: '#FDE68A',
+        ornamentSub: '#FBCFE8',
+        boxBg: '#FFF6FA',
+        label: 'Cute Blossom'
+    },
+    berryCream: {
+        bg: '#FFFFFF',
+        fg: '#A478A8',
+        accent: '#E879F9',
+        accentSoft: '#F5D0FE',
+        ornamentMain: '#F9A8D4',
+        ornamentSub: '#FAE8FF',
+        boxBg: '#FDF2FF',
+        label: 'Cute Berry Cream'
     }
 })
 
@@ -1095,19 +1125,43 @@ const BADAS_PALETTES = Object.freeze({
         boxBg: '#141923',
         boxFg: '#E2E8F0',
         label: 'Badas Chrome'
+    },
+    obsidianRed: {
+        bg: '#060608',
+        grid: '#1F0B0E',
+        fg: '#FFFFFF',
+        accent: '#DC2626',
+        accentSoft: '#7F1D1D',
+        ornamentMain: '#F8FAFC',
+        ornamentSub: '#EF4444',
+        boxBg: '#170709',
+        boxFg: '#FEF2F2',
+        label: 'Badas Obsidian'
+    },
+    abyssTeal: {
+        bg: '#050C0B',
+        grid: '#0E2420',
+        fg: '#ECFDF5',
+        accent: '#10B981',
+        accentSoft: '#065F46',
+        ornamentMain: '#2DD4BF',
+        ornamentSub: '#FACC15',
+        boxBg: '#091E1A',
+        boxFg: '#D1FAE5',
+        label: 'Badas Abyss'
     }
 })
 
-const CUTE_LEFT_VARIANTS = ['sparkles', 'heart', 'twinstar', 'drops', 'puff', 'clover', 'musicnote', 'miniflower']
-const CUTE_RIGHT_VARIANTS = ['sun', 'moon', 'cutlery', 'bow', 'cloud', 'crown', 'cherry', 'catpaw', 'flower', 'butterfly', 'boba', 'bang']
-const CUTE_BOTTOM_VARIANTS = ['dash', 'dots3', 'sparklePair', 'miniHearts', 'pawTiny', 'doubleWave', 'starDots', 'miniBow']
-const CUTE_BOX_STYLES = ['rounded', 'dashed', 'double', 'pill', 'scallop']
+const CUTE_LEFT_VARIANTS = ['sparkles', 'heart', 'twinstar', 'drops', 'puff', 'clover', 'musicnote', 'miniflower', 'kiss', 'ribbonCurl', 'sparkleTrio', 'butterflyMini']
+const CUTE_RIGHT_VARIANTS = ['sun', 'moon', 'cutlery', 'bow', 'cloud', 'crown', 'cherry', 'catpaw', 'flower', 'butterfly', 'boba', 'bang', 'wave', 'returnArrow', 'brokenHeart', 'lipstick', 'perfume', 'mirror', 'strawberry', 'cupcake', 'diamond', 'ribbonHeart']
+const CUTE_BOTTOM_VARIANTS = ['dash', 'dots3', 'sparklePair', 'miniHearts', 'pawTiny', 'doubleWave', 'starDots', 'miniBow', 'pearlChain', 'laceScallop', 'twinCherries', 'ribbonTie']
+const CUTE_BOX_STYLES = ['rounded', 'dashed', 'double', 'pill', 'scallop', 'pearlBox', 'ribbonBox']
 const CUTE_UNDERLINES = ['round', 'wavy', 'dotted', 'double']
 
-const BADAS_LEFT_VARIANTS = ['slashes', 'spikes', 'bang', 'reticle', 'chevrons', 'trispikes', 'glitchbars', 'fangs']
-const BADAS_RIGHT_VARIANTS = ['bolt', 'crown', 'darkmoon', 'thorns', 'blade', 'horns', 'crosshair', 'flame', 'skull', 'wings', 'shuriken', 'hazard']
-const BADAS_BOTTOM_VARIANTS = ['hazardSlant', 'clawScratches', 'chevronsBottom', 'barcodeTicks', 'doubleBoltTiny', 'hudCorner', 'cautionDots', 'angledShard']
-const BADAS_BOX_STYLES = ['bevel', 'brackets', 'tech', 'hazardFrame', 'splitCut']
+const BADAS_LEFT_VARIANTS = ['slashes', 'spikes', 'bang', 'reticle', 'chevrons', 'trispikes', 'glitchbars', 'fangs', 'clawLeft', 'lightningMini', 'crossSwords', 'hazardBars']
+const BADAS_RIGHT_VARIANTS = ['bolt', 'crown', 'darkmoon', 'thorns', 'blade', 'horns', 'crosshair', 'flame', 'skull', 'wings', 'shuriken', 'hazard', 'wave', 'returnArrow', 'brokenHeart', 'katana', 'scythe', 'vortex', 'tigerClaw', 'chainLink', 'phoenix', 'shieldSpike']
+const BADAS_BOTTOM_VARIANTS = ['hazardSlant', 'clawScratches', 'chevronsBottom', 'barcodeTicks', 'doubleBoltTiny', 'hudCorner', 'cautionDots', 'angledShard', 'chainBar', 'spikeRow', 'radarSweep', 'doubleSlashGlow']
+const BADAS_BOX_STYLES = ['bevel', 'brackets', 'tech', 'hazardFrame', 'splitCut', 'spikedArmor', 'cyberHud']
 const BADAS_UNDERLINES = ['slash', 'doubleSlash', 'jagged', 'segmented']
 
 export function parseDoodleStickerOptions(rawText = '', quotedText = '', { defaultStyle = 'cute', defaultAnimated = false } = {}) {
@@ -1168,15 +1222,106 @@ export function parseDoodleStickerOptions(rawText = '', quotedText = '', { defau
     return { text: working, style, colorVariant, animated }
 }
 
-function resolveDoodleTheme(style, colorVariant) {
+function detectDoodleSemanticCue(text = '', style = 'cute') {
+    const low = String(text || '').toLowerCase()
+    if (!low) return null
+
+    // 1. Baperan / Galau / Sedih / Patah Hati / Kangen -> hati retak + air mata
+    if (/(\bbaper\w*\b|\bgalau\w*\b|\bsedih\b|\bnangis\b|\bmewek\b|\bpatah\s*hati\b|\bsakit\s*hati\b|\bkecewa\b|\boverthinking\b|\bhancur\b|\bpilu\b|\bnyesek\b|\bluka\b|\brindu\b|\bkangen\b|\bmellow\b|\bcry\b|\bsad\b|💔|😭|😢|🥺)/i.test(low)) {
+        return {
+            rightPool: ['brokenHeart'],
+            leftPool: style === 'badas' ? ['bang', 'fangs', 'spikes'] : ['drops', 'heart', 'puff']
+        }
+    }
+
+    // 2. Kembali / Balik / Comeback / Pulang -> panah kembali (↩)
+    if (/(\bkembali\b|\bbalik\b|\bpulang\b|\bcomeback\b|\bback\b|\bmuncul\b|\bhadir\b|\bnongol\b|\bbangkit\b|\bundo\b|🔄|↩)/i.test(low)) {
+        return {
+            rightPool: ['returnArrow'],
+            leftPool: style === 'badas' ? ['chevrons', 'glitchbars', 'slashes'] : ['twinstar', 'sparkles', 'puff']
+        }
+    }
+
+    // 3. Pagi / Matahari / Cerah -> matahari (atau flame/bolt untuk badas)
+    if (/(\bpagi\b|\bmorn\w*\b|\bmowning\b|\bsiang\b|\bcerah\b|\bmatahari\b|\bsun\b|☀️|🌞)/i.test(low)) {
+        return {
+            rightPool: style === 'badas' ? ['flame', 'bolt'] : ['sun'],
+            leftPool: style === 'badas' ? ['slashes', 'chevrons'] : ['sparkles', 'twinstar']
+        }
+    }
+
+    // 4. Halo / Hai / Sapaan / Dadah -> tangan melambai (👋)
+    if (/(\bhalo+\b|\bhallo+\b|\bhai+\b|\bhey+\b|\bhei+\b|\bassalam\w*\b|\basalam\w*\b|\bdadah\b|\bbye+\b|\bbai+\b|\bsampai\s*jumpa\b|\bwelcome\b|\bselamat\s*datang\b|👋)/i.test(low)) {
+        return {
+            rightPool: ['wave'],
+            leftPool: style === 'badas' ? ['slashes', 'chevrons', 'bang'] : ['sparkles', 'twinstar', 'heart']
+        }
+    }
+
+    // 5. Malam / Tidur / Bobo -> bulan
+    if (/(\bmalam\b|\bmalem\b|\btidur\b|\bbobo\b|\bbubu\b|\bngantuk\b|\bmimpi\b|\bnight\b|\bgoodnight\b|\bgn\b|\bgelap\b|\bsepi\b|\bsunyi\b|🌙|😴)/i.test(low)) {
+        return {
+            rightPool: style === 'badas' ? ['darkmoon'] : ['moon'],
+            leftPool: style === 'badas' ? ['reticle', 'slashes'] : ['twinstar', 'sparkles']
+        }
+    }
+
+    // 6. Makan / Minum / Laper / Boba -> sendok garpu / boba / ceri
+    if (/(\bmakan\w*\b|\blaper\b|\blapar\b|\bnomnom\b|\bmamam\b|\bjajan\b|\bboba\b|\bkopi\b|\bngopi\b|\bminum\b|\bhaus\b|\bnyam\b|\bcemilan\b|\bseblak\b|\bbakso\b|🍜|🧋|🍽️)/i.test(low)) {
+        return {
+            rightPool: style === 'badas' ? ['flame', 'bolt'] : ['cutlery', 'boba', 'cherry'],
+            leftPool: style === 'badas' ? ['slashes', 'fangs'] : ['puff', 'sparkles', 'clover']
+        }
+    }
+
+    // 7. Musik / Lagu / Nyanyi -> not balok + ornamen lembut/edgy
+    if (/(\blagu\b|\bmusik\b|\bnyanyi\w*\b|\bkaraoke\b|\bvibes\b|\bplaylist\b|\bkonser\b|\bnada\b|🎵|🎶|🎧)/i.test(low)) {
+        return {
+            rightPool: style === 'badas' ? ['wings', 'blade', 'bolt'] : ['butterfly', 'flower', 'cloud', 'boba'],
+            leftPool: style === 'badas' ? ['glitchbars', 'slashes'] : ['musicnote']
+        }
+    }
+
+    // 8. Boss / Level / Gas / Api / Garang / Bahaya -> mahkota, petir, api, tengkorak, katana, dll
+    if (/(\bboss\b|\bbos\b|\blevel\b|\bsultan\b|\braja\b|\bjuara\b|\bmenang\b|\bwin\b|\bpro\b|\bdewa\b|\bkuat\b|\bgas+\b|\bhajar\b|\blawan\b|\bmercy\b|\bgarang\b|\bapi\b|\bbakar\b|\bneraka\b|\bpetir\b|\bkaget\b|\bshock\b|\bwarning\b|\bbahaya\b|\bawas\b|\btengkorak\b|\bmati\b|\bkill\b|🔥|⚡|💀|👑|⚔️)/i.test(low)) {
+        return {
+            rightPool: style === 'badas'
+                ? ['bolt', 'crown', 'flame', 'skull', 'wings', 'shuriken', 'blade', 'horns', 'hazard', 'crosshair', 'katana', 'scythe', 'vortex', 'tigerClaw', 'chainLink', 'phoenix', 'shieldSpike']
+                : ['crown', 'bang', 'diamond', 'sparkles'],
+            leftPool: style === 'badas'
+                ? ['spikes', 'slashes', 'bang', 'chevrons', 'trispikes', 'clawLeft', 'lightningMini', 'crossSwords', 'hazardBars']
+                : ['sparkles', 'twinstar', 'sparkleTrio']
+        }
+    }
+
+    // 9. Cinta / Imut / Cantik / Lucu / Feminim -> pita, bunga, lipstik, parfum, cermin, berlian, kupu-kupu, dll
+    if (/(\bsayang\b|\bcinta\b|\blove\b|\blov\b|\bayang\b|\bbucin\b|\bpeluk\b|\bcium\b|\bgemes\b|\bgemoy\b|\bimut\b|\blucu\b|\bcantik\b|\bganteng\b|\bmanis\b|\bprincess\b|\bqueen\b|\bgirl\b|\bpink\b|\bslay\b|\bbestie\b|\bcute\b|🎀|🌸|🦋|💖|💕|💄|💅|💎)/i.test(low)) {
+        return {
+            rightPool: style === 'badas'
+                ? ['crown', 'wings', 'darkmoon', 'phoenix']
+                : ['bow', 'flower', 'butterfly', 'cherry', 'crown', 'catpaw', 'lipstick', 'perfume', 'mirror', 'strawberry', 'cupcake', 'diamond', 'ribbonHeart'],
+            leftPool: style === 'badas'
+                ? ['slashes', 'trispikes', 'fangs']
+                : ['heart', 'miniflower', 'sparkles', 'kiss', 'ribbonCurl', 'sparkleTrio', 'butterflyMini']
+        }
+    }
+
+    return null
+}
+
+function resolveDoodleTheme(style, colorVariant, text = '') {
+    const cue = detectDoodleSemanticCue(text, style)
+
     if (style === 'badas') {
         const last = lastDoodlePick.badas
         const paletteKey = BADAS_PALETTES[colorVariant]
             ? colorVariant
             : pickRandomFresh(Object.keys(BADAS_PALETTES), last.paletteKey)
         const palette = BADAS_PALETTES[paletteKey]
-        const leftVariant = pickRandomFresh(BADAS_LEFT_VARIANTS, last.left)
-        const rightVariant = pickRandomFresh(BADAS_RIGHT_VARIANTS, last.right)
+        const leftPool = cue?.leftPool?.length ? cue.leftPool : BADAS_LEFT_VARIANTS
+        const rightPool = cue?.rightPool?.length ? cue.rightPool : BADAS_RIGHT_VARIANTS
+        const leftVariant = pickRandomFresh(leftPool, last.left)
+        const rightVariant = pickRandomFresh(rightPool, last.right)
         const bottomVariant = pickRandomFresh(BADAS_BOTTOM_VARIANTS, last.bottom)
         const boxStyle = pickRandomFresh(BADAS_BOX_STYLES, last.box)
         const underlineStyle = pickRandomFresh(BADAS_UNDERLINES)
@@ -1202,8 +1347,10 @@ function resolveDoodleTheme(style, colorVariant) {
         ? colorVariant
         : pickRandomFresh(Object.keys(CUTE_PALETTES), last.paletteKey)
     const palette = CUTE_PALETTES[paletteKey]
-    const leftVariant = pickRandomFresh(CUTE_LEFT_VARIANTS, last.left)
-    const rightVariant = pickRandomFresh(CUTE_RIGHT_VARIANTS, last.right)
+    const leftPool = cue?.leftPool?.length ? cue.leftPool : CUTE_LEFT_VARIANTS
+    const rightPool = cue?.rightPool?.length ? cue.rightPool : CUTE_RIGHT_VARIANTS
+    const leftVariant = pickRandomFresh(leftPool, last.left)
+    const rightVariant = pickRandomFresh(rightPool, last.right)
     const bottomVariant = pickRandomFresh(CUTE_BOTTOM_VARIANTS, last.bottom)
     const boxStyle = pickRandomFresh(CUTE_BOX_STYLES, last.box)
     const underlineStyle = pickRandomFresh(CUTE_UNDERLINES)
@@ -1380,21 +1527,52 @@ function buildDoodleOrnamentsSvg({ themeMeta, firstAnchorX, firstAnchorY, ornX, 
     const drawFourStar = (x, y, s, col) => `<path d="M ${x} ${y - s} Q ${x} ${y} ${x + s} ${y} Q ${x} ${y} ${x} ${y + s} Q ${x} ${y} ${x - s} ${y} Q ${x} ${y} ${x} ${y - s} Z" fill="${col}"/>`
 
     if (style === 'cute') {
-        // 0) Taburan sudut latar lembut agar tiap stiker terasa penuh & hidup (hanya di tepi luar)
-        if (scatterSeed % 3 === 0) {
-            parts.push(drawFourStar(38, 42, 11, palette.accentSoft))
-            parts.push(`<circle cx="62" cy="34" r="4" fill="${palette.ornamentMain}" opacity="0.85"/>`)
-            parts.push(drawFourStar(canvasSize - 42, canvasSize - 42, 10, palette.accent))
-        } else if (scatterSeed % 3 === 1) {
-            parts.push(`<circle cx="42" cy="48" r="6" fill="${palette.accentSoft}"/>`)
-            parts.push(`<circle cx="34" cy="66" r="3.5" fill="${palette.accent}"/>`)
-            parts.push(`<circle cx="${canvasSize - 42}" cy="${canvasSize - 52}" r="5.5" fill="${palette.ornamentSub}"/>`)
+        // 0) Taburan sudut latar feminin agar frame terasa penuh, manis & hidup (di tepi luar aman dari teks)
+        const sMod = scatterSeed % 6
+        const drawMiniHeart = (hx, hy, sz, col) => `<path d="M ${hx} ${hy} C ${hx - sz} ${hy - sz * 1.1}, ${hx - sz * 1.6} ${hy + sz * 0.3}, ${hx} ${hy + sz * 1.3} C ${hx + sz * 1.6} ${hy + sz * 0.3}, ${hx + sz} ${hy - sz * 1.1}, ${hx} ${hy} Z" fill="${col}"/>`
+        if (sMod === 0) {
+            parts.push(drawFourStar(36, 40, 12, palette.accentSoft))
+            parts.push(`<circle cx="62" cy="34" r="4.5" fill="${palette.ornamentMain}"/>`)
+            parts.push(drawMiniHeart(canvasSize - 42, 42, 7.5, palette.accent))
+            parts.push(drawFourStar(canvasSize - 40, canvasSize - 40, 11, palette.ornamentMain))
+            parts.push(drawMiniHeart(44, canvasSize - 44, 6.5, palette.accentSoft))
+        } else if (sMod === 1) {
+            parts.push(`<circle cx="38" cy="44" r="6" fill="${palette.accentSoft}"/>`)
+            parts.push(`<circle cx="52" cy="36" r="4" fill="${palette.accent}"/>`)
+            parts.push(`<circle cx="34" cy="60" r="3.5" fill="${palette.ornamentMain}"/>`)
+            parts.push(drawFourStar(canvasSize - 44, 40, 10, palette.ornamentMain))
+            parts.push(`<circle cx="${canvasSize - 38}" cy="${canvasSize - 48}" r="6" fill="${palette.accentSoft}"/>`)
+            parts.push(`<circle cx="${canvasSize - 54}" cy="${canvasSize - 38}" r="4" fill="${palette.accent}"/>`)
+        } else if (sMod === 2) {
+            // kelopak sakura & pita sudut
+            parts.push(`<ellipse cx="42" cy="40" rx="9" ry="5" transform="rotate(-25 42 40)" fill="${palette.accentSoft}"/>`)
+            parts.push(`<ellipse cx="56" cy="52" rx="7" ry="4" transform="rotate(18 56 52)" fill="${palette.accent}"/>`)
+            parts.push(`<path d="M 30 ${canvasSize - 42} Q 46 ${canvasSize - 56} 62 ${canvasSize - 42}" fill="none" stroke="${palette.accentSoft}" stroke-width="4.5" stroke-linecap="round"/>`)
+            parts.push(drawFourStar(canvasSize - 44, canvasSize - 40, 13, palette.ornamentMain))
+            parts.push(`<ellipse cx="${canvasSize - 42}" cy="44" rx="8" ry="4.5" transform="rotate(30 ${canvasSize - 42} 44)" fill="${palette.accentSoft}"/>`)
+        } else if (sMod === 3) {
+            // mutiara sudut manis (pearl corners)
+            parts.push(`<circle cx="34" cy="36" r="5" fill="${palette.accent}"/>`)
+            parts.push(`<circle cx="48" cy="34" r="3.8" fill="${palette.accentSoft}"/>`)
+            parts.push(`<circle cx="34" cy="50" r="3.8" fill="${palette.ornamentMain}"/>`)
+            parts.push(drawMiniHeart(canvasSize - 42, canvasSize - 44, 8, palette.accent))
+            parts.push(drawFourStar(40, canvasSize - 42, 10, palette.ornamentMain))
+        } else if (sMod === 4) {
+            // kupu-kupu sudut & sparkle pastel
+            parts.push(drawMiniHeart(44, 42, 8, palette.accentSoft))
+            parts.push(drawFourStar(64, 38, 7, palette.ornamentMain))
+            parts.push(`<ellipse cx="${canvasSize - 42}" cy="${canvasSize - 44}" rx="8" ry="6" transform="rotate(-20 ${canvasSize - 42} ${canvasSize - 44})" fill="${palette.accentSoft}"/>`)
+            parts.push(`<ellipse cx="${canvasSize - 32}" cy="${canvasSize - 38}" rx="6" ry="4.5" transform="rotate(15 ${canvasSize - 32} ${canvasSize - 38})" fill="${palette.accent}"/>`)
+            parts.push(drawFourStar(38, canvasSize - 42, 9, palette.accent))
         } else {
-            parts.push(`<path d="M 30 ${canvasSize - 44} Q 46 ${canvasSize - 56} 62 ${canvasSize - 44}" fill="none" stroke="${palette.accentSoft}" stroke-width="4" stroke-linecap="round"/>`)
-            parts.push(drawFourStar(canvasSize - 46, canvasSize - 40, 12, palette.ornamentMain))
+            // frame garis renda sudut lembut
+            parts.push(`<path d="M 24 58 L 24 28 Q 24 24 28 24 L 58 24" fill="none" stroke="${palette.accentSoft}" stroke-width="4" stroke-linecap="round"/>`)
+            parts.push(`<path d="M ${canvasSize - 58} ${canvasSize - 24} L ${canvasSize - 28} ${canvasSize - 24} Q ${canvasSize - 24} ${canvasSize - 24} ${canvasSize - 24} ${canvasSize - 28} L ${canvasSize - 24} ${canvasSize - 58}" fill="none" stroke="${palette.accentSoft}" stroke-width="4" stroke-linecap="round"/>`)
+            parts.push(drawFourStar(canvasSize - 40, 40, 10, palette.ornamentMain))
+            parts.push(drawMiniHeart(42, canvasSize - 42, 7.5, palette.accent))
         }
 
-        // 1) Aksen kiri atas (8 variasi acak)
+        // 1) Aksen kiri atas (12 variasi feminin!)
         if (leftVariant === 'sparkles') {
             const strokes = [
                 { a: -102, d: 14 * scale, l: 14 * scale },
@@ -1435,6 +1613,33 @@ function buildDoodleOrnamentsSvg({ themeMeta, firstAnchorX, firstAnchorY, ornX, 
             parts.push(`<ellipse cx="${mx}" cy="${my}" rx="7" ry="5" transform="rotate(-20 ${mx} ${my})" fill="${palette.accent}"/>`)
             parts.push(`<line x1="${mx + 5}" y1="${my}" x2="${mx + 5}" y2="${my - 20}" stroke="${palette.accent}" stroke-width="4" stroke-linecap="round"/>`)
             parts.push(`<path d="M ${mx + 5} ${my - 20} Q ${mx + 16} ${my - 16} ${mx + 14} ${my - 8}" fill="none" stroke="${palette.ornamentMain}" stroke-width="4" stroke-linecap="round"/>`)
+        } else if (leftVariant === 'kiss') {
+            // jejak bibir manis (lip mark pastel)
+            const kx = firstAnchorX - 18 * scale
+            const ky = firstAnchorY - 6 * scale
+            parts.push(`<g transform="translate(${kx}, ${ky}) rotate(-18)">
+                <path d="M -13 0 Q -6 -9 0 -4 Q 6 -9 13 0 Q 0 3 -13 0 Z" fill="${palette.accent}"/>
+                <path d="M -12 2 Q 0 11 12 2 Q 0 4 -12 2 Z" fill="${palette.accentSoft}"/>
+            </g>`)
+        } else if (leftVariant === 'ribbonCurl') {
+            const rx = firstAnchorX - 24 * scale
+            const ry = firstAnchorY - 4 * scale
+            parts.push(`<path d="M ${rx} ${ry + 12} Q ${rx - 4} ${ry - 14} ${rx + 12} ${ry - 10} Q ${rx + 4} ${ry + 4} ${rx + 18} ${ry - 2}" fill="none" stroke="${palette.accent}" stroke-width="4.5" stroke-linecap="round"/>`)
+            parts.push(`<circle cx="${rx + 16}" cy="${ry - 12}" r="3.5" fill="${palette.ornamentMain}"/>`)
+        } else if (leftVariant === 'sparkleTrio') {
+            parts.push(drawFourStar(firstAnchorX - 14 * scale, firstAnchorY - 14 * scale, 11 * scale, palette.ornamentMain))
+            parts.push(drawFourStar(firstAnchorX - 27 * scale, firstAnchorY - 2 * scale, 7.5 * scale, palette.accent))
+            parts.push(drawFourStar(firstAnchorX - 16 * scale, firstAnchorY + 10 * scale, 5.5 * scale, palette.accentSoft))
+        } else if (leftVariant === 'butterflyMini') {
+            const bx = firstAnchorX - 18 * scale
+            const by = firstAnchorY - 8 * scale
+            parts.push(`<g transform="translate(${bx}, ${by}) rotate(-20)">
+                <ellipse cx="-6" cy="-3" rx="6" ry="5" fill="${palette.accent}"/>
+                <ellipse cx="6" cy="-3" rx="6" ry="5" fill="${palette.accent}"/>
+                <ellipse cx="-5" cy="4" rx="4.5" ry="3.5" fill="${palette.accentSoft}"/>
+                <ellipse cx="5" cy="4" rx="4.5" ry="3.5" fill="${palette.accentSoft}"/>
+                <rect x="-1.2" y="-7" width="2.4" height="14" rx="1.2" fill="${palette.fg}"/>
+            </g>`)
         } else {
             // miniFlower
             const fx = firstAnchorX - 16 * scale
@@ -1545,6 +1750,97 @@ function buildDoodleOrnamentsSvg({ themeMeta, firstAnchorX, firstAnchorY, ornX, 
                 <circle cx="4" cy="18" r="3" fill="${palette.fg}"/>
                 <circle cx="0" cy="10" r="3" fill="${palette.fg}"/>
             </g>`)
+        } else if (rightVariant === 'wave') {
+            // tangan melambai pastel (halo / hai / dadah)
+            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(-12)">
+                <path d="M -27 -8 Q -34 4 -25 16" fill="none" stroke="${palette.ornamentMain}" stroke-width="4" stroke-linecap="round"/>
+                <path d="M 27 -10 Q 34 2 25 14" fill="none" stroke="${palette.accent}" stroke-width="4" stroke-linecap="round"/>
+                <rect x="-15" y="-17" width="6.5" height="17" rx="3.2" transform="rotate(-12 -12 -8)" fill="#FFE4C4" stroke="${palette.accent}" stroke-width="2.5"/>
+                <rect x="-7.5" y="-24" width="6.8" height="22" rx="3.4" transform="rotate(-4 -4 -12)" fill="#FFE4C4" stroke="${palette.accent}" stroke-width="2.5"/>
+                <rect x="0.5" y="-26" width="6.8" height="24" rx="3.4" fill="#FFE4C4" stroke="${palette.accent}" stroke-width="2.5"/>
+                <rect x="8" y="-22" width="6.5" height="20" rx="3.2" transform="rotate(8 11 -12)" fill="#FFE4C4" stroke="${palette.accent}" stroke-width="2.5"/>
+                <rect x="-22" y="2" width="14" height="7" rx="3.5" transform="rotate(28 -15 5)" fill="#FFE4C4" stroke="${palette.accent}" stroke-width="2.5"/>
+                <rect x="-14" y="-4" width="28" height="25" rx="12" fill="#FFE4C4" stroke="${palette.accent}" stroke-width="3"/>
+                <ellipse cx="0" cy="8" rx="11" ry="10" fill="#FFE4C4"/>
+            </g>`)
+        } else if (rightVariant === 'returnArrow') {
+            // panah kembali U-turn lembut (kembali / balik / pulang)
+            parts.push(`<g transform="translate(${ornX}, ${ornY})">
+                <path d="M -16 16 L 6 16 A 14 14 0 0 0 6 -12 L -16 -12" fill="none" stroke="${palette.accent}" stroke-width="8" stroke-linecap="round"/>
+                <polyline points="-4,-23 -18,-12 -4,-1" fill="none" stroke="${palette.accent}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+                ${drawFourStar(20, -18, 9, palette.ornamentMain)}
+                <circle cx="-18" cy="16" r="4" fill="${palette.ornamentMain}"/>
+            </g>`)
+        } else if (rightVariant === 'brokenHeart') {
+            // hati retak + air mata pastel (baperan / galau / sedih)
+            parts.push(`<g transform="translate(${ornX}, ${ornY})">
+                <path d="M -2 -10 C -14 -24 -30 -12 -26 4 C -23 16 -8 24 -2 28 L -5 14 L 1 4 L -5 -4 Z" fill="${palette.accent}"/>
+                <path d="M 3 -10 C 15 -24 31 -12 27 4 C 24 16 9 24 3 28 L 0 14 L 6 4 L 0 -4 Z" fill="${palette.accentSoft}"/>
+                <path d="M -17 20 Q -11 29 -17 33 Q -23 29 -17 20 Z" fill="#93C5FD"/>
+                <path d="M 18 18 Q 23 26 18 29 Q 13 26 18 18 Z" fill="${palette.ornamentMain}"/>
+            </g>`)
+        } else if (rightVariant === 'lipstick') {
+            // lipstik pastel feminin + kilau
+            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(14)">
+                <polygon points="-7,-12 7,-22 7,-4 -7,-4" fill="${palette.accent}"/>
+                <rect x="-9" y="-4" width="18" height="9" rx="2" fill="${palette.ornamentMain}"/>
+                <rect x="-11" y="5" width="22" height="22" rx="4" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="3.5"/>
+                ${drawFourStar(16, -20, 7, palette.ornamentMain)}
+            </g>`)
+        } else if (rightVariant === 'perfume') {
+            // botol parfum pita feminin
+            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(-6)">
+                <rect x="-7" y="-26" width="14" height="9" rx="3" fill="${palette.ornamentMain}"/>
+                <rect x="-5" y="-17" width="10" height="5" fill="${palette.accentSoft}"/>
+                <rect x="-20" y="-12" width="40" height="36" rx="12" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="4"/>
+                <rect x="-14" y="-4" width="28" height="18" rx="6" fill="${palette.accentSoft}"/>
+                ${drawMiniHeart(0, 2, 5.5, palette.accent)}
+            </g>`)
+        } else if (rightVariant === 'mirror') {
+            // cermin genggam princess (princess hand mirror)
+            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(12)">
+                <circle cx="0" cy="-6" r="20" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="5"/>
+                <circle cx="0" cy="-6" r="14" fill="${palette.accentSoft}"/>
+                <line x1="-7" y1="-12" x2="2" y2="-3" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+                <rect x="-4" y="13" width="8" height="18" rx="4" fill="${palette.accent}"/>
+                ${drawFourStar(18, -22, 8, palette.ornamentMain)}
+            </g>`)
+        } else if (rightVariant === 'strawberry') {
+            // stroberi imut pastel
+            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(-10)">
+                <path d="M -18 -8 C -20 12 -6 26 0 28 C 6 26 20 12 18 -8 C 14 -16 -14 -16 -18 -8 Z" fill="${palette.accent}"/>
+                <path d="M -12 -14 L 0 -6 L 12 -14 L 4 -22 L -4 -22 Z" fill="#86EFAC"/>
+                <circle cx="-6" cy="-2" r="2" fill="${palette.ornamentSub}"/>
+                <circle cx="6" cy="0" r="2" fill="${palette.ornamentSub}"/>
+                <circle cx="0" cy="8" r="2" fill="${palette.ornamentSub}"/>
+                <circle cx="-5" cy="14" r="2" fill="${palette.ornamentSub}"/>
+                <circle cx="6" cy="13" r="2" fill="${palette.ornamentSub}"/>
+            </g>`)
+        } else if (rightVariant === 'cupcake') {
+            // cupcake krim ceri manis
+            parts.push(`<g transform="translate(${ornX}, ${ornY})">
+                <polygon points="-18,4 18,4 13,26 -13,26" fill="${palette.ornamentMain}" stroke="${palette.accent}" stroke-width="3" stroke-linejoin="round"/>
+                <path d="M -22 4 C -22 -14 22 -14 22 4 Z" fill="${palette.accentSoft}"/>
+                <path d="M -14 -6 C -10 -20 10 -20 14 -6 Z" fill="${palette.accent}"/>
+                <circle cx="0" cy="-22" r="6" fill="#FB7185"/>
+                <circle cx="-2" cy="-24" r="1.8" fill="#FFFFFF"/>
+            </g>`)
+        } else if (rightVariant === 'diamond') {
+            // berlian berkilau (sparkling gem)
+            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(8)">
+                <polygon points="-16,-16 16,-16 26,-2 0,26 -26,-2" fill="${palette.accentSoft}" stroke="${palette.accent}" stroke-width="3.5" stroke-linejoin="round"/>
+                <polyline points="-26,-2 26,-2" stroke="${palette.accent}" stroke-width="2.5"/>
+                <polyline points="-12,-16 -6,-2 0,26 6,-2 12,-16" fill="none" stroke="${palette.ornamentMain}" stroke-width="2.5"/>
+                ${drawFourStar(-24, -20, 8, palette.ornamentMain)}
+            </g>`)
+        } else if (rightVariant === 'ribbonHeart') {
+            // hati + ikatan pita satin
+            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(-6)">
+                ${drawMiniHeart(0, -8, 16, palette.accent)}
+                <path d="M 0 12 C -18 0 -24 20 -3 16 Z" fill="${palette.ornamentMain}"/>
+                <path d="M 0 12 C 18 0 24 20 3 16 Z" fill="${palette.ornamentMain}"/>
+                <circle cx="0" cy="14" r="4.5" fill="${palette.accentSoft}"/>
+            </g>`)
         } else {
             // bang !!
             parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(14)">
@@ -1555,7 +1851,7 @@ function buildDoodleOrnamentsSvg({ themeMeta, firstAnchorX, firstAnchorY, ornX, 
             </g>`)
         }
 
-        // 3) Ornamen bawah box (8 variasi acak!)
+        // 3) Ornamen bawah box (12 variasi feminin!)
         const dy = boxY + boxH + 16
         if (bottomVariant === 'dash') {
             const dashW = Math.min(115, Math.max(58, bottomBoxW * 0.28))
@@ -1570,8 +1866,9 @@ function buildDoodleOrnamentsSvg({ themeMeta, firstAnchorX, firstAnchorY, ornX, 
             parts.push(drawFourStar(boxX + bottomBoxW - 42, dy + 2, 6, palette.accent))
         } else if (bottomVariant === 'miniHearts') {
             const hx = boxX + bottomBoxW - 24
-            parts.push(`<path d="M ${hx} ${dy - 2} C ${hx - 8} ${dy - 10}, ${hx - 13} ${dy + 2}, ${hx} ${dy + 10} C ${hx + 13} ${dy + 2}, ${hx + 8} ${dy - 10}, ${hx} ${dy - 2} Z" fill="${palette.accent}"/>`)
-            parts.push(`<circle cx="${boxX + 20}" cy="${dy}" r="4" fill="${palette.accentSoft}"/>`)
+            parts.push(drawMiniHeart(hx, dy - 2, 7.5, palette.accent))
+            parts.push(drawMiniHeart(hx - 24, dy, 5, palette.accentSoft))
+            parts.push(`<circle cx="${boxX + 20}" cy="${dy}" r="4" fill="${palette.ornamentMain}"/>`)
         } else if (bottomVariant === 'pawTiny') {
             const px = boxX + 24
             parts.push(`<ellipse cx="${px}" cy="${dy + 2}" rx="7" ry="5.5" fill="${palette.accent}"/>`)
@@ -1585,6 +1882,34 @@ function buildDoodleOrnamentsSvg({ themeMeta, firstAnchorX, firstAnchorY, ornX, 
             parts.push(drawFourStar(boxX + 20, dy, 8.5, palette.accent))
             parts.push(`<circle cx="${boxX + 40}" cy="${dy}" r="3.8" fill="${palette.ornamentMain}"/>`)
             parts.push(drawFourStar(boxX + bottomBoxW - 22, dy, 7.5, palette.accentSoft))
+        } else if (bottomVariant === 'pearlChain') {
+            // deretan mutiara pastel manis
+            const px = boxX + bottomBoxW - 84
+            for (let k = 0; k < 5; k++) {
+                parts.push(`<circle cx="${px + k * 16}" cy="${dy}" r="${k % 2 === 0 ? 4.8 : 3.4}" fill="${k % 2 === 0 ? palette.accent : palette.ornamentMain}"/>`)
+            }
+        } else if (bottomVariant === 'laceScallop') {
+            // renda scallop di bawah kotak
+            const lx = boxX + 16
+            const arcs = []
+            const count = Math.max(4, Math.min(8, Math.floor((bottomBoxW - 32) / 26)))
+            for (let k = 0; k < count; k++) {
+                const ax = lx + k * 24
+                arcs.push(`M ${ax} ${dy - 3} Q ${ax + 12} ${dy + 11} ${ax + 24} ${dy - 3}`)
+            }
+            parts.push(`<path d="${arcs.join(' ')}" fill="none" stroke="${palette.accentSoft}" stroke-width="4" stroke-linecap="round"/>`)
+        } else if (bottomVariant === 'twinCherries') {
+            const cx = boxX + 24
+            parts.push(`<path d="M ${cx - 5} ${dy} Q ${cx} ${dy - 10} ${cx + 6} ${dy - 11} Q ${cx + 4} ${dy - 4} ${cx + 8} ${dy}" fill="none" stroke="#86EFAC" stroke-width="2.5"/>`)
+            parts.push(`<circle cx="${cx - 6}" cy="${dy + 2}" r="5" fill="${palette.accent}"/>`)
+            parts.push(`<circle cx="${cx + 7}" cy="${dy + 3}" r="5" fill="${palette.ornamentMain}"/>`)
+        } else if (bottomVariant === 'ribbonTie') {
+            const bx = boxX + bottomBoxW - 32
+            parts.push(`<path d="M ${bx} ${dy} C ${bx - 16} ${dy - 10} ${bx - 20} ${dy + 10} ${bx - 3} ${dy + 3} Z" fill="${palette.accent}"/>`)
+            parts.push(`<path d="M ${bx} ${dy} C ${bx + 16} ${dy - 10} ${bx + 20} ${dy + 10} ${bx + 3} ${dy + 3} Z" fill="${palette.accent}"/>`)
+            parts.push(`<line x1="${bx - 2}" y1="${dy + 2}" x2="${bx - 10}" y2="${dy + 13}" stroke="${palette.accent}" stroke-width="3.5" stroke-linecap="round"/>`)
+            parts.push(`<line x1="${bx + 2}" y1="${dy + 2}" x2="${bx + 10}" y2="${dy + 13}" stroke="${palette.accent}" stroke-width="3.5" stroke-linecap="round"/>`)
+            parts.push(`<circle cx="${bx}" cy="${dy + 1}" r="4" fill="${palette.ornamentMain}"/>`)
         } else {
             // miniBow
             const bx = boxX + bottomBoxW - 28
@@ -1594,19 +1919,44 @@ function buildDoodleOrnamentsSvg({ themeMeta, firstAnchorX, firstAnchorY, ornX, 
         }
     } else {
         // ===== BADAS STYLE =====
-        // 0) Latar sudut agresif random (tech marks / grid shards)
-        if (scatterSeed % 3 === 0) {
-            parts.push(`<polygon points="28,28 56,28 48,35 28,35" fill="${palette.accent}"/>`)
-            parts.push(`<polygon points="${canvasSize - 56},${canvasSize - 35} ${canvasSize - 28},${canvasSize - 35} ${canvasSize - 28},${canvasSize - 28} ${canvasSize - 48},${canvasSize - 28}" fill="${palette.ornamentMain}"/>`)
-        } else if (scatterSeed % 3 === 1) {
-            parts.push(`<line x1="${canvasSize - 48}" y1="26" x2="${canvasSize - 26}" y2="48" stroke="${palette.accentSoft}" stroke-width="4"/>`)
-            parts.push(`<line x1="26" y1="${canvasSize - 48}" x2="48" y2="${canvasSize - 26}" stroke="${palette.accentSoft}" stroke-width="4"/>`)
+        // 0) Latar sudut agresif random (6 gaya taktis / garang di tepi luar)
+        const sMod = scatterSeed % 6
+        if (sMod === 0) {
+            parts.push(`<polygon points="26,26 60,26 50,34 26,34" fill="${palette.accent}"/>`)
+            parts.push(`<polygon points="${canvasSize - 60},${canvasSize - 34} ${canvasSize - 26},${canvasSize - 34} ${canvasSize - 26},${canvasSize - 26} ${canvasSize - 50},${canvasSize - 26}" fill="${palette.ornamentMain}"/>`)
+            parts.push(`<line x1="${canvasSize - 46}" y1="26" x2="${canvasSize - 26}" y2="46" stroke="${palette.accentSoft}" stroke-width="4"/>`)
+        } else if (sMod === 1) {
+            // tactical corner brackets di 4 sudut
+            parts.push(`<polyline points="22,52 22,22 52,22" fill="none" stroke="${palette.accent}" stroke-width="4"/>`)
+            parts.push(`<polyline points="${canvasSize - 52},${canvasSize - 22} ${canvasSize - 22},${canvasSize - 22} ${canvasSize - 22},${canvasSize - 52}" fill="none" stroke="${palette.ornamentMain}" stroke-width="4"/>`)
+            parts.push(`<line x1="26" y1="${canvasSize - 46}" x2="46" y2="${canvasSize - 26}" stroke="${palette.accentSoft}" stroke-width="4.5"/>`)
+        } else if (sMod === 2) {
+            // hazard warning stripes + bars
+            for (let k = 0; k < 3; k++) {
+                parts.push(`<polygon points="${26 + k * 14},24 ${34 + k * 14},24 ${26 + k * 14},38 ${18 + k * 14},38" fill="${k === 1 ? palette.ornamentMain : palette.accent}"/>`)
+            }
+            parts.push(`<rect x="${canvasSize - 42}" y="${canvasSize - 32}" width="18" height="6" fill="${palette.accent}"/>`)
+            parts.push(`<rect x="${canvasSize - 56}" y="${canvasSize - 32}" width="9" height="6" fill="${palette.ornamentMain}"/>`)
+        } else if (sMod === 3) {
+            // diagonal claw slashes di sudut kanan atas & kiri bawah
+            parts.push(`<line x1="${canvasSize - 54}" y1="24" x2="${canvasSize - 36}" y2="46" stroke="${palette.accent}" stroke-width="4"/>`)
+            parts.push(`<line x1="${canvasSize - 42}" y1="22" x2="${canvasSize - 24}" y2="44" stroke="${palette.ornamentMain}" stroke-width="4"/>`)
+            parts.push(`<line x1="24" y1="${canvasSize - 44}" x2="42" y2="${canvasSize - 22}" stroke="${palette.accent}" stroke-width="4"/>`)
+            parts.push(`<rect x="26" y="26" width="8" height="24" fill="${palette.accent}"/>`)
+        } else if (sMod === 4) {
+            // crosshair corner radar
+            parts.push(`<circle cx="38" cy="38" r="11" fill="none" stroke="${palette.accent}" stroke-width="2.5"/>`)
+            parts.push(`<line x1="22" y1="38" x2="54" y2="38" stroke="${palette.ornamentMain}" stroke-width="2"/>`)
+            parts.push(`<line x1="38" y1="22" x2="38" y2="54" stroke="${palette.ornamentMain}" stroke-width="2"/>`)
+            parts.push(`<polygon points="${canvasSize - 54},${canvasSize - 26} ${canvasSize - 26},${canvasSize - 26} ${canvasSize - 26},${canvasSize - 54} ${canvasSize - 34},${canvasSize - 54} ${canvasSize - 34},${canvasSize - 34} ${canvasSize - 54},${canvasSize - 34}" fill="${palette.accentSoft}"/>`)
         } else {
             parts.push(`<rect x="26" y="26" width="8" height="22" fill="${palette.accent}"/>`)
             parts.push(`<rect x="38" y="26" width="4" height="14" fill="${palette.ornamentMain}"/>`)
+            parts.push(`<polygon points="${canvasSize - 38},26 ${canvasSize - 26},26 ${canvasSize - 32},40" fill="${palette.ornamentMain}"/>`)
+            parts.push(`<rect x="26" y="${canvasSize - 32}" width="32" height="5" fill="${palette.accent}"/>`)
         }
 
-        // 1) Aksen kiri atas (8 variasi acak!)
+        // 1) Aksen kiri atas (12 variasi badas!)
         if (leftVariant === 'slashes') {
             for (let k = 0; k < 3; k++) {
                 const ox = firstAnchorX - 26 * scale + k * 11 * scale
@@ -1639,6 +1989,26 @@ function buildDoodleOrnamentsSvg({ themeMeta, firstAnchorX, firstAnchorY, ornX, 
             parts.push(`<rect x="${gx}" y="${gy}" width="22" height="5" fill="${palette.accent}"/>`)
             parts.push(`<rect x="${gx + 6}" y="${gy + 8}" width="16" height="4" fill="${palette.ornamentMain}"/>`)
             parts.push(`<rect x="${gx - 4}" y="${gy + 15}" width="14" height="4" fill="${palette.accentSoft}"/>`)
+        } else if (leftVariant === 'clawLeft') {
+            const cx = firstAnchorX - 24
+            const cy = firstAnchorY - 10
+            parts.push(`<polygon points="${cx},${cy - 8} ${cx + 16},${cy + 10} ${cx + 11},${cy + 12}" fill="${palette.accent}"/>`)
+            parts.push(`<polygon points="${cx + 8},${cy - 12} ${cx + 22},${cy + 6} ${cx + 17},${cy + 8}" fill="${palette.ornamentMain}"/>`)
+        } else if (leftVariant === 'lightningMini') {
+            const lx = firstAnchorX - 18
+            const ly = firstAnchorY - 6
+            parts.push(`<polygon points="${lx + 4},${ly - 14} ${lx - 6},${ly + 1} ${lx + 1},${ly + 1} ${lx - 4},${ly + 16} ${lx + 9},${ly - 1} ${lx + 2},${ly - 1}" fill="${palette.ornamentMain}"/>`)
+        } else if (leftVariant === 'crossSwords') {
+            const sx = firstAnchorX - 18
+            const sy = firstAnchorY - 6
+            parts.push(`<line x1="${sx - 10}" y1="${sy + 10}" x2="${sx + 10}" y2="${sy - 10}" stroke="${palette.fg}" stroke-width="3.5"/>`)
+            parts.push(`<line x1="${sx - 10}" y1="${sy - 10}" x2="${sx + 10}" y2="${sy + 10}" stroke="${palette.accent}" stroke-width="3.5"/>`)
+        } else if (leftVariant === 'hazardBars') {
+            const hx = firstAnchorX - 26
+            const hy = firstAnchorY - 12
+            for (let k = 0; k < 3; k++) {
+                parts.push(`<polygon points="${hx + k * 9},${hy} ${hx + 5 + k * 9},${hy} ${hx + k * 9},${hy + 14} ${hx - 5 + k * 9},${hy + 14}" fill="${k === 1 ? palette.ornamentMain : palette.accent}"/>`)
+            }
         } else {
             // fangs
             const fx = firstAnchorX - 18
@@ -1703,6 +2073,80 @@ function buildDoodleOrnamentsSvg({ themeMeta, firstAnchorX, firstAnchorY, ornX, 
                 <polygon points="0,-32 8,-8 32,0 8,8 0,32 -8,8 -32,0 -8,-8" fill="${palette.accent}" stroke="${palette.fg}" stroke-width="2.5"/>
                 <circle cx="0" cy="0" r="6" fill="${palette.bg}" stroke="${palette.ornamentMain}" stroke-width="3"/>
             </g>`)
+        } else if (rightVariant === 'wave') {
+            // tangan melambai neon gelap (halo / hai / dadah)
+            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(-12)">
+                <path d="M -27 -8 Q -34 4 -25 16" fill="none" stroke="${palette.ornamentMain}" stroke-width="4" stroke-linecap="square"/>
+                <path d="M 27 -10 Q 34 2 25 14" fill="none" stroke="${palette.accent}" stroke-width="4" stroke-linecap="square"/>
+                <rect x="-15" y="-17" width="6.5" height="17" rx="3" transform="rotate(-12 -12 -8)" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="2.5"/>
+                <rect x="-7.5" y="-24" width="6.8" height="22" rx="3" transform="rotate(-4 -4 -12)" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="2.5"/>
+                <rect x="0.5" y="-26" width="6.8" height="24" rx="3" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="2.5"/>
+                <rect x="8" y="-22" width="6.5" height="20" rx="3" transform="rotate(8 11 -12)" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="2.5"/>
+                <rect x="-22" y="2" width="14" height="7" rx="3" transform="rotate(28 -15 5)" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="2.5"/>
+                <rect x="-14" y="-4" width="28" height="25" rx="10" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="3"/>
+                <ellipse cx="0" cy="8" rx="11" ry="10" fill="${palette.boxBg}"/>
+                <polygon points="0,0 5,8 0,15 -5,8" fill="${palette.ornamentMain}"/>
+            </g>`)
+        } else if (rightVariant === 'returnArrow') {
+            // panah kembali tegas (kembali / balik / comeback)
+            parts.push(`<g transform="translate(${ornX}, ${ornY})">
+                <path d="M -16 16 L 6 16 A 14 14 0 0 0 6 -12 L -16 -12" fill="none" stroke="${palette.accent}" stroke-width="8" stroke-linecap="square"/>
+                <polyline points="-4,-23 -18,-12 -4,-1" fill="none" stroke="${palette.ornamentMain}" stroke-width="7.5" stroke-linecap="square" stroke-linejoin="miter"/>
+                <polygon points="18,-22 28,-22 24,-14 14,-14" fill="${palette.ornamentMain}"/>
+            </g>`)
+        } else if (rightVariant === 'brokenHeart') {
+            // hati retak neon (baperan / galau / sakit hati)
+            parts.push(`<g transform="translate(${ornX}, ${ornY})">
+                <path d="M -2 -10 C -14 -24 -30 -12 -26 4 C -23 16 -8 24 -2 28 L -5 14 L 1 4 L -5 -4 Z" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="3.5"/>
+                <path d="M 3 -10 C 15 -24 31 -12 27 4 C 24 16 9 24 3 28 L 0 14 L 6 4 L 0 -4 Z" fill="${palette.boxBg}" stroke="${palette.ornamentMain}" stroke-width="3.5"/>
+                <path d="M -17 20 Q -11 29 -17 33 Q -23 29 -17 20 Z" fill="${palette.accent}"/>
+            </g>`)
+        } else if (rightVariant === 'katana') {
+            // katana silang tajam
+            parts.push(`<g transform="translate(${ornX}, ${ornY})">
+                <line x1="-26" y1="24" x2="26" y2="-24" stroke="${palette.fg}" stroke-width="5"/>
+                <line x1="-18" y1="8" x2="-6" y2="20" stroke="${palette.ornamentMain}" stroke-width="4.5"/>
+                <line x1="26" y1="24" x2="-26" y2="-24" stroke="${palette.accent}" stroke-width="5"/>
+                <line x1="18" y1="8" x2="6" y2="20" stroke="${palette.ornamentMain}" stroke-width="4.5"/>
+            </g>`)
+        } else if (rightVariant === 'scythe') {
+            // sabit reaper melengkung tajam
+            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(10)">
+                <line x1="8" y1="-26" x2="0" y2="30" stroke="${palette.fg}" stroke-width="5"/>
+                <path d="M 10 -24 C -24 -28 -32 0 -16 12 C -20 -6 -8 -14 10 -14 Z" fill="${palette.accent}" stroke="${palette.ornamentMain}" stroke-width="2"/>
+            </g>`)
+        } else if (rightVariant === 'vortex') {
+            // bintang gergaji / chaos star
+            parts.push(`<g transform="translate(${ornX}, ${ornY})">
+                <polygon points="0,-32 6,-12 24,-22 12,-6 32,0 12,6 24,22 6,12 0,32 -6,12 -24,22 -12,6 -32,0 -12,-6 -24,-22 -6,-12" fill="${palette.accent}" stroke="${palette.ornamentMain}" stroke-width="2"/>
+                <circle cx="0" cy="0" r="6" fill="${palette.bg}"/>
+            </g>`)
+        } else if (rightVariant === 'tigerClaw') {
+            // cakaran buas 3 jalur miring
+            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(-15)">
+                <polygon points="-18,-26 -6,28 -12,28 -22,-22" fill="${palette.accent}"/>
+                <polygon points="0,-32 10,30 3,30 -5,-26" fill="${palette.ornamentMain}"/>
+                <polygon points="18,-24 24,24 18,24 13,-18" fill="${palette.accent}"/>
+            </g>`)
+        } else if (rightVariant === 'chainLink') {
+            // rantai baja + taring
+            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(-28)">
+                <rect x="-24" y="-9" width="24" height="16" rx="8" fill="none" stroke="${palette.accent}" stroke-width="5"/>
+                <rect x="0" y="-9" width="24" height="16" rx="8" fill="none" stroke="${palette.ornamentMain}" stroke-width="5"/>
+                <line x1="-10" y1="-1" x2="10" y2="-1" stroke="${palette.fg}" stroke-width="4.5"/>
+            </g>`)
+        } else if (rightVariant === 'phoenix') {
+            // lambang api sayap phoenix tajam
+            parts.push(`<g transform="translate(${ornX}, ${ornY})">
+                <polygon points="0,-30 9,-6 32,-18 14,4 24,20 0,12 -24,20 -14,4 -32,-18 -9,-6" fill="${palette.accent}" stroke="${palette.ornamentMain}" stroke-width="2.5"/>
+                <polygon points="0,-16 6,4 0,16 -6,4" fill="${palette.fg}"/>
+            </g>`)
+        } else if (rightVariant === 'shieldSpike') {
+            // perisai berduri garang
+            parts.push(`<g transform="translate(${ornX}, ${ornY})">
+                <polygon points="-22,-22 0,-28 22,-22 24,4 0,28 -24,4" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="4.5"/>
+                <polygon points="0,-14 10,0 0,14 -10,0" fill="${palette.ornamentMain}"/>
+            </g>`)
         } else {
             // hazard warning triangle
             parts.push(`<g transform="translate(${ornX}, ${ornY})">
@@ -1712,7 +2156,7 @@ function buildDoodleOrnamentsSvg({ themeMeta, firstAnchorX, firstAnchorY, ornX, 
             </g>`)
         }
 
-        // 3) Aksen bawah box badas (8 variasi acak!)
+        // 3) Aksen bawah box badas (12 variasi taktis & garang!)
         const barY = boxY + boxH + 15
         if (bottomVariant === 'hazardSlant') {
             const barW = Math.min(145, Math.max(70, bottomBoxW * 0.34))
@@ -1748,6 +2192,24 @@ function buildDoodleOrnamentsSvg({ themeMeta, firstAnchorX, firstAnchorY, ornX, 
             for (let k = 0; k < 4; k++) {
                 parts.push(`<polygon points="${boxX + 10 + k * 20},${barY + 4} ${boxX + 16 + k * 20},${barY} ${boxX + 22 + k * 20},${barY + 4} ${boxX + 16 + k * 20},${barY + 8}" fill="${k % 2 === 0 ? palette.accent : palette.ornamentMain}"/>`)
             }
+        } else if (bottomVariant === 'chainBar') {
+            const cx = boxX + 12
+            for (let k = 0; k < 4; k++) {
+                parts.push(`<rect x="${cx + k * 24}" y="${barY}" width="18" height="8" rx="4" fill="none" stroke="${k % 2 === 0 ? palette.accent : palette.ornamentMain}" stroke-width="3"/>`)
+            }
+        } else if (bottomVariant === 'spikeRow') {
+            const sx = boxX + bottomBoxW - 84
+            for (let k = 0; k < 5; k++) {
+                parts.push(`<polygon points="${sx + k * 16},${barY + 10} ${sx + 7 + k * 16},${barY - 2} ${sx + 14 + k * 16},${barY + 10}" fill="${k % 2 === 0 ? palette.accent : palette.ornamentMain}"/>`)
+            }
+        } else if (bottomVariant === 'radarSweep') {
+            parts.push(`<line x1="${boxX + 8}" y1="${barY + 4}" x2="${boxX + 76}" y2="${barY + 4}" stroke="${palette.accentSoft}" stroke-width="3"/>`)
+            parts.push(`<rect x="${boxX + 18}" y="${barY}" width="18" height="8" fill="${palette.ornamentMain}"/>`)
+            parts.push(`<rect x="${boxX + 46}" y="${barY + 1}" width="10" height="6" fill="${palette.accent}"/>`)
+        } else if (bottomVariant === 'doubleSlashGlow') {
+            const gx = boxX + bottomBoxW - 76
+            parts.push(`<polygon points="${gx},${barY + 10} ${gx + 16},${barY - 2} ${gx + 26},${barY - 2} ${gx + 10},${barY + 10}" fill="${palette.accent}"/>`)
+            parts.push(`<polygon points="${gx + 22},${barY + 10} ${gx + 38},${barY - 2} ${gx + 48},${barY - 2} ${gx + 32},${barY + 10}" fill="${palette.ornamentMain}"/>`)
         } else {
             // angledShard
             parts.push(`<polygon points="${boxX + bottomBoxW - 90},${barY + 2} ${boxX + bottomBoxW},${barY + 2} ${boxX + bottomBoxW - 14},${barY + 10}" fill="${palette.ornamentMain}"/>`)
@@ -1825,6 +2287,15 @@ async function renderDoodleFramePng(visibleWordCount = null, layout, themeMeta, 
                 bgDoodles.push(`<rect x="${x2 - 44}" y="${y2 - 3}" width="44" height="8" fill="${palette.ornamentMain}"/>`)
             } else if (boxStyle === 'splitCut') {
                 bgDoodles.push(`<polygon points="${x1 + 16},${y1} ${x2},${y1} ${x2 - 16},${y2} ${x1},${y2}" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="5"/>`)
+            } else if (boxStyle === 'spikedArmor') {
+                bgDoodles.push(`<polygon points="${x1 + c},${y1} ${x2 - c},${y1} ${x2},${y1 + c} ${x2},${y2 - c} ${x2 - c},${y2} ${x1 + c},${y2} ${x1},${y2 - c} ${x1},${y1 + c}" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="5"/>`)
+                bgDoodles.push(`<polygon points="${x1 - 12},${y1 + 12} ${x1},${y1 + 5} ${x1},${y1 + 19}" fill="${palette.ornamentMain}"/>`)
+                bgDoodles.push(`<polygon points="${x2 + 12},${y2 - 12} ${x2},${y2 - 19} ${x2},${y2 - 5}" fill="${palette.ornamentMain}"/>`)
+            } else if (boxStyle === 'cyberHud') {
+                bgDoodles.push(`<rect x="${x1}" y="${y1}" width="${bottomBoxW.toFixed(1)}" height="${boxH}" fill="${palette.boxBg}" stroke="${palette.accentSoft}" stroke-width="3"/>`)
+                bgDoodles.push(`<line x1="${x1}" y1="${y1}" x2="${x1 + 58}" y2="${y1}" stroke="${palette.accent}" stroke-width="6"/>`)
+                bgDoodles.push(`<line x1="${x2 - 58}" y1="${y2}" x2="${x2}" y2="${y2}" stroke="${palette.ornamentMain}" stroke-width="6"/>`)
+                bgDoodles.push(`<rect x="${x2 - 14}" y="${y1 - 4}" width="14" height="7" fill="${palette.ornamentMain}"/>`)
             } else {
                 // bevel / tech
                 bgDoodles.push(`<polygon points="${x1 + c},${y1} ${x2},${y1} ${x2},${y2 - c} ${x2 - c},${y2} ${x1},${y2} ${x1},${y1 + c}" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="5"/>`)
@@ -1833,7 +2304,7 @@ async function renderDoodleFramePng(visibleWordCount = null, layout, themeMeta, 
             }
         } else {
             const dashAttr = boxStyle === 'dashed' ? ' stroke-dasharray="14 8"' : ''
-            const rx = boxStyle === 'pill' ? Math.round(boxH / 2) : (boxStyle === 'scallop' ? 20 : 9)
+            const rx = boxStyle === 'pill' ? Math.round(boxH / 2) : (boxStyle === 'scallop' ? 20 : 12)
             bgDoodles.push(
                 `<rect x="${boxX}" y="${boxY}" width="${bottomBoxW.toFixed(1)}" height="${boxH}" rx="${rx}" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="5.5"${dashAttr}/>`
             )
@@ -1841,6 +2312,18 @@ async function renderDoodleFramePng(visibleWordCount = null, layout, themeMeta, 
                 bgDoodles.push(
                     `<rect x="${boxX + 4}" y="${boxY + 4}" width="${(bottomBoxW - 8).toFixed(1)}" height="${boxH - 8}" rx="${Math.max(4, rx - 3)}" fill="none" stroke="${palette.accentSoft}" stroke-width="2.5"/>`
                 )
+            } else if (boxStyle === 'pearlBox') {
+                const px2 = boxX + bottomBoxW
+                bgDoodles.push(`<circle cx="${boxX + 6}" cy="${boxY + 6}" r="5" fill="${palette.ornamentMain}"/>`)
+                bgDoodles.push(`<circle cx="${px2 - 6}" cy="${boxY + 6}" r="5" fill="${palette.accentSoft}"/>`)
+                bgDoodles.push(`<circle cx="${boxX + 6}" cy="${boxY + boxH - 6}" r="5" fill="${palette.accentSoft}"/>`)
+                bgDoodles.push(`<circle cx="${px2 - 6}" cy="${boxY + boxH - 6}" r="5" fill="${palette.ornamentMain}"/>`)
+            } else if (boxStyle === 'ribbonBox') {
+                const rxBox = boxX + bottomBoxW - 14
+                const ryBox = boxY - 2
+                bgDoodles.push(`<path d="M ${rxBox} ${ryBox} C ${rxBox - 16} ${ryBox - 12} ${rxBox - 20} ${ryBox + 10} ${rxBox - 3} ${ryBox + 3} Z" fill="${palette.accent}"/>`)
+                bgDoodles.push(`<path d="M ${rxBox} ${ryBox} C ${rxBox + 16} ${ryBox - 12} ${rxBox + 20} ${ryBox + 10} ${rxBox + 3} ${ryBox + 3} Z" fill="${palette.accent}"/>`)
+                bgDoodles.push(`<circle cx="${rxBox}" cy="${ryBox + 1}" r="4.5" fill="${palette.ornamentMain}"/>`)
             }
         }
     }
@@ -2003,7 +2486,7 @@ async function renderDoodleFramePng(visibleWordCount = null, layout, themeMeta, 
 export async function buildDoodleStickerBuffer({ text = '', style = 'cute', colorVariant = 'auto', animated = false } = {}) {
     const cleanText = String(text || '').trim()
     if (!cleanText) throw new Error('Teks stiker kosong.')
-    const themeMeta = resolveDoodleTheme(style, colorVariant)
+    const themeMeta = resolveDoodleTheme(style, colorVariant, cleanText)
     const bold = themeMeta.style === 'badas'
     const layout = computeDoodleLayout(cleanText, { canvasSize: 512, pad: 42, bold })
     const emojiCache = new Map()
@@ -2045,7 +2528,7 @@ export async function buildDoodleStickerBuffer({ text = '', style = 'cute', colo
 }
 
 /**
- * ✨ Stiker Teks Hias (.strsscute / .strssbadas) — warna & elemen random di tiap stiker
+ * ✨ Stiker Teks Hias (.strsscute / .strssbadas) — ornamen menyesuaikan kata teks + warna & bingkai random
  */
 export async function doodleStickerFromText({ sock, msg, from, text, defaultStyle = 'cute', defaultAnimated = false }) {
     const quotedText = extractQuotedTextFromMsg(msg)
@@ -2058,11 +2541,11 @@ export async function doodleStickerFromText({ sock, msg, from, text, defaultStyl
                 parsed.style === 'badas'
                     ? '🔥 *Stiker Teks Badas (Gelap & Tegas)*'
                     : '🎀 *Stiker Teks Cute (Pastel & Lucu)*',
-                `> \`${cmdLabel} ${parsed.style === 'badas' ? 'beda level boss 🔥' : 'gOod mowning'}\``,
+                `> \`${cmdLabel} ${parsed.style === 'badas' ? 'beda level boss 🔥' : 'halo aku kembali'}\``,
                 `> \`${cmdLabel}vid kata demi kata\` (versi animasi)`,
                 parsed.style === 'badas'
-                    ? '> Elemen & warna otomatis random tiap kirim (opsional: `--merah`, `--gold`, `--cyber`, `--ungu`, `--hijau`, `--orange`, `--chrome`)'
-                    : '> Elemen & warna pastel otomatis random tiap kirim (matahari, bulan, pita, boba, kupu-kupu, ceri, cakar, bunga, dll.)',
+                    ? '> Ornamen mengikuti konteks teks (halo/kembali/baperan/boss/dll) dengan warna & frame acak (opsional: `--merah`, `--gold`, `--cyber`, `--ungu`, `--hijau`, `--orange`, `--chrome`)'
+                    : '> Ornamen mengikuti konteks teks (halo→melambai, kembali→panah balik, baperan→hati retak, pagi→matahari, dll.) dengan warna pastel acak',
                 '> Bisa juga reply pesan lalu ketik perintah ini.'
             ].join('\n')
         }, { quoted: msg })
