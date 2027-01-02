@@ -900,33 +900,24 @@ export async function stickerFromText({ sock, msg, from, text, defaultTheme = 'w
 }
 
 // =========================================================================
-// ✨ STIKER TEKS HIAS CUTE & BADAS (Adaptif sesuai isi teks, variasi ornamen)
+// ✨ STIKER TEKS HIAS CUTE & BADAS (Elemen, Warna & Ornamen Full Random)
 // =========================================================================
 
-function hashTextSeed(str) {
-    let h = 2166136261
-    const s = String(str || '')
-    for (let i = 0; i < s.length; i++) {
-        h ^= s.charCodeAt(i)
-        h = Math.imul(h, 16777619)
-    }
-    return (h >>> 0)
+const lastDoodlePick = {
+    cute: { paletteKey: '', left: '', right: '', bottom: '', box: '' },
+    badas: { paletteKey: '', left: '', right: '', bottom: '', box: '' }
 }
 
-function detectDoodleMood(text) {
-    const low = String(text || '').toLowerCase()
-    if (/(pagi|morning|mowning|morn|selamat\s*pagi|\bgm\b|bangun|matahari|sun|☀️|🌞|🌅)/.test(low)) return 'morning'
-    if (/(malam|malem|night|tidur|bobok|bobo|ngantuk|mimpi|\bgn\b|bulan|moon|bintang|🌙|🌌|😴|💤)/.test(low)) return 'night'
-    if (/(makan|nomnom|nom|lapar|laper|minum|kopi|boba|mie|bakso|nasi|jajan|sarapan|kuliner|🍜|🍔|🍕|🍰|☕|🧋|🥄|🍴)/.test(low)) return 'food'
-    if (/(bye|bai|dadah|daa|pamit|pulang|otw|pergi|cabut|jalan|brb|👋|💨|🏃)/.test(low)) return 'bye'
-    if (/(sayang|cinta|love|kangen|rindu|imut|cantik|ganteng|lucu|princess|prince|babe|baby|bucin|peluk|❤️|💕|🩷|💖|🥺|🥰)/.test(low)) return 'love'
-    if (/(capek|lelah|pusing|stress|stres|strss|kerja|kuliah|sekolah|tugas|deadline|nguli|penat|cape|😵|💀|😫|🥵)/.test(low)) return 'tired'
-    if (/(boss|bos|kelas|king|queen|menyala|gacor|gaskeun|mantap|badas|savage|sigma|juara|menang|🔥|⚡|👑|😎|💥)/.test(low)) return 'royal'
-    return 'general'
+function pickRandomFresh(arr, lastVal = '') {
+    if (!arr || !arr.length) return null
+    if (arr.length === 1) return arr[0]
+    const filtered = lastVal ? arr.filter(x => x !== lastVal) : arr
+    const pool = filtered.length ? filtered : arr
+    return pool[Math.floor(Math.random() * pool.length)]
 }
 
 const CUTE_PALETTES = Object.freeze({
-    morning: {
+    butterPink: {
         bg: '#FFFFFF',
         fg: '#BCA6AF',
         accent: '#F9CCE0',
@@ -934,10 +925,29 @@ const CUTE_PALETTES = Object.freeze({
         ornamentMain: '#FFF066',
         ornamentSub: '#FFF7A8',
         boxBg: '#FFFCE3',
-        boxStyle: 'rounded',
-        label: 'Cute Morning'
+        label: 'Cute Butter Pink'
     },
-    night: {
+    skyCloud: {
+        bg: '#FFFFFF',
+        fg: '#90A5C0',
+        accent: '#BAE6FD',
+        accentSoft: '#FBCFE8',
+        ornamentMain: '#FDE68A',
+        ornamentSub: '#DBEAFE',
+        boxBg: '#F4FAFF',
+        label: 'Cute Sky Cloud'
+    },
+    strawberryMilk: {
+        bg: '#FFFFFF',
+        fg: '#C58FA3',
+        accent: '#F9A8D4',
+        accentSoft: '#FBCFE8',
+        ornamentMain: '#FDA4AF',
+        ornamentSub: '#FFE4E6',
+        boxBg: '#FFF5F8',
+        label: 'Cute Strawberry'
+    },
+    lavenderDream: {
         bg: '#FFFFFF',
         fg: '#9D93B8',
         accent: '#DDD6FE',
@@ -945,63 +955,47 @@ const CUTE_PALETTES = Object.freeze({
         ornamentMain: '#FDE68A',
         ornamentSub: '#FBCFE8',
         boxBg: '#F8F6FF',
-        boxStyle: 'dashed',
-        label: 'Cute Night'
+        label: 'Cute Lavender'
     },
-    food: {
+    matchaMint: {
         bg: '#FFFFFF',
-        fg: '#C499A9',
-        accent: '#FBCFE8',
-        accentSoft: '#BAE6FD',
-        ornamentMain: '#F9A8D4',
-        ornamentSub: '#E5E7EB',
-        boxBg: '#FFF7FA',
-        boxStyle: 'rounded',
-        label: 'Cute Food'
-    },
-    bye: {
-        bg: '#FFFFFF',
-        fg: '#93A6C0',
-        accent: '#BAE6FD',
-        accentSoft: '#FBCFE8',
-        ornamentMain: '#FED7AA',
-        ornamentSub: '#DBEAFE',
-        boxBg: '#F5FAFF',
-        boxStyle: 'double',
-        label: 'Cute Bye'
-    },
-    love: {
-        bg: '#FFFFFF',
-        fg: '#C58FA3',
-        accent: '#F9A8D4',
-        accentSoft: '#FBCFE8',
-        ornamentMain: '#F472B6',
-        ornamentSub: '#FFE4E6',
-        boxBg: '#FFF5F8',
-        boxStyle: 'pill',
-        label: 'Cute Love'
-    },
-    tired: {
-        bg: '#FFFFFF',
-        fg: '#8EA69B',
+        fg: '#84A396',
         accent: '#A7F3D0',
         accentSoft: '#BAE6FD',
         ornamentMain: '#93C5FD',
         ornamentSub: '#FDE68A',
-        boxBg: '#F4FDF8',
-        boxStyle: 'rounded',
-        label: 'Cute Chill'
+        boxBg: '#F3FCF8',
+        label: 'Cute Matcha'
     },
-    royal: {
+    peachSorbet: {
         bg: '#FFFFFF',
-        fg: '#B699A4',
-        accent: '#F9A8D4',
-        accentSoft: '#FDE68A',
-        ornamentMain: '#FACC15',
+        fg: '#B99184',
+        accent: '#FED7AA',
+        accentSoft: '#FECACA',
+        ornamentMain: '#F9A8D4',
+        ornamentSub: '#FEF3C7',
+        boxBg: '#FFF8F1',
+        label: 'Cute Peach'
+    },
+    lemonBerry: {
+        bg: '#FFFFFF',
+        fg: '#AEA088',
+        accent: '#FDE047',
+        accentSoft: '#FBCFE8',
+        ornamentMain: '#F9A8D4',
+        ornamentSub: '#FEF9C3',
+        boxBg: '#FEFCE8',
+        label: 'Cute Lemon'
+    },
+    cottonCandy: {
+        bg: '#FFFFFF',
+        fg: '#9B97B8',
+        accent: '#F5D0FE',
+        accentSoft: '#BAE6FD',
+        ornamentMain: '#7DD3FC',
         ornamentSub: '#FBCFE8',
-        boxBg: '#FFFBEB',
-        boxStyle: 'double',
-        label: 'Cute Queen'
+        boxBg: '#FDF4FF',
+        label: 'Cute Candy'
     }
 })
 
@@ -1016,7 +1010,6 @@ const BADAS_PALETTES = Object.freeze({
         ornamentSub: '#EF4444',
         boxBg: '#1D090D',
         boxFg: '#FEE2E2',
-        boxStyle: 'brackets',
         label: 'Badas Crimson'
     },
     gold: {
@@ -1029,7 +1022,6 @@ const BADAS_PALETTES = Object.freeze({
         ornamentSub: '#FDE68A',
         boxBg: '#1C1608',
         boxFg: '#FEF3C7',
-        boxStyle: 'bevel',
         label: 'Badas Gold'
     },
     cyber: {
@@ -1042,7 +1034,6 @@ const BADAS_PALETTES = Object.freeze({
         ornamentSub: '#E879F9',
         boxBg: '#091926',
         boxFg: '#CFFAFE',
-        boxStyle: 'tech',
         label: 'Badas Cyber'
     },
     violet: {
@@ -1055,10 +1046,69 @@ const BADAS_PALETTES = Object.freeze({
         ornamentSub: '#F43F5E',
         boxBg: '#180E29',
         boxFg: '#F3E8FF',
-        boxStyle: 'brackets',
         label: 'Badas Violet'
+    },
+    toxic: {
+        bg: '#070D09',
+        grid: '#112217',
+        fg: '#F7FEE7',
+        accent: '#84CC16',
+        accentSoft: '#3F6212',
+        ornamentMain: '#22D3EE',
+        ornamentSub: '#BEF264',
+        boxBg: '#0E1E12',
+        boxFg: '#ECFCCB',
+        label: 'Badas Toxic'
+    },
+    inferno: {
+        bg: '#0D0807',
+        grid: '#24140D',
+        fg: '#FFF7ED',
+        accent: '#F97316',
+        accentSoft: '#9A3412',
+        ornamentMain: '#FACC15',
+        ornamentSub: '#EF4444',
+        boxBg: '#221009',
+        boxFg: '#FFEDD5',
+        label: 'Badas Inferno'
+    },
+    bloodRose: {
+        bg: '#0D070A',
+        grid: '#24101A',
+        fg: '#FFF1F2',
+        accent: '#F43F5E',
+        accentSoft: '#881337',
+        ornamentMain: '#FDA4AF',
+        ornamentSub: '#F8FAFC',
+        boxBg: '#240A13',
+        boxFg: '#FFE4E6',
+        label: 'Badas Rose'
+    },
+    chrome: {
+        bg: '#0B0C10',
+        grid: '#1B202C',
+        fg: '#F8FAFC',
+        accent: '#38BDF8',
+        accentSoft: '#475569',
+        ornamentMain: '#CBD5E1',
+        ornamentSub: '#38BDF8',
+        boxBg: '#141923',
+        boxFg: '#E2E8F0',
+        label: 'Badas Chrome'
     }
 })
+
+const CUTE_LEFT_VARIANTS = ['sparkles', 'heart', 'twinstar', 'drops', 'puff', 'clover', 'musicnote', 'miniflower']
+const CUTE_RIGHT_VARIANTS = ['sun', 'moon', 'cutlery', 'bow', 'cloud', 'crown', 'cherry', 'catpaw', 'flower', 'butterfly', 'boba', 'bang']
+const CUTE_BOTTOM_VARIANTS = ['dash', 'dots3', 'sparklePair', 'miniHearts', 'pawTiny', 'doubleWave', 'starDots', 'miniBow']
+const CUTE_BOX_STYLES = ['rounded', 'dashed', 'double', 'pill', 'scallop']
+const CUTE_UNDERLINES = ['round', 'wavy', 'dotted', 'double']
+
+const BADAS_LEFT_VARIANTS = ['slashes', 'spikes', 'bang', 'reticle', 'chevrons', 'trispikes', 'glitchbars', 'fangs']
+const BADAS_RIGHT_VARIANTS = ['bolt', 'crown', 'darkmoon', 'thorns', 'blade', 'horns', 'crosshair', 'flame', 'skull', 'wings', 'shuriken', 'hazard']
+const BADAS_BOTTOM_VARIANTS = ['hazardSlant', 'clawScratches', 'chevronsBottom', 'barcodeTicks', 'doubleBoltTiny', 'hudCorner', 'cautionDots', 'angledShard']
+const BADAS_BOX_STYLES = ['bevel', 'brackets', 'tech', 'hazardFrame', 'splitCut']
+const BADAS_UNDERLINES = ['slash', 'doubleSlash', 'jagged', 'segmented']
 
 export function parseDoodleStickerOptions(rawText = '', quotedText = '', { defaultStyle = 'cute', defaultAnimated = false } = {}) {
     let working = String(rawText || '').trim()
@@ -1083,16 +1133,22 @@ export function parseDoodleStickerOptions(rawText = '', quotedText = '', { defau
             colorVariant = 'gold'
             consumed += 1
         } else if (['--cyber', '--neon', '--biru', '--blue'].includes(low)) {
-            colorVariant = style === 'badas' ? 'cyber' : 'bye'
+            colorVariant = style === 'badas' ? 'cyber' : 'skyCloud'
             consumed += 1
         } else if (['--ungu', '--violet', '--lilac'].includes(low)) {
-            colorVariant = style === 'badas' ? 'violet' : 'night'
+            colorVariant = style === 'badas' ? 'violet' : 'lavenderDream'
             consumed += 1
         } else if (['--pink', '--love'].includes(low)) {
-            colorVariant = 'love'
+            colorVariant = style === 'badas' ? 'bloodRose' : 'strawberryMilk'
             consumed += 1
-        } else if (['--hijau', '--mint'].includes(low)) {
-            colorVariant = 'tired'
+        } else if (['--hijau', '--mint', '--toxic'].includes(low)) {
+            colorVariant = style === 'badas' ? 'toxic' : 'matchaMint'
+            consumed += 1
+        } else if (['--orange', '--api', '--peach'].includes(low)) {
+            colorVariant = style === 'badas' ? 'inferno' : 'peachSorbet'
+            consumed += 1
+        } else if (['--chrome', '--silver'].includes(low)) {
+            colorVariant = 'chrome'
             consumed += 1
         } else if (['--anim', '--animasi', '--vid', '--gif'].includes(low)) {
             animated = true
@@ -1112,37 +1168,60 @@ export function parseDoodleStickerOptions(rawText = '', quotedText = '', { defau
     return { text: working, style, colorVariant, animated }
 }
 
-function resolveDoodleTheme(text, style, colorVariant) {
-    const mood = detectDoodleMood(text)
-    const hash = hashTextSeed(text)
-
+function resolveDoodleTheme(style, colorVariant) {
     if (style === 'badas') {
-        let paletteKey = colorVariant
-        if (!BADAS_PALETTES[paletteKey]) {
-            if (mood === 'royal') paletteKey = 'gold'
-            else if (mood === 'night') paletteKey = 'violet'
-            else if (mood === 'bye' || mood === 'food') paletteKey = 'cyber'
-            else if (mood === 'tired' || mood === 'love' || mood === 'morning') paletteKey = 'crimson'
-            else {
-                const keys = ['crimson', 'gold', 'cyber', 'violet']
-                paletteKey = keys[hash % keys.length]
-            }
+        const last = lastDoodlePick.badas
+        const paletteKey = BADAS_PALETTES[colorVariant]
+            ? colorVariant
+            : pickRandomFresh(Object.keys(BADAS_PALETTES), last.paletteKey)
+        const palette = BADAS_PALETTES[paletteKey]
+        const leftVariant = pickRandomFresh(BADAS_LEFT_VARIANTS, last.left)
+        const rightVariant = pickRandomFresh(BADAS_RIGHT_VARIANTS, last.right)
+        const bottomVariant = pickRandomFresh(BADAS_BOTTOM_VARIANTS, last.bottom)
+        const boxStyle = pickRandomFresh(BADAS_BOX_STYLES, last.box)
+        const underlineStyle = pickRandomFresh(BADAS_UNDERLINES)
+        if (!BADAS_PALETTES[colorVariant]) last.paletteKey = paletteKey
+        last.left = leftVariant
+        last.right = rightVariant
+        last.bottom = bottomVariant
+        last.box = boxStyle
+        return {
+            style: 'badas',
+            palette,
+            leftVariant,
+            rightVariant,
+            bottomVariant,
+            boxStyle,
+            underlineStyle,
+            scatterSeed: Math.floor(Math.random() * 10000)
         }
-        const palette = BADAS_PALETTES[paletteKey] || BADAS_PALETTES.crimson
-        return { style: 'badas', mood, hash, palette }
     }
 
-    let paletteKey = colorVariant
-    if (!CUTE_PALETTES[paletteKey]) {
-        if (mood !== 'general' && CUTE_PALETTES[mood]) {
-            paletteKey = mood
-        } else {
-            const keys = ['morning', 'bye', 'love', 'night', 'tired']
-            paletteKey = keys[hash % keys.length]
-        }
+    const last = lastDoodlePick.cute
+    const paletteKey = CUTE_PALETTES[colorVariant]
+        ? colorVariant
+        : pickRandomFresh(Object.keys(CUTE_PALETTES), last.paletteKey)
+    const palette = CUTE_PALETTES[paletteKey]
+    const leftVariant = pickRandomFresh(CUTE_LEFT_VARIANTS, last.left)
+    const rightVariant = pickRandomFresh(CUTE_RIGHT_VARIANTS, last.right)
+    const bottomVariant = pickRandomFresh(CUTE_BOTTOM_VARIANTS, last.bottom)
+    const boxStyle = pickRandomFresh(CUTE_BOX_STYLES, last.box)
+    const underlineStyle = pickRandomFresh(CUTE_UNDERLINES)
+    if (!CUTE_PALETTES[colorVariant]) last.paletteKey = paletteKey
+    last.left = leftVariant
+    last.right = rightVariant
+    last.bottom = bottomVariant
+    last.box = boxStyle
+    return {
+        style: 'cute',
+        palette,
+        leftVariant,
+        rightVariant,
+        bottomVariant,
+        boxStyle,
+        underlineStyle,
+        scatterSeed: Math.floor(Math.random() * 10000)
     }
-    const palette = CUTE_PALETTES[paletteKey] || CUTE_PALETTES.morning
-    return { style: 'cute', mood, hash, palette }
 }
 
 function estimateDoodleTokenWidth(token, fontSizePx, bold = false) {
@@ -1244,7 +1323,7 @@ function wrapDoodleLines(text, fontSizePx, maxTopW, maxW, bold = false, maxLines
 
 function computeDoodleLayout(text, { canvasSize = 512, pad = 42, bold = false } = {}) {
     const maxW = canvasSize - pad * 2
-    const sideOrnamentReserveW = 112
+    const sideOrnamentReserveW = 114
     const maxTopW = maxW - sideOrnamentReserveW
     const boxMaxTextW = maxW - 46
     const totalWords = String(text || '').trim().split(/\s+/).filter(Boolean).length
@@ -1259,9 +1338,9 @@ function computeDoodleLayout(text, { canvasSize = 512, pad = 42, bold = false } 
         const boxPadY = Math.max(10, Math.round(fsSize * 0.14))
         const lineH = Math.round(fsSize * 1.26)
         const extraBoxGap = lines.length > 1 ? Math.round(fsSize * 0.22) : 0
-        const topHeadroom = lines.length === 1 ? 82 : Math.round(fsSize * 0.36)
-        const totalContentH = topHeadroom + (lines.length * lineH) + extraBoxGap + (boxPadY * 2) + 30
-        if (totalContentH > canvasSize - pad * 1.3 && fsSize > 30) continue
+        const topHeadroom = lines.length === 1 ? 84 : Math.round(fsSize * 0.38)
+        const totalContentH = topHeadroom + (lines.length * lineH) + extraBoxGap + (boxPadY * 2) + 34
+        if (totalContentH > canvasSize - pad * 1.25 && fsSize > 30) continue
 
         let fits = true
         for (let idx = 0; idx < lines.length; idx++) {
@@ -1295,16 +1374,27 @@ function computeDoodleLayout(text, { canvasSize = 512, pad = 42, bold = false } 
     }
 }
 
-function buildDoodleOrnamentsSvg({ style, mood, hash, palette, firstAnchorX, firstAnchorY, ornX, ornY, scale, boxX, boxY, bottomBoxW, boxH, hasTopLines }) {
+function buildDoodleOrnamentsSvg({ themeMeta, firstAnchorX, firstAnchorY, ornX, ornY, scale, boxX, boxY, bottomBoxW, boxH, canvasSize }) {
+    const { style, palette, leftVariant, rightVariant, bottomVariant, scatterSeed } = themeMeta
     const parts = []
+    const drawFourStar = (x, y, s, col) => `<path d="M ${x} ${y - s} Q ${x} ${y} ${x + s} ${y} Q ${x} ${y} ${x} ${y + s} Q ${x} ${y} ${x - s} ${y} Q ${x} ${y} ${x} ${y - s} Z" fill="${col}"/>`
 
     if (style === 'cute') {
-        // 1) Aksen sudut kiri atas berbeda-beda sesuai mood/hash
-        const leftVariant = mood === 'love' ? 'heart'
-            : (mood === 'night' ? 'stars'
-            : (mood === 'tired' ? 'drops'
-            : (mood === 'bye' ? 'puff' : (hash % 2 === 0 ? 'sparkles' : 'minihearts'))))
+        // 0) Taburan sudut latar lembut agar tiap stiker terasa penuh & hidup (hanya di tepi luar)
+        if (scatterSeed % 3 === 0) {
+            parts.push(drawFourStar(38, 42, 11, palette.accentSoft))
+            parts.push(`<circle cx="62" cy="34" r="4" fill="${palette.ornamentMain}" opacity="0.85"/>`)
+            parts.push(drawFourStar(canvasSize - 42, canvasSize - 42, 10, palette.accent))
+        } else if (scatterSeed % 3 === 1) {
+            parts.push(`<circle cx="42" cy="48" r="6" fill="${palette.accentSoft}"/>`)
+            parts.push(`<circle cx="34" cy="66" r="3.5" fill="${palette.accent}"/>`)
+            parts.push(`<circle cx="${canvasSize - 42}" cy="${canvasSize - 52}" r="5.5" fill="${palette.ornamentSub}"/>`)
+        } else {
+            parts.push(`<path d="M 30 ${canvasSize - 44} Q 46 ${canvasSize - 56} 62 ${canvasSize - 44}" fill="none" stroke="${palette.accentSoft}" stroke-width="4" stroke-linecap="round"/>`)
+            parts.push(drawFourStar(canvasSize - 46, canvasSize - 40, 12, palette.ornamentMain))
+        }
 
+        // 1) Aksen kiri atas (8 variasi acak)
         if (leftVariant === 'sparkles') {
             const strokes = [
                 { a: -102, d: 14 * scale, l: 14 * scale },
@@ -1315,55 +1405,62 @@ function buildDoodleOrnamentsSvg({ style, mood, hash, palette, firstAnchorX, fir
                 const rad = (s.a * Math.PI) / 180
                 parts.push(`<line x1="${(firstAnchorX + Math.cos(rad) * s.d).toFixed(1)}" y1="${(firstAnchorY + Math.sin(rad) * s.d).toFixed(1)}" x2="${(firstAnchorX + Math.cos(rad) * (s.d + s.l)).toFixed(1)}" y2="${(firstAnchorY + Math.sin(rad) * (s.d + s.l)).toFixed(1)}" stroke="${palette.accentSoft}" stroke-width="${Math.max(5.5, 7 * scale).toFixed(1)}" stroke-linecap="round"/>`)
             }
-        } else if (leftVariant === 'heart' || leftVariant === 'minihearts') {
+        } else if (leftVariant === 'heart') {
             const hx = firstAnchorX - 18 * scale
             const hy = firstAnchorY - 12 * scale
-            const r = 8 * scale
-            parts.push(`<path d="M ${hx} ${hy + r * 0.4} C ${hx - r * 1.4} ${hy - r}, ${hx - r * 2.2} ${hy + r * 0.8}, ${hx} ${hy + r * 2.1} C ${hx + r * 2.2} ${hy + r * 0.8}, ${hx + r * 1.4} ${hy - r}, ${hx} ${hy + r * 0.4} Z" fill="${palette.accent}" opacity="0.9"/>`)
+            const r = 8.5 * scale
+            parts.push(`<path d="M ${hx} ${hy + r * 0.4} C ${hx - r * 1.4} ${hy - r}, ${hx - r * 2.2} ${hy + r * 0.8}, ${hx} ${hy + r * 2.1} C ${hx + r * 2.2} ${hy + r * 0.8}, ${hx + r * 1.4} ${hy - r}, ${hx} ${hy + r * 0.4} Z" fill="${palette.accent}"/>`)
             parts.push(`<circle cx="${hx - 14 * scale}" cy="${hy - 10 * scale}" r="${3.5 * scale}" fill="${palette.ornamentMain}"/>`)
-        } else if (leftVariant === 'stars') {
-            const sx = firstAnchorX - 16 * scale
-            const sy = firstAnchorY - 10 * scale
-            const d = 12 * scale
-            parts.push(`<path d="M ${sx} ${sy - d} Q ${sx} ${sy} ${sx + d} ${sy} Q ${sx} ${sy} ${sx} ${sy + d} Q ${sx} ${sy} ${sx - d} ${sy} Q ${sx} ${sy} ${sx} ${sy - d} Z" fill="${palette.ornamentMain}"/>`)
-            parts.push(`<circle cx="${sx - 15 * scale}" cy="${sy + 10 * scale}" r="${3.2 * scale}" fill="${palette.accent}"/>`)
+        } else if (leftVariant === 'twinstar') {
+            parts.push(drawFourStar(firstAnchorX - 16 * scale, firstAnchorY - 10 * scale, 13 * scale, palette.ornamentMain))
+            parts.push(drawFourStar(firstAnchorX - 30 * scale, firstAnchorY + 6 * scale, 7 * scale, palette.accent))
         } else if (leftVariant === 'drops') {
-            const dx = firstAnchorX - 14 * scale
+            const dx = firstAnchorX - 15 * scale
             const dy = firstAnchorY - 8 * scale
-            parts.push(`<path d="M ${dx} ${dy - 10 * scale} Q ${dx + 8 * scale} ${dy + 4 * scale} ${dx} ${dy + 8 * scale} Q ${dx - 8 * scale} ${dy + 4 * scale} ${dx} ${dy - 10 * scale} Z" fill="${palette.ornamentMain}"/>`)
-            parts.push(`<circle cx="${dx - 12 * scale}" cy="${dy + 10 * scale}" r="${4 * scale}" fill="${palette.accent}"/>`)
+            parts.push(`<path d="M ${dx} ${dy - 11 * scale} Q ${dx + 8 * scale} ${dy + 4 * scale} ${dx} ${dy + 9 * scale} Q ${dx - 8 * scale} ${dy + 4 * scale} ${dx} ${dy - 11 * scale} Z" fill="${palette.accentSoft}"/>`)
+            parts.push(`<circle cx="${dx - 13 * scale}" cy="${dy + 11 * scale}" r="${4.2 * scale}" fill="${palette.accent}"/>`)
+        } else if (leftVariant === 'puff') {
+            parts.push(`<path d="M ${firstAnchorX - 26 * scale} ${firstAnchorY - 6 * scale} Q ${firstAnchorX - 14 * scale} ${firstAnchorY - 18 * scale} ${firstAnchorX - 4 * scale} ${firstAnchorY - 4 * scale}" fill="none" stroke="${palette.accent}" stroke-width="5" stroke-linecap="round"/>`)
+            parts.push(`<circle cx="${firstAnchorX - 22 * scale}" cy="${firstAnchorY + 8 * scale}" r="${4.2 * scale}" fill="${palette.ornamentMain}"/>`)
+        } else if (leftVariant === 'clover') {
+            const cx = firstAnchorX - 16 * scale
+            const cy = firstAnchorY - 8 * scale
+            parts.push(`<circle cx="${cx - 5}" cy="${cy - 4}" r="6" fill="${palette.accent}"/>`)
+            parts.push(`<circle cx="${cx + 5}" cy="${cy - 4}" r="6" fill="${palette.accent}"/>`)
+            parts.push(`<circle cx="${cx}" cy="${cy - 12}" r="6" fill="${palette.accentSoft}"/>`)
+            parts.push(`<path d="M ${cx} ${cy} Q ${cx - 4} ${cy + 12} ${cx - 10} ${cy + 14}" fill="none" stroke="${palette.ornamentMain}" stroke-width="3.5" stroke-linecap="round"/>`)
+        } else if (leftVariant === 'musicnote') {
+            const mx = firstAnchorX - 18 * scale
+            const my = firstAnchorY + 2 * scale
+            parts.push(`<ellipse cx="${mx}" cy="${my}" rx="7" ry="5" transform="rotate(-20 ${mx} ${my})" fill="${palette.accent}"/>`)
+            parts.push(`<line x1="${mx + 5}" y1="${my}" x2="${mx + 5}" y2="${my - 20}" stroke="${palette.accent}" stroke-width="4" stroke-linecap="round"/>`)
+            parts.push(`<path d="M ${mx + 5} ${my - 20} Q ${mx + 16} ${my - 16} ${mx + 14} ${my - 8}" fill="none" stroke="${palette.ornamentMain}" stroke-width="4" stroke-linecap="round"/>`)
         } else {
-            // puff / wind lines
-            parts.push(`<path d="M ${firstAnchorX - 24 * scale} ${firstAnchorY - 8 * scale} Q ${firstAnchorX - 14 * scale} ${firstAnchorY - 18 * scale} ${firstAnchorX - 4 * scale} ${firstAnchorY - 6 * scale}" fill="none" stroke="${palette.accent}" stroke-width="5" stroke-linecap="round"/>`)
-            parts.push(`<circle cx="${firstAnchorX - 22 * scale}" cy="${firstAnchorY + 6 * scale}" r="${4 * scale}" fill="${palette.accentSoft}"/>`)
+            // miniFlower
+            const fx = firstAnchorX - 16 * scale
+            const fy = firstAnchorY - 8 * scale
+            for (let k = 0; k < 5; k++) {
+                const a = (k * 2 * Math.PI) / 5
+                parts.push(`<circle cx="${(fx + Math.cos(a) * 8).toFixed(1)}" cy="${(fy + Math.sin(a) * 8).toFixed(1)}" r="5" fill="${palette.accentSoft}"/>`)
+            }
+            parts.push(`<circle cx="${fx}" cy="${fy}" r="4.5" fill="${palette.ornamentMain}"/>`)
         }
 
-        // 2) Ornamen utama di kanan atas (berubah-ubah sesuai isi teks!)
-        const rightKind = mood === 'morning' ? 'sun'
-            : (mood === 'night' ? 'moon'
-            : (mood === 'food' ? 'cutlery'
-            : (mood === 'bye' ? 'bang'
-            : (mood === 'love' ? 'bow'
-            : (mood === 'tired' ? 'cloud'
-            : (mood === 'royal' ? 'crown' : ['sun', 'bow', 'moon', 'sparkles'][(hash >> 2) % 4]))))))
-
+        // 2) Ornamen utama kanan atas (12 variasi acak!)
         const r = Math.max(24, Math.min(40, Math.round(32 * scale)))
-        if (rightKind === 'sun') {
+        if (rightVariant === 'sun') {
             for (let i = 0; i < 10; i++) {
                 const a = (i * 2 * Math.PI) / 10 - Math.PI / 2
                 parts.push(`<line x1="${(ornX + Math.cos(a) * (r + 7)).toFixed(1)}" y1="${(ornY + Math.sin(a) * (r + 7)).toFixed(1)}" x2="${(ornX + Math.cos(a) * (r + 16)).toFixed(1)}" y2="${(ornY + Math.sin(a) * (r + 16)).toFixed(1)}" stroke="${palette.ornamentSub}" stroke-width="5.5" stroke-linecap="round"/>`)
             }
             parts.push(`<circle cx="${ornX}" cy="${ornY}" r="${r + 5}" fill="${palette.ornamentSub}" opacity="0.45"/>`)
             parts.push(`<circle cx="${ornX}" cy="${ornY}" r="${r}" fill="${palette.ornamentMain}"/>`)
-        } else if (rightKind === 'moon') {
+        } else if (rightVariant === 'moon') {
             parts.push(`<circle cx="${ornX}" cy="${ornY}" r="${r}" fill="${palette.ornamentMain}"/>`)
             parts.push(`<circle cx="${ornX + r * 0.42}" cy="${ornY - r * 0.25}" r="${r * 0.85}" fill="${palette.bg}"/>`)
-            const sx = ornX + r * 0.65
-            const sy = ornY - r * 0.45
-            parts.push(`<path d="M ${sx} ${sy - 11} Q ${sx} ${sy} ${sx + 11} ${sy} Q ${sx} ${sy} ${sx} ${sy + 11} Q ${sx} ${sy} ${sx - 11} ${sy} Q ${sx} ${sy} ${sx} ${sy - 11} Z" fill="${palette.accent}"/>`)
+            parts.push(drawFourStar(ornX + r * 0.65, ornY - r * 0.45, 11, palette.accent))
             parts.push(`<circle cx="${ornX - r * 0.8}" cy="${ornY + r * 0.6}" r="4.5" fill="${palette.ornamentSub}"/>`)
-        } else if (rightKind === 'cutlery') {
-            // Sendok & garpu menyilang dengan pita pink di tengah (gaya stiker nomnom)
+        } else if (rightVariant === 'cutlery') {
             parts.push(`<g transform="translate(${ornX}, ${ornY})">
                 <g transform="rotate(-28)">
                     <line x1="0" y1="-26" x2="0" y2="30" stroke="#D1D5DB" stroke-width="5.5" stroke-linecap="round"/>
@@ -1381,15 +1478,7 @@ function buildDoodleOrnamentsSvg({ style, mood, hash, palette, firstAnchorX, fir
                 <line x1="2" y1="6" x2="11" y2="23" stroke="${palette.ornamentMain}" stroke-width="4" stroke-linecap="round"/>
                 <circle cx="0" cy="4" r="5" fill="${palette.ornamentMain}"/>
             </g>`)
-        } else if (rightKind === 'bang') {
-            // Tanda seru pastel miring + hembusan angin lucu (gaya stiker bai bai)
-            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(14)">
-                <rect x="-12" y="-26" width="10" height="32" rx="5" fill="${palette.accent}"/>
-                <circle cx="-7" cy="15" r="5.5" fill="${palette.accent}"/>
-                <rect x="6" y="-18" width="9" height="24" rx="4.5" fill="${palette.accentSoft}"/>
-                <circle cx="10.5" cy="15" r="4.5" fill="${palette.accentSoft}"/>
-            </g>`)
-        } else if (rightKind === 'bow') {
+        } else if (rightVariant === 'bow') {
             parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(-10)">
                 <path d="M 0 0 C -26 -22 -34 18 -4 7 Z" fill="${palette.accent}"/>
                 <path d="M 0 0 C 26 -22 34 18 4 7 Z" fill="${palette.accent}"/>
@@ -1397,114 +1486,272 @@ function buildDoodleOrnamentsSvg({ style, mood, hash, palette, firstAnchorX, fir
                 <line x1="3" y1="5" x2="16" y2="28" stroke="${palette.accent}" stroke-width="5.5" stroke-linecap="round"/>
                 <circle cx="0" cy="2" r="7" fill="${palette.ornamentMain}"/>
             </g>`)
-        } else if (rightKind === 'cloud') {
+        } else if (rightVariant === 'cloud') {
             parts.push(`<g transform="translate(${ornX}, ${ornY})">
                 <circle cx="-14" cy="4" r="15" fill="${palette.accentSoft}"/>
                 <circle cx="4" cy="-6" r="19" fill="${palette.accentSoft}"/>
                 <circle cx="20" cy="5" r="14" fill="${palette.accentSoft}"/>
                 <rect x="-18" y="3" width="42" height="16" rx="8" fill="${palette.accentSoft}"/>
-                <circle cx="-20" cy="-16" r="4" fill="${palette.ornamentSub}"/>
+                ${drawFourStar(-22, -16, 9, palette.ornamentMain)}
             </g>`)
-        } else if (rightKind === 'crown') {
+        } else if (rightVariant === 'crown') {
             parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(8)">
                 <path d="M -24 14 L -28 -12 L -10 2 L 0 -18 L 10 2 L 28 -12 L 24 14 Z" fill="${palette.ornamentMain}" stroke="${palette.accent}" stroke-width="3.5" stroke-linejoin="round"/>
                 <circle cx="0" cy="-21" r="4" fill="${palette.accent}"/>
                 <circle cx="-28" cy="-15" r="3.5" fill="${palette.accent}"/>
                 <circle cx="28" cy="-15" r="3.5" fill="${palette.accent}"/>
             </g>`)
+        } else if (rightVariant === 'cherry') {
+            parts.push(`<g transform="translate(${ornX}, ${ornY})">
+                <path d="M -12 8 Q -2 -18 8 -24 Q 4 -6 14 10" fill="none" stroke="#86EFAC" stroke-width="4" stroke-linecap="round"/>
+                <ellipse cx="14" cy="-20" rx="10" ry="5" transform="rotate(-24 14 -20)" fill="#86EFAC"/>
+                <circle cx="-13" cy="14" r="12" fill="${palette.accent}"/>
+                <circle cx="14" cy="16" r="12" fill="${palette.ornamentMain}"/>
+                <circle cx="-17" cy="10" r="3" fill="#FFFFFF" opacity="0.7"/>
+                <circle cx="10" cy="12" r="3" fill="#FFFFFF" opacity="0.7"/>
+            </g>`)
+        } else if (rightVariant === 'catpaw') {
+            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(12)">
+                <ellipse cx="0" cy="10" rx="16" ry="13" fill="${palette.accent}"/>
+                <circle cx="-16" cy="-7" r="6" fill="${palette.accent}"/>
+                <circle cx="-5" cy="-15" r="6" fill="${palette.accent}"/>
+                <circle cx="7" cy="-15" r="6" fill="${palette.accent}"/>
+                <circle cx="17" cy="-6" r="6" fill="${palette.accent}"/>
+                <ellipse cx="0" cy="11" rx="8" ry="6" fill="${palette.ornamentSub}"/>
+            </g>`)
+        } else if (rightVariant === 'flower') {
+            parts.push(`<g transform="translate(${ornX}, ${ornY})">`)
+            for (let k = 0; k < 6; k++) {
+                const a = (k * 2 * Math.PI) / 6
+                parts.push(`<circle cx="${(Math.cos(a) * 16).toFixed(1)}" cy="${(Math.sin(a) * 16).toFixed(1)}" r="11" fill="${palette.accent}"/>`)
+            }
+            parts.push(`<circle cx="0" cy="0" r="10" fill="${palette.ornamentMain}"/></g>`)
+        } else if (rightVariant === 'butterfly') {
+            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(-12)">
+                <ellipse cx="-14" cy="-8" rx="13" ry="11" fill="${palette.accent}"/>
+                <ellipse cx="14" cy="-8" rx="13" ry="11" fill="${palette.accent}"/>
+                <ellipse cx="-11" cy="10" rx="10" ry="8" fill="${palette.accentSoft}"/>
+                <ellipse cx="11" cy="10" rx="10" ry="8" fill="${palette.accentSoft}"/>
+                <rect x="-2.5" y="-14" width="5" height="28" rx="2.5" fill="${palette.fg}"/>
+                <circle cx="-8" cy="-20" r="2.5" fill="${palette.ornamentMain}"/>
+                <circle cx="8" cy="-20" r="2.5" fill="${palette.ornamentMain}"/>
+            </g>`)
+        } else if (rightVariant === 'boba') {
+            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(8)">
+                <line x1="4" y1="-34" x2="2" y2="-14" stroke="${palette.accent}" stroke-width="5" stroke-linecap="round"/>
+                <polygon points="-16,-14 16,-14 12,24 -12,24" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="4" stroke-linejoin="round"/>
+                <rect x="-18" y="-18" width="36" height="6" rx="3" fill="${palette.accent}"/>
+                <circle cx="-5" cy="16" r="3" fill="${palette.fg}"/>
+                <circle cx="4" cy="18" r="3" fill="${palette.fg}"/>
+                <circle cx="0" cy="10" r="3" fill="${palette.fg}"/>
+            </g>`)
         } else {
-            // Sparkle cluster
-            const drawStar = (x, y, s, col) => `<path d="M ${x} ${y - s} Q ${x} ${y} ${x + s} ${y} Q ${x} ${y} ${x} ${y + s} Q ${x} ${y} ${x - s} ${y} Q ${x} ${y} ${x} ${y - s} Z" fill="${col}"/>`
-            parts.push(drawStar(ornX, ornY - 4, 22, palette.ornamentMain))
-            parts.push(drawStar(ornX - 24, ornY + 18, 11, palette.accent))
-            parts.push(drawStar(ornX + 24, ornY - 22, 9, palette.accentSoft))
+            // bang !!
+            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(14)">
+                <rect x="-12" y="-26" width="10" height="32" rx="5" fill="${palette.accent}"/>
+                <circle cx="-7" cy="15" r="5.5" fill="${palette.accent}"/>
+                <rect x="6" y="-18" width="9" height="24" rx="4.5" fill="${palette.accentSoft}"/>
+                <circle cx="10.5" cy="15" r="4.5" fill="${palette.accentSoft}"/>
+            </g>`)
         }
 
-        // 3) Variasi dekorasi sudut bawah box
-        if (!hasTopLines || hash % 2 === 0) {
-            const dashY = boxY + boxH + 16
+        // 3) Ornamen bawah box (8 variasi acak!)
+        const dy = boxY + boxH + 16
+        if (bottomVariant === 'dash') {
             const dashW = Math.min(115, Math.max(58, bottomBoxW * 0.28))
             const dashX2 = boxX + bottomBoxW - 6
-            parts.push(`<line x1="${(dashX2 - dashW).toFixed(1)}" y1="${dashY}" x2="${dashX2.toFixed(1)}" y2="${dashY}" stroke="${palette.accent}" stroke-width="8.5" stroke-linecap="round"/>`)
-        } else {
-            // Tiga titik pastel di kiri bawah box
-            const dy = boxY + boxH + 16
+            parts.push(`<line x1="${(dashX2 - dashW).toFixed(1)}" y1="${dy}" x2="${dashX2.toFixed(1)}" y2="${dy}" stroke="${palette.accent}" stroke-width="8.5" stroke-linecap="round"/>`)
+        } else if (bottomVariant === 'dots3') {
             parts.push(`<circle cx="${boxX + 18}" cy="${dy}" r="4.5" fill="${palette.accent}"/>`)
             parts.push(`<circle cx="${boxX + 36}" cy="${dy}" r="4.5" fill="${palette.accentSoft}"/>`)
             parts.push(`<circle cx="${boxX + 54}" cy="${dy}" r="4.5" fill="${palette.ornamentMain}"/>`)
+        } else if (bottomVariant === 'sparklePair') {
+            parts.push(drawFourStar(boxX + bottomBoxW - 22, dy, 10, palette.ornamentMain))
+            parts.push(drawFourStar(boxX + bottomBoxW - 42, dy + 2, 6, palette.accent))
+        } else if (bottomVariant === 'miniHearts') {
+            const hx = boxX + bottomBoxW - 24
+            parts.push(`<path d="M ${hx} ${dy - 2} C ${hx - 8} ${dy - 10}, ${hx - 13} ${dy + 2}, ${hx} ${dy + 10} C ${hx + 13} ${dy + 2}, ${hx + 8} ${dy - 10}, ${hx} ${dy - 2} Z" fill="${palette.accent}"/>`)
+            parts.push(`<circle cx="${boxX + 20}" cy="${dy}" r="4" fill="${palette.accentSoft}"/>`)
+        } else if (bottomVariant === 'pawTiny') {
+            const px = boxX + 24
+            parts.push(`<ellipse cx="${px}" cy="${dy + 2}" rx="7" ry="5.5" fill="${palette.accent}"/>`)
+            parts.push(`<circle cx="${px - 7}" cy="${dy - 5}" r="2.6" fill="${palette.accentSoft}"/>`)
+            parts.push(`<circle cx="${px}" cy="${dy - 7}" r="2.6" fill="${palette.accentSoft}"/>`)
+            parts.push(`<circle cx="${px + 7}" cy="${dy - 5}" r="2.6" fill="${palette.accentSoft}"/>`)
+        } else if (bottomVariant === 'doubleWave') {
+            const wx = boxX + bottomBoxW - 88
+            parts.push(`<path d="M ${wx} ${dy} Q ${wx + 18} ${dy - 8} ${wx + 36} ${dy} Q ${wx + 54} ${dy + 8} ${wx + 72} ${dy}" fill="none" stroke="${palette.accent}" stroke-width="5.5" stroke-linecap="round"/>`)
+        } else if (bottomVariant === 'starDots') {
+            parts.push(drawFourStar(boxX + 20, dy, 8.5, palette.accent))
+            parts.push(`<circle cx="${boxX + 40}" cy="${dy}" r="3.8" fill="${palette.ornamentMain}"/>`)
+            parts.push(drawFourStar(boxX + bottomBoxW - 22, dy, 7.5, palette.accentSoft))
+        } else {
+            // miniBow
+            const bx = boxX + bottomBoxW - 28
+            parts.push(`<path d="M ${bx} ${dy} C ${bx - 13} ${dy - 10} ${bx - 16} ${dy + 9} ${bx - 2} ${dy + 3} Z" fill="${palette.accent}"/>`)
+            parts.push(`<path d="M ${bx} ${dy} C ${bx + 13} ${dy - 10} ${bx + 16} ${dy + 9} ${bx + 2} ${dy + 3} Z" fill="${palette.accent}"/>`)
+            parts.push(`<circle cx="${bx}" cy="${dy + 1}" r="3.5" fill="${palette.ornamentMain}"/>`)
         }
     } else {
         // ===== BADAS STYLE =====
-        // 1) Aksen sudut kiri atas yang tajam & garang
-        const leftKind = mood === 'royal' ? 'spikes'
-            : (mood === 'tired' ? 'bang'
-            : (hash % 2 === 0 ? 'slashes' : 'reticle'))
+        // 0) Latar sudut agresif random (tech marks / grid shards)
+        if (scatterSeed % 3 === 0) {
+            parts.push(`<polygon points="28,28 56,28 48,35 28,35" fill="${palette.accent}"/>`)
+            parts.push(`<polygon points="${canvasSize - 56},${canvasSize - 35} ${canvasSize - 28},${canvasSize - 35} ${canvasSize - 28},${canvasSize - 28} ${canvasSize - 48},${canvasSize - 28}" fill="${palette.ornamentMain}"/>`)
+        } else if (scatterSeed % 3 === 1) {
+            parts.push(`<line x1="${canvasSize - 48}" y1="26" x2="${canvasSize - 26}" y2="48" stroke="${palette.accentSoft}" stroke-width="4"/>`)
+            parts.push(`<line x1="26" y1="${canvasSize - 48}" x2="48" y2="${canvasSize - 26}" stroke="${palette.accentSoft}" stroke-width="4"/>`)
+        } else {
+            parts.push(`<rect x="26" y="26" width="8" height="22" fill="${palette.accent}"/>`)
+            parts.push(`<rect x="38" y="26" width="4" height="14" fill="${palette.ornamentMain}"/>`)
+        }
 
-        if (leftKind === 'slashes') {
+        // 1) Aksen kiri atas (8 variasi acak!)
+        if (leftVariant === 'slashes') {
             for (let k = 0; k < 3; k++) {
                 const ox = firstAnchorX - 26 * scale + k * 11 * scale
                 const oy = firstAnchorY - 4 * scale
                 parts.push(`<line x1="${ox.toFixed(1)}" y1="${(oy + 10 * scale).toFixed(1)}" x2="${(ox + 10 * scale).toFixed(1)}" y2="${(oy - 14 * scale).toFixed(1)}" stroke="${palette.accent}" stroke-width="${Math.max(4, 5.5 * scale).toFixed(1)}" stroke-linecap="square"/>`)
             }
-        } else if (leftKind === 'spikes') {
+        } else if (leftVariant === 'spikes') {
             parts.push(`<polygon points="${firstAnchorX - 26},${firstAnchorY + 6} ${firstAnchorX - 18},${firstAnchorY - 14} ${firstAnchorX - 10},${firstAnchorY + 4} ${firstAnchorX - 2},${firstAnchorY - 12} ${firstAnchorX + 4},${firstAnchorY + 6}" fill="none" stroke="${palette.ornamentMain}" stroke-width="4" stroke-linejoin="miter"/>`)
-        } else if (leftKind === 'bang') {
+        } else if (leftVariant === 'bang') {
             parts.push(`<polygon points="${firstAnchorX - 20},${firstAnchorY - 18} ${firstAnchorX - 11},${firstAnchorY - 18} ${firstAnchorX - 14},${firstAnchorY + 4} ${firstAnchorX - 19},${firstAnchorY + 4}" fill="${palette.accent}"/>`)
             parts.push(`<rect x="${firstAnchorX - 20}" y="${firstAnchorY + 9}" width="6" height="6" fill="${palette.ornamentMain}"/>`)
-        } else {
+        } else if (leftVariant === 'reticle') {
             const rx = firstAnchorX - 16
             const ry = firstAnchorY - 6
             parts.push(`<line x1="${rx - 9}" y1="${ry - 9}" x2="${rx + 9}" y2="${ry + 9}" stroke="${palette.accent}" stroke-width="4.5"/>`)
             parts.push(`<line x1="${rx + 9}" y1="${ry - 9}" x2="${rx - 9}" y2="${ry + 9}" stroke="${palette.ornamentMain}" stroke-width="4.5"/>`)
+        } else if (leftVariant === 'chevrons') {
+            const cx = firstAnchorX - 24
+            const cy = firstAnchorY - 4
+            parts.push(`<polyline points="${cx},${cy - 10} ${cx + 9},${cy} ${cx},${cy + 10}" fill="none" stroke="${palette.accent}" stroke-width="4.5"/>`)
+            parts.push(`<polyline points="${cx + 10},${cy - 10} ${cx + 19},${cy} ${cx + 10},${cy + 10}" fill="none" stroke="${palette.ornamentMain}" stroke-width="4.5"/>`)
+        } else if (leftVariant === 'trispikes') {
+            const tx = firstAnchorX - 20
+            const ty = firstAnchorY - 6
+            parts.push(`<polygon points="${tx},${ty - 16} ${tx + 6},${ty} ${tx - 6},${ty}" fill="${palette.accent}"/>`)
+            parts.push(`<polygon points="${tx - 12},${ty + 2} ${tx - 6},${ty + 14} ${tx - 18},${ty + 14}" fill="${palette.ornamentMain}"/>`)
+        } else if (leftVariant === 'glitchbars') {
+            const gx = firstAnchorX - 28
+            const gy = firstAnchorY - 12
+            parts.push(`<rect x="${gx}" y="${gy}" width="22" height="5" fill="${palette.accent}"/>`)
+            parts.push(`<rect x="${gx + 6}" y="${gy + 8}" width="16" height="4" fill="${palette.ornamentMain}"/>`)
+            parts.push(`<rect x="${gx - 4}" y="${gy + 15}" width="14" height="4" fill="${palette.accentSoft}"/>`)
+        } else {
+            // fangs
+            const fx = firstAnchorX - 18
+            const fy = firstAnchorY - 12
+            parts.push(`<polygon points="${fx - 10},${fy} ${fx - 4},${fy} ${fx - 7},${fy + 16}" fill="${palette.fg}"/>`)
+            parts.push(`<polygon points="${fx + 2},${fy} ${fx + 8},${fy} ${fx + 5},${fy + 16}" fill="${palette.accent}"/>`)
         }
 
-        // 2) Ornamen badas kanan atas (adaptif berdasarkan isi teks!)
-        const rightKind = mood === 'royal' ? 'crown'
-            : (mood === 'tired' || mood === 'morning' ? 'bolt'
-            : (mood === 'night' ? 'darkmoon'
-            : (mood === 'love' ? 'thorns'
-            : (mood === 'bye' || mood === 'food' ? 'blade' : ['bolt', 'crown', 'crosshair', 'horns'][hash % 4]))))
-
-        if (rightKind === 'bolt') {
+        // 2) Ornamen hero badas kanan atas (12 variasi acak!)
+        if (rightVariant === 'bolt') {
             parts.push(`<polygon points="${ornX + 6},${ornY - 34} ${ornX - 16},${ornY + 2} ${ornX - 2},${ornY + 2} ${ornX - 10},${ornY + 34} ${ornX + 18},${ornY - 4} ${ornX + 3},${ornY - 4}" fill="${palette.ornamentMain}" stroke="${palette.accent}" stroke-width="3" stroke-linejoin="miter"/>`)
-        } else if (rightKind === 'crown') {
+        } else if (rightVariant === 'crown') {
             parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(8)">
                 <polygon points="-28,16 -32,-16 -12,0 0,-26 12,0 32,-16 28,16" fill="${palette.ornamentMain}" stroke="${palette.fg}" stroke-width="3" stroke-linejoin="miter"/>
                 <rect x="-28" y="20" width="56" height="5" fill="${palette.accent}"/>
             </g>`)
-        } else if (rightKind === 'darkmoon') {
+        } else if (rightVariant === 'darkmoon') {
             parts.push(`<circle cx="${ornX}" cy="${ornY}" r="28" fill="${palette.accent}"/>`)
             parts.push(`<circle cx="${ornX + 12}" cy="${ornY - 8}" r="24" fill="${palette.bg}"/>`)
             parts.push(`<polygon points="${ornX + 16},${ornY - 24} ${ornX + 20},${ornY - 14} ${ornX + 30},${ornY - 10} ${ornX + 20},${ornY - 6} ${ornX + 16},${ornY + 4} ${ornX + 12},${ornY - 6} ${ornX + 2},${ornY - 10} ${ornX + 12},${ornY - 14}" fill="${palette.ornamentMain}"/>`)
-        } else if (rightKind === 'thorns') {
+        } else if (rightVariant === 'thorns') {
             parts.push(`<path d="M ${ornX} ${ornY - 6} L ${ornX - 22} ${ornY - 22} L ${ornX - 30} ${ornY + 2} L ${ornX} ${ornY + 28} L ${ornX + 30} ${ornY + 2} L ${ornX + 22} ${ornY - 22} Z" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="4.5" stroke-linejoin="miter"/>`)
             parts.push(`<line x1="${ornX - 28}" y1="${ornY + 18}" x2="${ornX + 28}" y2="${ornY - 18}" stroke="${palette.fg}" stroke-width="4"/>`)
-        } else if (rightKind === 'blade') {
+        } else if (rightVariant === 'blade') {
             parts.push(`<g transform="translate(${ornX}, ${ornY})">
                 <line x1="-26" y1="22" x2="26" y2="-22" stroke="${palette.accent}" stroke-width="6"/>
                 <line x1="-18" y1="28" x2="28" y2="-10" stroke="${palette.ornamentMain}" stroke-width="3.5"/>
                 <circle cx="0" cy="0" r="20" fill="none" stroke="${palette.fg}" stroke-width="2.5" stroke-dasharray="10 6"/>
             </g>`)
-        } else if (rightKind === 'horns') {
+        } else if (rightVariant === 'horns') {
             parts.push(`<g transform="translate(${ornX}, ${ornY})">
                 <path d="M -24 14 Q -32 -14 -10 -24 Q -18 -2 -6 10 Z" fill="${palette.accent}"/>
                 <path d="M 24 14 Q 32 -14 10 -24 Q 18 -2 6 10 Z" fill="${palette.accent}"/>
                 <polygon points="0,-10 8,4 0,18 -8,4" fill="${palette.ornamentMain}"/>
             </g>`)
-        } else {
-            // Crosshair reticle
+        } else if (rightVariant === 'crosshair') {
             parts.push(`<circle cx="${ornX}" cy="${ornY}" r="22" fill="none" stroke="${palette.accent}" stroke-width="4"/>`)
             parts.push(`<line x1="${ornX - 30}" y1="${ornY}" x2="${ornX + 30}" y2="${ornY}" stroke="${palette.ornamentMain}" stroke-width="3"/>`)
             parts.push(`<line x1="${ornX}" y1="${ornY - 30}" x2="${ornX}" y2="${ornY + 30}" stroke="${palette.ornamentMain}" stroke-width="3"/>`)
+        } else if (rightVariant === 'flame') {
+            parts.push(`<g transform="translate(${ornX}, ${ornY})">
+                <path d="M 0 -32 C 14 -14 26 -4 20 14 C 16 26 -16 26 -20 14 C -26 -2 -10 -12 -6 -22 C -2 -14 2 -16 0 -32 Z" fill="${palette.accent}"/>
+                <path d="M 0 -10 C 8 0 12 8 8 18 C 4 22 -4 22 -8 18 C -12 8 -6 0 0 -10 Z" fill="${palette.ornamentMain}"/>
+            </g>`)
+        } else if (rightVariant === 'skull') {
+            parts.push(`<g transform="translate(${ornX}, ${ornY})">
+                <polygon points="-20,-16 20,-16 24,6 14,16 14,24 -14,24 -14,16 -24,6" fill="${palette.fg}" stroke="${palette.accent}" stroke-width="3"/>
+                <polygon points="-14,-4 -3,-4 -6,5 -13,5" fill="${palette.bg}"/>
+                <polygon points="14,-4 3,-4 6,5 13,5" fill="${palette.bg}"/>
+                <line x1="-6" y1="16" x2="-6" y2="24" stroke="${palette.bg}" stroke-width="3"/>
+                <line x1="0" y1="16" x2="0" y2="24" stroke="${palette.bg}" stroke-width="3"/>
+                <line x1="6" y1="16" x2="6" y2="24" stroke="${palette.bg}" stroke-width="3"/>
+            </g>`)
+        } else if (rightVariant === 'wings') {
+            parts.push(`<g transform="translate(${ornX}, ${ornY})">
+                <polygon points="-4,4 -32,-20 -24,0 -30,8 -16,12 -20,22 -4,14" fill="${palette.accent}"/>
+                <polygon points="4,4 32,-20 24,0 30,8 16,12 20,22 4,14" fill="${palette.ornamentMain}"/>
+                <polygon points="0,-10 7,6 0,18 -7,6" fill="${palette.fg}"/>
+            </g>`)
+        } else if (rightVariant === 'shuriken') {
+            parts.push(`<g transform="translate(${ornX}, ${ornY}) rotate(15)">
+                <polygon points="0,-32 8,-8 32,0 8,8 0,32 -8,8 -32,0 -8,-8" fill="${palette.accent}" stroke="${palette.fg}" stroke-width="2.5"/>
+                <circle cx="0" cy="0" r="6" fill="${palette.bg}" stroke="${palette.ornamentMain}" stroke-width="3"/>
+            </g>`)
+        } else {
+            // hazard warning triangle
+            parts.push(`<g transform="translate(${ornX}, ${ornY})">
+                <polygon points="0,-28 28,22 -28,22" fill="${palette.boxBg}" stroke="${palette.ornamentMain}" stroke-width="4.5" stroke-linejoin="miter"/>
+                <rect x="-3" y="-10" width="6" height="16" fill="${palette.accent}"/>
+                <rect x="-3" y="11" width="6" height="6" fill="${palette.accent}"/>
+            </g>`)
         }
 
-        // 3) Hazard bar / garis tegas badas di bawah box
+        // 3) Aksen bawah box badas (8 variasi acak!)
         const barY = boxY + boxH + 15
-        const barW = Math.min(145, Math.max(70, bottomBoxW * 0.34))
-        const barX2 = boxX + bottomBoxW
-        const barX1 = barX2 - barW
-        parts.push(`<polygon points="${barX1},${barY} ${barX2},${barY} ${barX2 - 8},${barY + 8} ${barX1 - 8},${barY + 8}" fill="${palette.accent}"/>`)
-        parts.push(`<rect x="${boxX}" y="${barY + 2}" width="26" height="4" fill="${palette.ornamentMain}"/>`)
+        if (bottomVariant === 'hazardSlant') {
+            const barW = Math.min(145, Math.max(70, bottomBoxW * 0.34))
+            const barX2 = boxX + bottomBoxW
+            const barX1 = barX2 - barW
+            parts.push(`<polygon points="${barX1},${barY} ${barX2},${barY} ${barX2 - 8},${barY + 8} ${barX1 - 8},${barY + 8}" fill="${palette.accent}"/>`)
+            parts.push(`<rect x="${boxX}" y="${barY + 2}" width="26" height="4" fill="${palette.ornamentMain}"/>`)
+        } else if (bottomVariant === 'clawScratches') {
+            const sx = boxX + bottomBoxW - 56
+            parts.push(`<line x1="${sx}" y1="${barY - 2}" x2="${sx + 14}" y2="${barY + 12}" stroke="${palette.accent}" stroke-width="4.5"/>`)
+            parts.push(`<line x1="${sx + 14}" y1="${barY - 2}" x2="${sx + 28}" y2="${barY + 12}" stroke="${palette.ornamentMain}" stroke-width="4.5"/>`)
+            parts.push(`<line x1="${sx + 28}" y1="${barY - 2}" x2="${sx + 42}" y2="${barY + 12}" stroke="${palette.accent}" stroke-width="4.5"/>`)
+        } else if (bottomVariant === 'chevronsBottom') {
+            const cx = boxX + bottomBoxW - 60
+            for (let k = 0; k < 3; k++) {
+                parts.push(`<polyline points="${cx + k * 15},${barY - 2} ${cx + 9 + k * 15},${barY + 5} ${cx + k * 15},${barY + 12}" fill="none" stroke="${k === 1 ? palette.ornamentMain : palette.accent}" stroke-width="4"/>`)
+            }
+        } else if (bottomVariant === 'barcodeTicks') {
+            const widths = [6, 3, 10, 4, 8, 3, 12]
+            let bx = boxX + 8
+            widths.forEach((w, idx) => {
+                parts.push(`<rect x="${bx}" y="${barY}" width="${w}" height="9" fill="${idx % 2 === 0 ? palette.accent : palette.ornamentMain}"/>`)
+                bx += w + 5
+            })
+        } else if (bottomVariant === 'doubleBoltTiny') {
+            const lx = boxX + bottomBoxW - 36
+            parts.push(`<polygon points="${lx + 4},${barY - 4} ${lx - 6},${barY + 5} ${lx + 2},${barY + 5} ${lx - 3},${barY + 14} ${lx + 10},${barY + 3} ${lx + 2},${barY + 3}" fill="${palette.ornamentMain}"/>`)
+            parts.push(`<rect x="${boxX}" y="${barY + 2}" width="64" height="4" fill="${palette.accent}"/>`)
+        } else if (bottomVariant === 'hudCorner') {
+            parts.push(`<polyline points="${boxX + bottomBoxW - 72},${barY + 8} ${boxX + bottomBoxW - 8},${barY + 8} ${boxX + bottomBoxW},${barY}" fill="none" stroke="${palette.accent}" stroke-width="4"/>`)
+            parts.push(`<rect x="${boxX + 4}" y="${barY + 2}" width="18" height="6" fill="${palette.ornamentMain}"/>`)
+        } else if (bottomVariant === 'cautionDots') {
+            for (let k = 0; k < 4; k++) {
+                parts.push(`<polygon points="${boxX + 10 + k * 20},${barY + 4} ${boxX + 16 + k * 20},${barY} ${boxX + 22 + k * 20},${barY + 4} ${boxX + 16 + k * 20},${barY + 8}" fill="${k % 2 === 0 ? palette.accent : palette.ornamentMain}"/>`)
+            }
+        } else {
+            // angledShard
+            parts.push(`<polygon points="${boxX + bottomBoxW - 90},${barY + 2} ${boxX + bottomBoxW},${barY + 2} ${boxX + bottomBoxW - 14},${barY + 10}" fill="${palette.ornamentMain}"/>`)
+        }
     }
 
     return parts.join('\n        ')
@@ -1512,7 +1759,7 @@ function buildDoodleOrnamentsSvg({ style, mood, hash, palette, firstAnchorX, fir
 
 async function renderDoodleFramePng(visibleWordCount = null, layout, themeMeta, emojiCache = new Map()) {
     const { fsSize, lineH, lines, pad, sideOrnamentReserveW, boxPadX, boxPadY, extraBoxGap, canvasSize, bold } = layout
-    const { style, mood, hash, palette } = themeMeta
+    const { style, palette, boxStyle, underlineStyle } = themeMeta
     const lastIdx = lines.length - 1
     const hasTopLines = lines.length > 1
 
@@ -1555,11 +1802,8 @@ async function renderDoodleFramePng(visibleWordCount = null, layout, themeMeta, 
 
     const bgLayers = []
     if (style === 'badas') {
-        // Latar gelap + grid/garis diagonal halus agar terasa bertenaga & maskulin
         bgLayers.push(`<rect x="0" y="0" width="${canvasSize}" height="${canvasSize}" fill="${palette.bg}"/>`)
         bgLayers.push(`<rect x="14" y="14" width="${canvasSize - 28}" height="${canvasSize - 28}" fill="none" stroke="${palette.grid}" stroke-width="2"/>`)
-        bgLayers.push(`<line x1="14" y1="36" x2="54" y2="36" stroke="${palette.accent}" stroke-width="3"/>`)
-        bgLayers.push(`<line x1="${canvasSize - 54}" y1="${canvasSize - 36}" x2="${canvasSize - 14}" y2="${canvasSize - 36}" stroke="${palette.accent}" stroke-width="3"/>`)
     } else {
         bgLayers.push(`<rect x="0" y="0" width="${canvasSize}" height="${canvasSize}" fill="${palette.bg}"/>`)
     }
@@ -1567,22 +1811,33 @@ async function renderDoodleFramePng(visibleWordCount = null, layout, themeMeta, 
     const bgDoodles = []
     if (showBottomBox) {
         if (style === 'badas') {
-            // Kotak tegas bergaya tech/street dengan sudut terpotong / bracket
             const c = 12
             const x1 = boxX, y1 = boxY, x2 = boxX + bottomBoxW, y2 = boxY + boxH
-            bgDoodles.push(
-                `<polygon points="${x1 + c},${y1} ${x2},${y1} ${x2},${y2 - c} ${x2 - c},${y2} ${x1},${y2} ${x1},${y1 + c}" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="5"/>`
-            )
-            // Corner tech brackets
-            bgDoodles.push(`<polyline points="${x1 - 7},${y1 + 18} ${x1 - 7},${y1 - 7} ${x1 + 18},${y1 - 7}" fill="none" stroke="${palette.ornamentMain}" stroke-width="4"/>`)
-            bgDoodles.push(`<polyline points="${x2 - 18},${y2 + 7} ${x2 + 7},${y2 + 7} ${x2 + 7},${y2 - 18}" fill="none" stroke="${palette.ornamentMain}" stroke-width="4"/>`)
+            if (boxStyle === 'brackets') {
+                bgDoodles.push(`<rect x="${x1}" y="${y1}" width="${bottomBoxW.toFixed(1)}" height="${boxH}" fill="${palette.boxBg}" stroke="${palette.accentSoft}" stroke-width="3"/>`)
+                bgDoodles.push(`<polyline points="${x1 - 6},${y1 + 22} ${x1 - 6},${y1 - 6} ${x1 + 24},${y1 - 6}" fill="none" stroke="${palette.accent}" stroke-width="5"/>`)
+                bgDoodles.push(`<polyline points="${x2 - 24},${y2 + 6} ${x2 + 6},${y2 + 6} ${x2 + 6},${y2 - 22}" fill="none" stroke="${palette.accent}" stroke-width="5"/>`)
+                bgDoodles.push(`<polyline points="${x2 - 20},${y1 - 6} ${x2 + 6},${y1 - 6} ${x2 + 6},${y1 + 18}" fill="none" stroke="${palette.ornamentMain}" stroke-width="4"/>`)
+                bgDoodles.push(`<polyline points="${x1 - 6},${y2 - 18} ${x1 - 6},${y2 + 6} ${x1 + 20},${y2 + 6}" fill="none" stroke="${palette.ornamentMain}" stroke-width="4"/>`)
+            } else if (boxStyle === 'hazardFrame') {
+                bgDoodles.push(`<rect x="${x1}" y="${y1}" width="${bottomBoxW.toFixed(1)}" height="${boxH}" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="5"/>`)
+                bgDoodles.push(`<rect x="${x1}" y="${y1 - 5}" width="44" height="8" fill="${palette.ornamentMain}"/>`)
+                bgDoodles.push(`<rect x="${x2 - 44}" y="${y2 - 3}" width="44" height="8" fill="${palette.ornamentMain}"/>`)
+            } else if (boxStyle === 'splitCut') {
+                bgDoodles.push(`<polygon points="${x1 + 16},${y1} ${x2},${y1} ${x2 - 16},${y2} ${x1},${y2}" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="5"/>`)
+            } else {
+                // bevel / tech
+                bgDoodles.push(`<polygon points="${x1 + c},${y1} ${x2},${y1} ${x2},${y2 - c} ${x2 - c},${y2} ${x1},${y2} ${x1},${y1 + c}" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="5"/>`)
+                bgDoodles.push(`<polyline points="${x1 - 7},${y1 + 18} ${x1 - 7},${y1 - 7} ${x1 + 18},${y1 - 7}" fill="none" stroke="${palette.ornamentMain}" stroke-width="4"/>`)
+                bgDoodles.push(`<polyline points="${x2 - 18},${y2 + 7} ${x2 + 7},${y2 + 7} ${x2 + 7},${y2 - 18}" fill="none" stroke="${palette.ornamentMain}" stroke-width="4"/>`)
+            }
         } else {
-            const dashAttr = palette.boxStyle === 'dashed' ? ' stroke-dasharray="14 8"' : ''
-            const rx = palette.boxStyle === 'pill' ? Math.round(boxH / 2) : 9
+            const dashAttr = boxStyle === 'dashed' ? ' stroke-dasharray="14 8"' : ''
+            const rx = boxStyle === 'pill' ? Math.round(boxH / 2) : (boxStyle === 'scallop' ? 20 : 9)
             bgDoodles.push(
                 `<rect x="${boxX}" y="${boxY}" width="${bottomBoxW.toFixed(1)}" height="${boxH}" rx="${rx}" fill="${palette.boxBg}" stroke="${palette.accent}" stroke-width="5.5"${dashAttr}/>`
             )
-            if (palette.boxStyle === 'double') {
+            if (boxStyle === 'double' || boxStyle === 'scallop') {
                 bgDoodles.push(
                     `<rect x="${boxX + 4}" y="${boxY + 4}" width="${(bottomBoxW - 8).toFixed(1)}" height="${boxH - 8}" rx="${Math.max(4, rx - 3)}" fill="none" stroke="${palette.accentSoft}" stroke-width="2.5"/>`
                 )
@@ -1592,10 +1847,7 @@ async function renderDoodleFramePng(visibleWordCount = null, layout, themeMeta, 
 
     if (visibleWordCount === null || visibleWordCount >= 1) {
         bgDoodles.push(buildDoodleOrnamentsSvg({
-            style,
-            mood,
-            hash,
-            palette,
+            themeMeta,
             firstAnchorX,
             firstAnchorY,
             ornX,
@@ -1605,7 +1857,7 @@ async function renderDoodleFramePng(visibleWordCount = null, layout, themeMeta, 
             boxY,
             bottomBoxW,
             boxH,
-            hasTopLines
+            canvasSize
         }))
     }
 
@@ -1683,30 +1935,45 @@ async function renderDoodleFramePng(visibleWordCount = null, layout, themeMeta, 
             }
         }
 
-        // Garis bawah baris pertama (bergelombang atau tegas sesuai gaya & variasi)
+        // Garis bawah baris pertama (bervariasi acak!)
         if (hasTopLines && i === 0 && renderedWidthOnThisLine > 8) {
             const ulY = baselineY + Math.max(13, Math.round(fsSize * 0.19))
             const ulStart = startLineX + 2
             const ulEnd = startLineX + Math.max(24, renderedWidthOnThisLine - 2)
             if (style === 'badas') {
-                bgDoodles.push(
-                    `<polygon points="${ulStart.toFixed(1)},${ulY} ${ulEnd.toFixed(1)},${ulY} ${(ulEnd - 8).toFixed(1)},${ulY + 6} ${(ulStart - 4).toFixed(1)},${ulY + 6}" fill="${palette.accent}"/>`
-                )
-            } else if (mood === 'love' || mood === 'tired') {
-                // Garis bergelombang halus untuk mood santai/sayang
-                const segs = []
-                const step = 18
-                for (let x = ulStart; x < ulEnd; x += step) {
-                    const nx = Math.min(ulEnd, x + step)
-                    const mx = (x + nx) / 2
-                    const dir = (Math.floor((x - ulStart) / step) % 2 === 0) ? -5 : 5
-                    segs.push(`Q ${mx.toFixed(1)} ${(ulY + dir).toFixed(1)} ${nx.toFixed(1)} ${ulY}`)
+                if (underlineStyle === 'doubleSlash') {
+                    bgDoodles.push(`<line x1="${ulStart.toFixed(1)}" y1="${ulY}" x2="${ulEnd.toFixed(1)}" y2="${ulY}" stroke="${palette.accent}" stroke-width="5"/>`)
+                    bgDoodles.push(`<line x1="${(ulStart + 10).toFixed(1)}" y1="${ulY + 8}" x2="${(ulEnd - 6).toFixed(1)}" y2="${ulY + 8}" stroke="${palette.ornamentMain}" stroke-width="3"/>`)
+                } else if (underlineStyle === 'jagged') {
+                    const pts = []
+                    for (let x = ulStart, idx = 0; x <= ulEnd; x += 14, idx++) {
+                        pts.push(`${x.toFixed(1)},${(ulY + (idx % 2 === 0 ? 0 : 6)).toFixed(1)}`)
+                    }
+                    bgDoodles.push(`<polyline points="${pts.join(' ')}" fill="none" stroke="${palette.accent}" stroke-width="4.5"/>`)
+                } else if (underlineStyle === 'segmented') {
+                    bgDoodles.push(`<line x1="${ulStart.toFixed(1)}" y1="${ulY}" x2="${ulEnd.toFixed(1)}" y2="${ulY}" stroke="${palette.accent}" stroke-width="6" stroke-dasharray="22 8"/>`)
+                } else {
+                    bgDoodles.push(`<polygon points="${ulStart.toFixed(1)},${ulY} ${ulEnd.toFixed(1)},${ulY} ${(ulEnd - 8).toFixed(1)},${ulY + 6} ${(ulStart - 4).toFixed(1)},${ulY + 6}" fill="${palette.accent}"/>`)
                 }
-                bgDoodles.push(`<path d="M ${ulStart.toFixed(1)} ${ulY} ${segs.join(' ')}" fill="none" stroke="${palette.accent}" stroke-width="${Math.max(5, Math.round(fsSize * 0.08))}" stroke-linecap="round"/>`)
             } else {
-                bgDoodles.push(
-                    `<line x1="${ulStart.toFixed(1)}" y1="${ulY}" x2="${ulEnd.toFixed(1)}" y2="${ulY}" stroke="${palette.accent}" stroke-width="${Math.max(5.5, Math.round(fsSize * 0.085))}" stroke-linecap="round"/>`
-                )
+                if (underlineStyle === 'wavy') {
+                    const segs = []
+                    const step = 18
+                    for (let x = ulStart; x < ulEnd; x += step) {
+                        const nx = Math.min(ulEnd, x + step)
+                        const mx = (x + nx) / 2
+                        const dir = (Math.floor((x - ulStart) / step) % 2 === 0) ? -5 : 5
+                        segs.push(`Q ${mx.toFixed(1)} ${(ulY + dir).toFixed(1)} ${nx.toFixed(1)} ${ulY}`)
+                    }
+                    bgDoodles.push(`<path d="M ${ulStart.toFixed(1)} ${ulY} ${segs.join(' ')}" fill="none" stroke="${palette.accent}" stroke-width="${Math.max(5, Math.round(fsSize * 0.08))}" stroke-linecap="round"/>`)
+                } else if (underlineStyle === 'dotted') {
+                    bgDoodles.push(`<line x1="${ulStart.toFixed(1)}" y1="${ulY}" x2="${ulEnd.toFixed(1)}" y2="${ulY}" stroke="${palette.accent}" stroke-width="${Math.max(5.5, Math.round(fsSize * 0.085))}" stroke-linecap="round" stroke-dasharray="2 14"/>`)
+                } else if (underlineStyle === 'double') {
+                    bgDoodles.push(`<line x1="${ulStart.toFixed(1)}" y1="${ulY}" x2="${ulEnd.toFixed(1)}" y2="${ulY}" stroke="${palette.accent}" stroke-width="5" stroke-linecap="round"/>`)
+                    bgDoodles.push(`<line x1="${(ulStart + 12).toFixed(1)}" y1="${ulY + 8}" x2="${(ulEnd - 8).toFixed(1)}" y2="${ulY + 8}" stroke="${palette.accentSoft}" stroke-width="4" stroke-linecap="round"/>`)
+                } else {
+                    bgDoodles.push(`<line x1="${ulStart.toFixed(1)}" y1="${ulY}" x2="${ulEnd.toFixed(1)}" y2="${ulY}" stroke="${palette.accent}" stroke-width="${Math.max(5.5, Math.round(fsSize * 0.085))}" stroke-linecap="round"/>`)
+                }
             }
         }
     }
@@ -1723,7 +1990,6 @@ async function renderDoodleFramePng(visibleWordCount = null, layout, themeMeta, 
         : basePng
 
     if (style === 'badas') {
-        // Badas tetap tajam dan tegas
         return await sharp(composited).png().toBuffer()
     }
     return await sharp(composited)
@@ -1737,7 +2003,7 @@ async function renderDoodleFramePng(visibleWordCount = null, layout, themeMeta, 
 export async function buildDoodleStickerBuffer({ text = '', style = 'cute', colorVariant = 'auto', animated = false } = {}) {
     const cleanText = String(text || '').trim()
     if (!cleanText) throw new Error('Teks stiker kosong.')
-    const themeMeta = resolveDoodleTheme(cleanText, style, colorVariant)
+    const themeMeta = resolveDoodleTheme(style, colorVariant)
     const bold = themeMeta.style === 'badas'
     const layout = computeDoodleLayout(cleanText, { canvasSize: 512, pad: 42, bold })
     const emojiCache = new Map()
@@ -1779,7 +2045,7 @@ export async function buildDoodleStickerBuffer({ text = '', style = 'cute', colo
 }
 
 /**
- * ✨ Stiker Teks Hias (.strsscute / .strssbadas) — elemen menyesuaikan isi teks
+ * ✨ Stiker Teks Hias (.strsscute / .strssbadas) — warna & elemen random di tiap stiker
  */
 export async function doodleStickerFromText({ sock, msg, from, text, defaultStyle = 'cute', defaultAnimated = false }) {
     const quotedText = extractQuotedTextFromMsg(msg)
@@ -1795,8 +2061,8 @@ export async function doodleStickerFromText({ sock, msg, from, text, defaultStyl
                 `> \`${cmdLabel} ${parsed.style === 'badas' ? 'beda level boss 🔥' : 'gOod mowning'}\``,
                 `> \`${cmdLabel}vid kata demi kata\` (versi animasi)`,
                 parsed.style === 'badas'
-                    ? '> Pilihan warna opsional: `--merah`, `--gold`, `--cyber`, `--ungu`'
-                    : '> Elemen otomatis menyesuaikan isi teks (pagi, malam, makan, pergi, sayang, capek, dll.)',
+                    ? '> Elemen & warna otomatis random tiap kirim (opsional: `--merah`, `--gold`, `--cyber`, `--ungu`, `--hijau`, `--orange`, `--chrome`)'
+                    : '> Elemen & warna pastel otomatis random tiap kirim (matahari, bulan, pita, boba, kupu-kupu, ceri, cakar, bunga, dll.)',
                 '> Bisa juga reply pesan lalu ketik perintah ini.'
             ].join('\n')
         }, { quoted: msg })

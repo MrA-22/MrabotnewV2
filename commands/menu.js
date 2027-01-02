@@ -335,7 +335,7 @@ Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
 > \`.stkr\` · \`.toimg\` gambar ↔ stiker
 > \`.qc <teks/reply>\` stiker gelembung Quote Chat WA
 > \`.strss <teks>\` stiker teks klasik (\`.strssvid\` gerak · \`--hijau\` / \`--hitam\`)
-> \`.strsscute <teks>\` · \`.strssbadas <teks>\` stiker teks hias (elemen adaptif + \`vid\`)
+> \`.strsscute <teks>\` · \`.strssbadas <teks>\` stiker teks hias (elemen & warna random + \`vid\`)
 > \`.stmm <atas>|<bawah>\` stiker meme
 > \`.stnim\` stiker animasi video/GIF
 > \`.rstkr <pack>|<author>\` ubah pack stiker
@@ -455,8 +455,8 @@ Pilih format stiker favoritmu ✨
 > \`.toimg\` ubah stiker jadi gambar PNG
 > \`.qc <teks/reply>\` stiker gelembung Quote Chat WA
 > \`.strss <teks>\` stiker teks klasik (\`.strssvid\` gerak · \`--hijau\` / \`--hitam\`)
-> \`.strsscute <teks>\` stiker teks pastel lucu (elemen otomatis ikut teks · \`vid\`)
-> \`.strssbadas <teks>\` stiker teks gelap tegas & garang (bisa \`--merah/--gold/--cyber\` · \`vid\`)
+> \`.strsscute <teks>\` stiker teks pastel lucu (elemen & warna random · \`vid\`)
+> \`.strssbadas <teks>\` stiker teks gelap badas (elemen & warna random · \`--merah/--gold/--cyber\` · \`vid\`)
 > \`.stmm <atas>|<bawah>\` stiker meme teks
 > \`.stnim\` stiker animasi video atau GIF
 > \`.rstkr <pack>|<author>\` ganti pack stiker
