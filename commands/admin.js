@@ -25,6 +25,8 @@ export async function adminMenuCommand({ sock, msg, from, mentionJid }) {
         year: 'numeric'
     });
 
+    const landingUrl = String(process.env.LANDING_URL || '').trim().replace(/\/+$/, '') || 'https://mrabot.mrapro.site';
+
     const adminMenuText = `
 🛡️ *Admin Menu*
 Hai, ${mentionText} · ${tanggal}
@@ -63,6 +65,7 @@ Hai, ${mentionText} · ${tanggal}
 > \`stevia kick @user\` · \`stevia warn @user\` · \`stevia tag all\`
 > Semua perintah admin juga bisa dipanggil langsung lewat \`stevia ...\`
 
+> 🌐 Website · ${landingUrl}
 > Khusus admin grup · Perintah bot: \`.menu\`
 `.trim();
 

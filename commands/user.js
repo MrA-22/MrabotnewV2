@@ -325,8 +325,9 @@ export const userCommands = async (sock, msg, from, _, cmd, args) => {
         appendUniqueIds(userDB[userKey], senderRawId, senderAltId);
         setAllUserData(userDB);
 
+        const landingUrl = String(process.env.LANDING_URL || '').trim().replace(/\/+$/, '') || 'https://mrabot.mrapro.site';
         return sock.sendMessage(from, {
-            text: `🌸 *Pendaftaran Berhasil*\n\n> Selamat datang, *${name}* ✨\n> Bonus saldo: *Rp 500.000*\n\n> Cek profil pakai \`.profil\``
+            text: `🌸 *Pendaftaran Berhasil*\n\n> Selamat datang, *${name}* ✨\n> Bonus saldo: *Rp 500.000*\n\n> Cek profil pakai \`.profil\`\n> 🌐 Website & Daftar Fitur · ${landingUrl}`
         }, { quoted: msg });
     }
 
@@ -770,6 +771,8 @@ export async function tokoCommand({ sock, msg, from, args = [] }) {
         return `> \`${item.code}.\` *${item.name}* — ${status}\n>    _${item.description}_`;
     };
 
+    const landingUrl = String(process.env.LANDING_URL || '').trim().replace(/\/+$/, '') || 'https://mrabot.mrapro.site';
+
     const caption = [
         `🛒 *TOKO PROFIL CARD*`,
         `> Saldo kamu: *${saldoText}*`,
@@ -783,7 +786,8 @@ export async function tokoCommand({ sock, msg, from, args = [] }) {
         `> Pratinjau besar: \`!toko <nomor>\` (contoh: \`!toko 1\`)`,
         `> Beli: \`!beli <nomor/nama>\` (contoh: \`!beli 1\`)`,
         `> Lihat koleksimu: \`!koleksi\``,
-        `> Item yang dibeli otomatis terbuka di *Studio Profil Card*!`
+        `> Item yang dibeli otomatis terbuka di *Studio Profil Card*!`,
+        `> 🌐 Website Bot · ${landingUrl}`
     ].join('\n');
 
     try {

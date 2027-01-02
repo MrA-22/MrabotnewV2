@@ -2643,6 +2643,7 @@ async function handleSteviaControlAction({ sock, msg, from, control, senderName 
 > Belajar · *${learnedStats.aliasesCount} kontak · ${learnedStats.termsCount} istilah*
 > Dengar VN · ${stt.available ? `🟢 ${stt.engine}` : '⚪ Belum aktif'}${groupProtectionBlock}
 
+> 🌐 Website · ${String(process.env.LANDING_URL || '').trim().replace(/\/+$/, '') || 'https://mrabot.mrapro.site'}
 > 📋 Perintah bot: \`.menu\``
         }, { quoted: msg });
         return true;
@@ -2684,6 +2685,7 @@ Panggil langsung tanpa titik di awal pesan ✨
 > \`stevia daftar speaker\` · \`speaker 0-9\` · \`speed 1.0\`
 > \`stevia status\` · \`reset\`
 
+> 🌐 Website · ${String(process.env.LANDING_URL || '').trim().replace(/\/+$/, '') || 'https://mrabot.mrapro.site'}
 > 📋 Perintah bot: \`.menu\``
         }, { quoted: msg });
         return true;

@@ -98,6 +98,10 @@ function getJakartaDateTime() {
         return { tanggal, waktu };
 }
 
+function getBotLandingUrl() {
+        return String(process.env.LANDING_URL || '').trim().replace(/\/+$/, '') || 'https://mrabot.mrapro.site';
+}
+
 export async function menuCommand({ sock, msg, from, senderName, mentionJid, botName: botNameArg = null, voiceProfile: voiceArg = null }) {
         await sock.sendMessage(from, {
                 react: {
@@ -109,6 +113,7 @@ export async function menuCommand({ sock, msg, from, senderName, mentionJid, bot
         const { botName, voiceProfile, slug } = resolveMenuPersona(sock, from, botNameArg, voiceArg);
         const { tanggal, waktu } = getJakartaDateTime();
         const safeName = String(senderName || 'Kamu').trim() || 'Kamu';
+        const landingUrl = getBotLandingUrl();
 
         const menuText = `
 🌸 *${botName} Menu*
@@ -116,6 +121,7 @@ Hai, *${safeName}* ✨
 
 > ${tanggal} · ${waktu} WIB
 > Tekan tombol *Pilih Menu* di bawah untuk langsung menjalankan perintah.
+> 🌐 Website · ${landingUrl}
 
 > _${botName} · Mr.A Dev_
 `.trim();
@@ -135,6 +141,7 @@ Hai, *${safeName}* ✨
 > \`.${slug}\` panduan & status AI
 > \`.adminmenu\` kontrol grup
 > \`.owner\` kontak developer
+> 🌐 Website · ${landingUrl}
 
 > _${botName} · Mr.A Dev_
 `.trim();
@@ -285,6 +292,7 @@ export function allMenu({ senderName, botName = 'Stevia' }) {
         const safeName = String(senderName || 'Kamu').trim() || 'Kamu';
         const safeBot = String(botName || 'Stevia').trim().slice(0, 32) || 'Stevia';
         const botCall = safeBot.toLowerCase();
+        const landingUrl = getBotLandingUrl();
         return `
 🌸 *${safeBot} All Menu*
 Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
@@ -356,6 +364,7 @@ Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
 > \`!tampar\` · \`!pukul\` · \`!cium\` · \`!peluk\`
 
 > 📋 Perintah bot: \`.menu\`
+> 🌐 Website & Daftar Fitur · ${landingUrl}
 > Prefix didukung: \`!\` \`.\` \`/\` \`#\` · _${safeBot} · Mr.A Dev_
 `.trim();
 }
@@ -363,6 +372,7 @@ Hai, *${safeName}* — pilih perintah yang ingin dipakai ✨
 export function tutorialMenu(botName = 'Stevia') {
         const safeBot = String(botName || 'Stevia').trim().slice(0, 32) || 'Stevia';
         const botCall = safeBot.toLowerCase();
+        const landingUrl = getBotLandingUrl();
         return `
 📖 *Panduan ${safeBot}*
 Cara singkat pakai semua fitur ✨
@@ -419,12 +429,14 @@ Cara singkat pakai semua fitur ✨
 > \`.adminmenu\` perintah khusus admin grup
 
 > 💡 Reply pesan saat butuh media/link, tag user saat butuh target.
+> 🌐 Website & Panduan · ${landingUrl}
 > 📋 Perintah bot: \`.menu\`
 `.trim();
 }
 
 // MENU STIKER KHUSUS (Command: .menustiker)
 export async function menuStiker({ sock, msg, from }) {
+        const landingUrl = getBotLandingUrl();
         const menuText = `
 🎨 *Menu Stiker*
 Pilih format stiker favoritmu ✨
@@ -442,6 +454,7 @@ Pilih format stiker favoritmu ✨
 > \`.stkmusik <judul lagu>\` stiker musik YouTube
 > \`.rstaudio <sound>\` stiker + sound meme
 
+> 🌐 Website · ${landingUrl}
 > 📋 Perintah bot: \`.menu\`
 `.trim();
 

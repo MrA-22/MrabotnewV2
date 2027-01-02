@@ -447,9 +447,10 @@ export default async function messageHandler(m, sock, botContext = null) {
         }
         const dashboardBase = String(process.env.PUBLIC_DASHBOARD_URL || '').trim().replace(/\/+$/, '');
         const ownerBase = String(process.env.OWNER_DASHBOARD_URL || '').trim().replace(/\/+$/, '');
+        const landingUrl = String(process.env.LANDING_URL || '').trim().replace(/\/+$/, '') || 'https://mrabot.mrapro.site';
         const userDashUrl = dashboardBase
             ? ((ownerBase && ownerBase.toLowerCase() === dashboardBase.toLowerCase()) ? `${dashboardBase}/user` : dashboardBase)
-            : '/user';
+            : 'https://usermrabot.mrapro.site';
 
         const detectedSender = await resolveSenderRealPhone({ sock, msg, from, senderJid });
         const defaultPhone = detectedSender?.phone || '';
@@ -489,8 +490,8 @@ export default async function messageHandler(m, sock, botContext = null) {
             await reply('⏳ Menyiapkan kode pairing WhatsApp untuk nomor *' + targetPhone + '*...');
 
             const pinNote = ensured.issuedPin
-                ? `\n\n🔐 *Dashboard User*\n> Link: ${userDashUrl}\n> Nomor: \`${targetPhone}\`\n> PIN: \`${ensured.issuedPin}\`\n_Simpan PIN ini baik-baik. Untuk buat PIN baru: \`.resetpinbot\`_`
-                : `\n\n🔐 *Dashboard User*\n> Link: ${userDashUrl}\n> Login dengan nomor \`${targetPhone}\` + PIN kamu (lupa? ketik \`.resetpinbot\`).`;
+                ? `\n\n🔐 *Dashboard User*\n> Link: ${userDashUrl}\n> Landing Page: ${landingUrl}\n> Nomor: \`${targetPhone}\`\n> PIN: \`${ensured.issuedPin}\`\n_Simpan PIN ini baik-baik. Untuk buat PIN baru: \`.resetpinbot\`_`
+                : `\n\n🔐 *Dashboard User*\n> Link: ${userDashUrl}\n> Landing Page: ${landingUrl}\n> Login dengan nomor \`${targetPhone}\` + PIN kamu (lupa? ketik \`.resetpinbot\`).`;
 
             let pairingMessageSent = false;
             const sendPairingMessage = async (code) => {
@@ -517,12 +518,12 @@ export default async function messageHandler(m, sock, botContext = null) {
             }
             if (started.alreadyConnected) {
                 const pinHint = ensured.issuedPin ? `\n> PIN Dashboard: \`${ensured.issuedPin}\`` : '';
-                return await reply(`✅ Nomor *${targetPhone}* sudah terhubung sebagai bot!${pinHint}\n> Dashboard User: ${userDashUrl}`);
+                return await reply(`✅ Nomor *${targetPhone}* sudah terhubung sebagai bot!${pinHint}\n> Dashboard User: ${userDashUrl}\n> Landing Page: ${landingUrl}`);
             }
             if (!pairingMessageSent) {
                 const errHint = started.bot?.lastError ? `\n> Info: ${started.bot.lastError}` : '';
                 const pinHint = ensured.issuedPin ? `\n> PIN Dashboard: \`${ensured.issuedPin}\`` : '';
-                return await reply(`⏳ Kode pairing belum muncul otomatis.${errHint}${pinHint}\n> Dashboard User: ${userDashUrl}\n> Alternatif cepat: ketik \`.jadibotqr ${targetPhone}\` lalu scan QR di Dashboard User.`);
+                return await reply(`⏳ Kode pairing belum muncul otomatis.${errHint}${pinHint}\n> Dashboard User: ${userDashUrl}\n> Landing Page: ${landingUrl}\n> Alternatif cepat: ketik \`.jadibotqr ${targetPhone}\` lalu scan QR di Dashboard User.`);
             }
             return;
         }
@@ -542,7 +543,7 @@ export default async function messageHandler(m, sock, botContext = null) {
             const pinLine = ensured.issuedPin
                 ? `\n> PIN Login: \`${ensured.issuedPin}\``
                 : `\n> Gunakan PIN sebelumnya (atau ketik \`.resetpinbot\`).`;
-            return await reply(`📱 *Mode QR Siap*\n> Nomor: *${targetPhone}*\n> Dashboard User: ${userDashUrl}${pinLine}\n\nLogin di dashboard user untuk memindai QR WhatsApp.`);
+            return await reply(`📱 *Mode QR Siap*\n> Nomor: *${targetPhone}*\n> Dashboard User: ${userDashUrl}\n> Landing Page: ${landingUrl}${pinLine}\n\nLogin di dashboard user untuk memindai QR WhatsApp.`);
         }
 
         if (cmd === 'resetpinbot') {
@@ -553,7 +554,7 @@ export default async function messageHandler(m, sock, botContext = null) {
             }
             const reset = resetSubBotPin(botRecord.id);
             if (!reset.ok) return await reply(`⚠️ ${reset.error}`);
-            return await reply(`🔐 *PIN Dashboard User Diperbarui*\n> Nomor: \`${reset.phone}\`\n> PIN Baru: \`${reset.pin}\`\n> Link: ${userDashUrl}`);
+            return await reply(`🔐 *PIN Dashboard User Diperbarui*\n> Nomor: \`${reset.phone}\`\n> PIN Baru: \`${reset.pin}\`\n> Link: ${userDashUrl}\n> Landing Page: ${landingUrl}`);
         }
 
         if (['statusbot', 'cekbot'].includes(cmd)) {
@@ -564,7 +565,7 @@ export default async function messageHandler(m, sock, botContext = null) {
                 .filter(f => !['allowUserDashboard', 'allowUserFeatureToggle'].includes(f.key))
                 .map(f => `> ${detail?.effectiveFeatures?.[f.key] ? '✅' : '❌'} ${f.label}`)
                 .join('\n');
-            return await reply(`🤖 *Status Bot ${detail.phone}*\n> Status: *${detail.whatsappConnected ? 'Terhubung' : detail.status}*\n> Grup: *${detail.groupsCount || 0}*\n> Dashboard: ${userDashUrl}\n\n*Fitur Aktif:*\n${featLines}`);
+            return await reply(`🤖 *Status Bot ${detail.phone}*\n> Status: *${detail.whatsappConnected ? 'Terhubung' : detail.status}*\n> Grup: *${detail.groupsCount || 0}*\n> Dashboard: ${userDashUrl}\n> Landing Page: ${landingUrl}\n\n*Fitur Aktif:*\n${featLines}`);
         }
 
         if (['stopbot', 'delbot'].includes(cmd)) {
