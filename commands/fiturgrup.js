@@ -210,12 +210,40 @@ function loadChatCount() {
     }
 }
 
-function saveChatCount(data) {
+let chatCountFlushTimer = null;
+let chatCountDirty = false;
+let chatCountFlushing = false;
+
+async function flushChatCountToDisk() {
+    if (!chatCountDirty || chatCountFlushing) return;
+    chatCountFlushing = true;
+    chatCountDirty = false;
     try {
-        fs.writeFileSync(CHAT_COUNT_PATH, JSON.stringify(data, null, 2));
+        await fs.promises.writeFile(CHAT_COUNT_PATH, JSON.stringify(chatCount));
     } catch (err) {
+        chatCountDirty = true;
         console.error('❌ Gagal simpan chatcount:', err?.message || err);
+    } finally {
+        chatCountFlushing = false;
+        if (chatCountDirty && !chatCountFlushTimer) {
+            chatCountFlushTimer = setTimeout(() => {
+                chatCountFlushTimer = null;
+                flushChatCountToDisk().catch(() => {});
+            }, 5000);
+            if (typeof chatCountFlushTimer.unref === 'function') chatCountFlushTimer.unref();
+        }
     }
+}
+
+function saveChatCount(data) {
+    if (data && data !== chatCount) chatCount = data;
+    chatCountDirty = true;
+    if (chatCountFlushTimer) return;
+    chatCountFlushTimer = setTimeout(() => {
+        chatCountFlushTimer = null;
+        flushChatCountToDisk().catch(() => {});
+    }, 5000);
+    if (typeof chatCountFlushTimer.unref === 'function') chatCountFlushTimer.unref();
 }
 
 let chatCount = loadChatCount();
@@ -260,23 +288,35 @@ function cleanDisplayId(jid = '') {
 }
 
 const groupMetaCache = {};
+const groupMetaInFlight = new Map();
 
 const getGroupMetadataSafe = async (sock, jid) => {
-    if (groupMetaCache[jid]) return groupMetaCache[jid]; // Gunakan cache jika ada
-    try {
-        const metadata = await sock.groupMetadata(jid);
-        groupMetaCache[jid] = metadata;
-
-        // Cache otomatis hilang setelah 5 menit
-        setTimeout(() => {
-            delete groupMetaCache[jid];
-        }, 5 * 60 * 1000); // 5 menit
-
-        return metadata;
-    } catch (err) {
-        console.error(`❌ Gagal ambil metadata untuk ${jid}:`, err.message || err);
-        return null;
+    const cached = groupMetaCache[jid];
+    if (cached && cached.expiresAt > Date.now()) {
+        return cached.data;
     }
+    if (groupMetaInFlight.has(jid)) {
+        return groupMetaInFlight.get(jid);
+    }
+    const p = (async () => {
+        try {
+            const metadata = await Promise.race([
+                sock.groupMetadata(jid),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('groupMetadata timeout')), 4500))
+            ]);
+            if (metadata) {
+                groupMetaCache[jid] = { data: metadata, expiresAt: Date.now() + 5 * 60 * 1000 };
+            }
+            return metadata || cached?.data || null;
+        } catch (err) {
+            console.error(`❌ Gagal ambil metadata untuk ${jid}:`, err.message || err);
+            return cached?.data || null;
+        } finally {
+            groupMetaInFlight.delete(jid);
+        }
+    })();
+    groupMetaInFlight.set(jid, p);
+    return p;
 };
 
 
@@ -344,7 +384,7 @@ export async function handleGroupFeatures({
     }
 
     let currentGroupCfg = getGroupConfig();
-    if (!currentGroupCfg[from]) {
+    if (isGroup && !currentGroupCfg[from]) {
         updateGroupConfig(from, (entry) => {
             if (entry.antibot === undefined) entry.antibot = false;
             if (entry.antilink === undefined) entry.antilink = false;
@@ -509,14 +549,20 @@ export async function handleGroupFeatures({
         }
     }
 
-    // Fungsi bantu untuk ambil teks dari semua jenis pesan
-    const getBody = (msg) => {
-        if (msg.message?.conversation) return msg.message.conversation;
-        if (msg.message?.extendedTextMessage?.text) return msg.message.extendedTextMessage.text;
-        if (msg.message?.imageMessage?.caption) return msg.message.imageMessage.caption;
-        if (msg.message?.videoMessage?.caption) return msg.message.videoMessage.caption;
-        if (msg.message?.documentMessage?.caption) return msg.message.documentMessage.caption;
-        return '';
+    // Fungsi bantu untuk ambil teks dari semua jenis pesan (termasuk wrapper & senderKeyDistributionMessage)
+    const getBody = (m) => {
+        const raw = m?.message || {};
+        const c = extractMessageContent(raw) || raw;
+        return String(
+            c?.conversation ||
+            c?.extendedTextMessage?.text ||
+            c?.imageMessage?.caption ||
+            c?.videoMessage?.caption ||
+            c?.documentMessage?.caption ||
+            raw?.conversation ||
+            raw?.extendedTextMessage?.text ||
+            ''
+        );
     };
 
     // ╭──🛡️ ANTI-SPAM, ANTI-FORWARD/PROMOSI & SISTEM WARN

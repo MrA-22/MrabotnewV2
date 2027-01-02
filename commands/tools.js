@@ -264,9 +264,16 @@ function buildTwemojiCodepoints(emoji = '') {
     return [...new Set([noVs, raw].filter(Boolean))]
 }
 
+const emojiMemCache = new Map()
+
 async function getTwemojiPngBuffer(emoji = '') {
     const candidates = buildTwemojiCodepoints(emoji)
     if (!candidates.length) return null
+    for (const cp of candidates) {
+        if (emojiMemCache.has(cp)) {
+            return emojiMemCache.get(cp)
+        }
+    }
     await fs.ensureDir(emojiFolder)
 
     for (const cp of candidates) {
@@ -274,29 +281,40 @@ async function getTwemojiPngBuffer(emoji = '') {
         if (await fs.pathExists(cachePath)) {
             try {
                 const buf = await fs.readFile(cachePath)
-                if (buf && buf.length > 64) return buf
+                if (buf && buf.length > 64) {
+                    emojiMemCache.set(cp, buf)
+                    return buf
+                }
             } catch {}
         }
     }
 
-    const urls = []
+    const fetchRequests = []
     for (const cp of candidates) {
-        urls.push({ cp, url: `https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/${cp}.png` })
-        urls.push({ cp, url: `https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/${cp}.png` })
+        const mirrorUrls = [
+            `https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/${cp}.png`,
+            `https://cdnjs.cloudflare.com/ajax/libs/twemoji/14.0.2/72x72/${cp}.png`
+        ]
+        for (const url of mirrorUrls) {
+            fetchRequests.push(
+                axios.get(url, { responseType: 'arraybuffer', timeout: 2_500 }).then((res) => {
+                    const buf = Buffer.from(res.data)
+                    if (buf.length > 64) return { cp, buf }
+                    throw new Error('empty emoji png')
+                })
+            )
+        }
     }
 
-    for (const { cp, url } of urls) {
-        try {
-            const res = await axios.get(url, { responseType: 'arraybuffer', timeout: 8_000 })
-            const buf = Buffer.from(res.data)
-            if (buf.length > 64) {
-                const cachePath = path.join(emojiFolder, `${cp}.png`)
-                await fs.writeFile(cachePath, buf).catch(() => {})
-                return buf
-            }
-        } catch {}
+    try {
+        const { cp, buf } = await Promise.any(fetchRequests)
+        emojiMemCache.set(cp, buf)
+        const cachePath = path.join(emojiFolder, `${cp}.png`)
+        await fs.writeFile(cachePath, buf).catch(() => {})
+        return buf
+    } catch {
+        return null
     }
-    return null
 }
 
 async function buildStyledTextLineLayers({
@@ -746,7 +764,7 @@ export async function buildBratStickerBuffer({ text = '', theme = 'white', anima
         const pngBuf = await renderBratFramePng(null, layout, themeObj, emojiCache)
         const sticker = new Sticker(pngBuf, {
             pack: 'Stevia',
-            author: 'Brat Sticker',
+            author: 'Strss Sticker',
             type: 'full',
             quality: 85
         })
@@ -806,12 +824,12 @@ export async function buildBratStickerBuffer({ text = '', theme = 'white', anima
         }
 
         if (!webpBuf || !webpBuf.length) {
-            throw new Error('Gagal membuat frame animasi Brat.')
+            throw new Error('Gagal membuat frame animasi Strss.')
         }
 
         const sticker = new Sticker(webpBuf, {
             pack: 'Stevia',
-            author: 'Brat Anim',
+            author: 'Strss Anim',
             type: 'full',
             quality: 80,
             animated: true
@@ -833,12 +851,12 @@ export async function stickerFromText({ sock, msg, from, text, defaultTheme = 'w
     if (!parsed.text) {
         return await sock.sendMessage(from, {
             text: [
-                '✨ *Stiker Teks Gaya Brat*',
-                '> `.strss lagi capek banget 😎` (gaya brat putih)',
-                '> `.strss --hijau menyala abangkuh` (gaya brat hijau)',
-                '> `.strss --hitam mode malam` (gaya brat hitam)',
-                '> `.strss --anim kata demi kata` (stiker gerak)',
-                '> Bisa juga reply pesan teman lalu ketik `.strss` / `.brat`'
+                '✨ *Stiker Teks Strss*',
+                '> `.strss lagi capek banget 😎` (latar putih)',
+                '> `.strss --hijau menyala abangkuh` / `.strsshijau ...` (hijau)',
+                '> `.strss --hitam mode malam` / `.strsshitam ...` (hitam)',
+                '> `.strssvid kata demi kata` / `.strss --anim ...` (stiker gerak)',
+                '> Bisa juga reply pesan teman lalu ketik `.strss` atau `.strssvid`'
             ].join('\n')
         }, { quoted: msg })
     }

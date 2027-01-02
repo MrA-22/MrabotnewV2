@@ -3329,7 +3329,12 @@ export async function handleSteviaSingRequest({ sock, msg, from, senderJid = '',
     if (waitForCompletion) {
         await runSing();
     } else {
-        runSing().catch(() => {});
+        runSing().catch(async (err) => {
+            console.warn('⚠️ Stevia nyanyi fatal error:', err?.message || err);
+            await sock.sendMessage(from, {
+                text: `⚠️ Maaf, proses nyanyi gagal (${err?.message || 'error tidak diketahui'}). Coba lagi sebentar ya!`
+            }, { quoted: msg }).catch(() => {});
+        });
     }
     return true;
 }

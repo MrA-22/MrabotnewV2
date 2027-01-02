@@ -8,7 +8,7 @@ import fs from "fs";
 import path from "path";
 import os from "os";
 import { startDashboardBridge } from "./dashboard_bridge.js"
-import messageHandler from "./handlers/messageHandler.js";
+import messageHandler, { extractCleanMessageText } from "./handlers/messageHandler.js";
 import { getGroupConfig, saveGroupConfig, updateGroupConfig } from './moduls/config.js';
 const logStream = fs.createWriteStream("bot.log", { flags: "a" })
 import antiStatusMention, { rememberStatusPermission } from './lib/AntiStatus.js'
@@ -132,17 +132,30 @@ fs.writeFileSync(STATUS_FILE, global.BOT_ACTIVE ? "RUNNING" : "OFFLINE");
 // ======================
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms))
 const groupMetaCache = {};
+const groupMetaInFlight = new Map();
 const getGroupMetadataSafe = async (sock, jid) => {
-    if (groupMetaCache[jid]) return groupMetaCache[jid];
-    try {
-        const metadata = await sock.groupMetadata(jid);
-        groupMetaCache[jid] = metadata;
-        setTimeout(() => delete groupMetaCache[jid], 5 * 60 * 1000);
-        return metadata;
-    } catch (err) {
-        console.error(`❌ Gagal ambil metadata ${jid}:`, err.message || err);
-        return null;
-    }
+    const cached = groupMetaCache[jid];
+    if (cached && cached.expiresAt > Date.now()) return cached.data;
+    if (groupMetaInFlight.has(jid)) return groupMetaInFlight.get(jid);
+    const req = (async () => {
+        try {
+            const metadata = await Promise.race([
+                sock.groupMetadata(jid),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('groupMetadata timeout')), 4500))
+            ]);
+            if (metadata) {
+                groupMetaCache[jid] = { data: metadata, expiresAt: Date.now() + 5 * 60 * 1000 };
+                return metadata;
+            }
+        } catch (err) {
+            console.error(`❌ Gagal ambil metadata ${jid}:`, err.message || err);
+        } finally {
+            groupMetaInFlight.delete(jid);
+        }
+        return cached?.data || null;
+    })();
+    groupMetaInFlight.set(jid, req);
+    return req;
 };
 
 
@@ -1056,7 +1069,7 @@ const BOT_COMMANDS_CATALOG = [
     { cmd: ".vid <kata kunci>", cat: "AI & Suara", desc: "Pencarian & unduh video YouTube tanpa API key (reply angka)" },
     { cmd: "!lirik <judul lagu>", cat: "AI & Suara", desc: "Cari lirik lagu gratis (LRCLIB) dengan cache" },
     { cmd: ".stkr", cat: "Stiker", desc: "Ubah gambar atau reply foto menjadi stiker" },
-    { cmd: ".strss <teks>", cat: "Stiker", desc: "Stiker teks & emoji gaya Brat (opsional --hijau, --hitam, --anim)" },
+    { cmd: ".strss <teks> / .strssvid", cat: "Stiker", desc: "Stiker teks & emoji Strss (opsional --hijau, --hitam, --anim)" },
     { cmd: ".stmm <atas>|<bawah>", cat: "Stiker", desc: "Buat stiker meme dari gambar" },
     { cmd: ".stnim", cat: "Stiker", desc: "Buat stiker animasi dari video/GIF" },
     { cmd: ".rstkr <pack>|<author>", cat: "Stiker", desc: "Ubah metadata pack & author stiker" },
@@ -3120,6 +3133,8 @@ async function startBot() {
 
         global.BOT_ACTIVE = true;
         fs.writeFileSync("bot_status.txt", "RUNNING");
+        const sentMessageCache = new Map();
+        const botSentIds = new Set();
         const currentSock = makeWASocket({
             ...(version ? { version } : {}),
             logger: customLogger,
@@ -3137,7 +3152,8 @@ async function startBot() {
             markOnlineOnConnect: false,
             syncFullHistory: false,
             emitOwnEvents: false,
-            cachedGroupMetadata: async (jid) => groupMetaCache[jid],
+            cachedGroupMetadata: async (jid) => groupMetaCache[jid]?.data || groupMetaCache[jid],
+            getMessage: async (key) => (key?.id ? sentMessageCache.get(key.id) : undefined),
 
             // anti crash
             generateHighQualityLinkPreview: false,
@@ -3146,10 +3162,28 @@ async function startBot() {
                 return message
             }
         });
+        currentSock._botSentIds = botSentIds;
         const rawSendMessage = currentSock.sendMessage.bind(currentSock);
         currentSock.sendMessage = async (...args) => {
             const res = await rawSendMessage(...args);
-            try { recordOutgoingMessage(1); } catch {}
+            try {
+                recordOutgoingMessage(1);
+                const msgId = res?.key?.id;
+                if (msgId) {
+                    botSentIds.add(msgId);
+                    if (botSentIds.size > 1000) {
+                        const oldest = botSentIds.values().next().value;
+                        if (oldest !== undefined) botSentIds.delete(oldest);
+                    }
+                    if (res?.message) {
+                        sentMessageCache.set(msgId, res.message);
+                        if (sentMessageCache.size > 500) {
+                            const oldestKey = sentMessageCache.keys().next().value;
+                            if (oldestKey !== undefined) sentMessageCache.delete(oldestKey);
+                        }
+                    }
+                }
+            } catch {}
             return res;
         };
         sock = currentSock;
@@ -3508,10 +3542,11 @@ async function startBot() {
     const MAX_CONCURRENT_HANDLERS = 20
     let activeHandlers = 0
     const queue = []
+    const recentProcessedMsgIds = new Map()
 
     const processSingleMessage = async (m) => {
         try {
-            // jalankan anti status dulu
+            // jalankan anti status dulu (khusus grup berfitur antistatus / status@broadcast)
             await antiStatusMention({
                 sock,
                 msg: m,
@@ -3519,9 +3554,8 @@ async function startBot() {
             })
 
             // ❌ CEK BOT ACTIVE SEBELUM HANDLER
-            const rawMsgContent = extractMessageContent(m.message) || m.message;
-            const rawBody = rawMsgContent?.conversation || rawMsgContent?.extendedTextMessage?.text || rawMsgContent?.imageMessage?.caption || rawMsgContent?.videoMessage?.caption || "";
-            const isCommand = ['!', '.', '/', '#'].includes(rawBody[0]);
+            const rawBody = extractCleanMessageText(m).trim();
+            const isCommand = Boolean(rawBody && ['!', '.', '/', '#'].includes(rawBody[0]));
             if (!global.BOT_ACTIVE && isCommand) {
                 await sock.sendMessage(m.key.remoteJid, {
                     text: '⚠️ Bot sedang OFF. Tidak bisa menerima command.'
@@ -3563,9 +3597,23 @@ async function startBot() {
 
     sock.ev.on('messages.upsert', async ({ messages }) => {
         if (!Array.isArray(messages) || !messages.length) return
+        const now = Date.now()
+        if (recentProcessedMsgIds.size > 1500) {
+            for (const [k, exp] of recentProcessedMsgIds.entries()) {
+                if (exp <= now) recentProcessedMsgIds.delete(k)
+            }
+        }
 
         for (const msg of messages) {
             if (!msg || !msg.message) continue
+            const msgId = msg.key?.id
+            if (msgId) {
+                if (botSentIds.has(msgId)) continue
+                const prevExp = recentProcessedMsgIds.get(msgId)
+                if (prevExp && prevExp > now) continue
+                recentProcessedMsgIds.set(msgId, now + 60_000)
+            }
+
             try { rememberMessagePushName(msg) } catch {}
             try { rememberStatusPermission(msg) } catch {}
 
@@ -3583,7 +3631,13 @@ async function startBot() {
                 msg.message?.ephemeralMessage?.message?.groupStatusMentionMessage
             )
 
-            if (!hasGroupStatus && msg.key?.fromMe && !msg.message?.conversation) continue
+            const msgTextTrimmed = extractCleanMessageText(msg).trim()
+            const isExplicitFromMeCmd = /^[.!/#][a-zA-Z0-9_]/.test(msgTextTrimmed)
+            const isSelfChat = Boolean(
+                (sock?.user?.id && areJidsSameUser(remoteJid, sock.user.id)) ||
+                (sock?.user?.lid && areJidsSameUser(remoteJid, sock.user.lid))
+            )
+            if (!hasGroupStatus && msg.key?.fromMe && !(isExplicitFromMeCmd && isSelfChat)) continue
 
             if (!msg.key?.fromMe) {
                 try { recordIncomingMessage(1) } catch {}

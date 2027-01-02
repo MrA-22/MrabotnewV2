@@ -77,21 +77,119 @@ import {
     MULTIBOT_FEATURE_CATALOG
 } from '../lib/multiBotManager.js';
 const groupCache = new Map();
+const groupCacheInFlight = new Map();
+const GROUP_META_FRESH_MS = 3 * 60 * 1000;
+const GROUP_META_STALE_MS = 15 * 60 * 1000;
 
 async function getGroupMetadataCached(jid, sock) {
-    if (groupCache.has(jid)) {
-        return groupCache.get(jid);
+    const sockKey = sock?.user?.id || sock?._botContext?.botId || 'main';
+    const cacheKey = `${sockKey}::${jid}`;
+    const now = Date.now();
+    const cached = groupCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+        return cached.data;
     }
-    try {
-        const metadata = await sock.groupMetadata(jid);
-        groupCache.set(jid, metadata);
-        // Cache 1 menit
-        setTimeout(() => groupCache.delete(jid), 60_000);
-        return metadata;
-    } catch (err) {
-        console.error('❌ Error metadata:', err.message);
-        return null;
+    if (groupCacheInFlight.has(cacheKey)) {
+        return groupCacheInFlight.get(cacheKey);
     }
+    const req = (async () => {
+        try {
+            const metadata = await Promise.race([
+                sock.groupMetadata(jid),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('groupMetadata timeout')), 4500))
+            ]);
+            if (metadata) {
+                groupCache.set(cacheKey, {
+                    data: metadata,
+                    expiresAt: Date.now() + GROUP_META_FRESH_MS,
+                    staleUntil: Date.now() + GROUP_META_STALE_MS
+                });
+                if (groupCache.size > 400) {
+                    const oldest = groupCache.keys().next().value;
+                    if (oldest !== undefined) groupCache.delete(oldest);
+                }
+                return metadata;
+            }
+        } catch (err) {
+            console.error('❌ Error metadata:', err.message);
+        } finally {
+            groupCacheInFlight.delete(cacheKey);
+        }
+        return (cached && cached.staleUntil > Date.now()) ? cached.data : null;
+    })();
+    groupCacheInFlight.set(cacheKey, req);
+    return req;
+}
+
+const NESTED_MSG_WRAPPERS = [
+    'ephemeralMessage',
+    'viewOnceMessage',
+    'viewOnceMessageV2',
+    'viewOnceMessageV2Extension',
+    'documentWithCaptionMessage',
+    'editedMessage',
+    'associatedChildMessage'
+];
+
+export function unwrapMessageDeep(rawMessage) {
+    if (!rawMessage || typeof rawMessage !== 'object') return rawMessage;
+    let current = extractMessageContent(rawMessage) || rawMessage;
+    for (let depth = 0; depth < 6 && current && typeof current === 'object'; depth++) {
+        let next = null;
+        if (current.protocolMessage?.editedMessage) {
+            next = current.protocolMessage.editedMessage;
+        } else {
+            for (const key of NESTED_MSG_WRAPPERS) {
+                if (current[key]?.message && typeof current[key].message === 'object') {
+                    next = current[key].message;
+                    break;
+                }
+            }
+        }
+        if (!next) break;
+        current = extractMessageContent(next) || next;
+    }
+    return current;
+}
+
+export function extractCleanMessageText(msgOrMessage) {
+    const rawMsg = (msgOrMessage && typeof msgOrMessage === 'object' && 'message' in msgOrMessage)
+        ? msgOrMessage.message
+        : msgOrMessage;
+    if (!rawMsg || typeof rawMsg !== 'object') return '';
+
+    const unwrapped = unwrapMessageDeep(rawMsg) || rawMsg;
+
+    let interactiveReplyText = '';
+    if (unwrapped.buttonsResponseMessage?.selectedButtonId) {
+        interactiveReplyText = unwrapped.buttonsResponseMessage.selectedButtonId;
+    } else if (unwrapped.templateButtonReplyMessage?.selectedId) {
+        interactiveReplyText = unwrapped.templateButtonReplyMessage.selectedId;
+    } else if (unwrapped.listResponseMessage?.singleSelectReply?.selectedRowId) {
+        interactiveReplyText = unwrapped.listResponseMessage.singleSelectReply.selectedRowId;
+    } else if (unwrapped.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson) {
+        try {
+            const parsed = JSON.parse(unwrapped.interactiveResponseMessage.nativeFlowResponseMessage.paramsJson);
+            interactiveReplyText = parsed.id || parsed.selectedRowId || '';
+        } catch {}
+    }
+    if (interactiveReplyText) return String(interactiveReplyText);
+
+    const pickFrom = (node) => {
+        if (!node || typeof node !== 'object') return '';
+        if (typeof node.conversation === 'string' && node.conversation) return node.conversation;
+        if (typeof node.extendedTextMessage?.text === 'string' && node.extendedTextMessage.text) return node.extendedTextMessage.text;
+        if (typeof node.imageMessage?.caption === 'string' && node.imageMessage.caption) return node.imageMessage.caption;
+        if (typeof node.videoMessage?.caption === 'string' && node.videoMessage.caption) return node.videoMessage.caption;
+        if (typeof node.documentMessage?.caption === 'string' && node.documentMessage.caption) return node.documentMessage.caption;
+        if (typeof node.buttonsMessage?.contentText === 'string' && node.buttonsMessage.contentText) return node.buttonsMessage.contentText;
+        if (typeof node.templateMessage?.hydratedTemplate?.hydratedContentText === 'string' && node.templateMessage.hydratedTemplate.hydratedContentText) {
+            return node.templateMessage.hydratedTemplate.hydratedContentText;
+        }
+        return '';
+    };
+
+    return pickFrom(unwrapped) || pickFrom(rawMsg) || '';
 }
 
 export default async function messageHandler(m, sock, botContext = null) {
@@ -111,8 +209,24 @@ export default async function messageHandler(m, sock, botContext = null) {
     const msg = m;
     const from = msg.key?.remoteJid || "";
     if (!msg.message || !from || from === "status@broadcast" || from.endsWith("@newsletter") || from.endsWith("@broadcast")) return;
-    // ANTI SPAM — Jangan balas/react pesan bot sendiri (termasuk Assalamualaikum)
-    if (msg.key?.fromMe) return;
+
+    const unwrappedMsg = unwrapMessageDeep(msg.message) || msg.message;
+    const rawExtractedText = extractCleanMessageText(msg);
+    const text = String(rawExtractedText || '');
+    const trimmedText = text.trim();
+    const multiPrefixEarly = ['!', '.', '/', '#'];
+    const isCmdEarly = Boolean(trimmedText && multiPrefixEarly.includes(trimmedText[0]));
+
+    // ANTI SPAM — Jangan pernah balas/react pesan yang dikirim oleh bot sendiri
+    if (msg.key?.id && sock?._botSentIds?.has(msg.key.id)) return;
+    if (msg.key?.fromMe) {
+        const isSelfChat = Boolean(
+            (sock?.user?.id && areJidsSameUser(from, sock.user.id)) ||
+            (sock?.user?.lid && areJidsSameUser(from, sock.user.lid))
+        );
+        const allowFromMe = Boolean(isCmdEarly && (botContext?.allowFromMeCommand || isSelfChat));
+        if (!allowFromMe) return;
+    }
 
     const isGroup = from.endsWith("@g.us");
     const metadata = isGroup ? await getGroupMetadataCached(from, sock) : null;
@@ -142,29 +256,10 @@ export default async function messageHandler(m, sock, botContext = null) {
         isBotAdmin = Boolean(botData?.admin)
     }
 
-    const unwrappedMsg = extractMessageContent(msg.message) || msg.message;
-    const type = Object.keys(unwrappedMsg)[0];
-    let interactiveReplyText = "";
-    if (unwrappedMsg.buttonsResponseMessage?.selectedButtonId) {
-        interactiveReplyText = unwrappedMsg.buttonsResponseMessage.selectedButtonId;
-    } else if (unwrappedMsg.templateButtonReplyMessage?.selectedId) {
-        interactiveReplyText = unwrappedMsg.templateButtonReplyMessage.selectedId;
-    } else if (unwrappedMsg.listResponseMessage?.singleSelectReply?.selectedRowId) {
-        interactiveReplyText = unwrappedMsg.listResponseMessage.singleSelectReply.selectedRowId;
-    } else if (unwrappedMsg.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson) {
-        try {
-            const parsed = JSON.parse(unwrappedMsg.interactiveResponseMessage.nativeFlowResponseMessage.paramsJson);
-            interactiveReplyText = parsed.id || parsed.selectedRowId || "";
-        } catch {}
-    }
-
-    const text = interactiveReplyText || ((type === "conversation")
-        ? unwrappedMsg.conversation
-        : (unwrappedMsg[type]?.text || unwrappedMsg[type]?.caption || ""));
-    // ==== AUTO REPLY: ASSALAMUALAIKUM (REACTION) ====
-    const pesanMasuk = text.toLowerCase();
-    if (pesanMasuk.includes("Wa'alaikumussalam warahmatullahi wabarakatuh 🌟")) return;
-    if (pesanMasuk.includes("assalamualaikum") || pesanMasuk.includes("assalamu'alaikum")) {
+    // ==== AUTO REPLY: ASSALAMUALAIKUM (REACTION) — hanya untuk chat biasa, jangan ganggu command (.strss assalamualaikum, dll.) ====
+    const pesanMasuk = trimmedText.toLowerCase();
+    if (!isCmdEarly && pesanMasuk.includes("wa'alaikumussalam warahmatullahi wabarakatuh")) return;
+    if (!isCmdEarly && (pesanMasuk.includes("assalamualaikum") || pesanMasuk.includes("assalamu'alaikum"))) {
         // Kirim reaction emoji
         await sock.sendMessage(from, {
             react: {
@@ -179,7 +274,7 @@ export default async function messageHandler(m, sock, botContext = null) {
 
         if (!isGroup && !msg.key.fromMe) {
             const pcIntroName = resolveSpeakerUsername(msg, msg.pushName || '') || "Pengguna";
-            await maybeSendFirstPrivateIntroVn({ sock, msg, from, isGroup, senderName: pcIntroName, text, isCommand: false });
+            await maybeSendFirstPrivateIntroVn({ sock, msg, from, isGroup, senderName: pcIntroName, text: trimmedText, isCommand: false });
         }
         return;
     }
@@ -192,16 +287,17 @@ export default async function messageHandler(m, sock, botContext = null) {
             from,
             sender: msg.key.participant || msg.key.remoteJid || '',
             senderAlt: msg.key.participantAlt || '',
-            text,
+            text: trimmedText,
             isBotAdmin
         });
         if (verifAction) return;
     }
 
-    // VN PERKENALAN OTOMATIS SAAT CHAT PRIBADI PERTAMA KALI (sebelum rule sapaan / AI)
-    const multiPrefixEarly = ['!', '.', '/', '#'];
-    const isCmdEarly = Boolean(text && multiPrefixEarly.includes(text[0]));
-    if (!isGroup && !isCmdEarly && isFeatOn('localAI') && isFeatOn('voiceNote')) {
+    const botIdentity = resolveBotIdentity(sock, from);
+    const isDirectBotCallEarly = Boolean(!isCmdEarly && trimmedText && new RegExp(`^(?:(?:hai+|halo+|hi+|hey+|hei+|hello+|hy+|eh+|oi+|woy+)\\s+)?(?:stevia|stevi|${botIdentity.botName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})\\b`, 'i').test(trimmedText));
+
+    // VN PERKENALAN OTOMATIS SAAT CHAT PRIBADI PERTAMA KALI (hanya untuk chat biasa, bukan command atau panggilan langsung ke bot)
+    if (!isGroup && !isCmdEarly && !isDirectBotCallEarly && isFeatOn('localAI') && isFeatOn('voiceNote')) {
         const pcIntroName = resolveSpeakerUsername(msg, msg.pushName || '') || "Pengguna";
         const pcIntroResult = await maybeSendFirstPrivateIntroVn({
             sock,
@@ -209,24 +305,24 @@ export default async function messageHandler(m, sock, botContext = null) {
             from,
             isGroup,
             senderName: pcIntroName,
-            text,
+            text: trimmedText,
             isCommand: false
         });
         if (pcIntroResult === 'sent_only') return;
     }
 
-    const sapaan = pesanMasuk.toLowerCase().trim();
+    const sapaan = pesanMasuk.trim();
     let balasan = '';
     let reaction = '';
     let handledByRule = false;
 
     const regexSapaan = /^(p+|oi+|hai+|halo+|hallo+|hy+|uy+|hey+|hello+|permisi+|yo+|tes+|woy+|euy+)$/;
 
-    // Deteksi mabar fleksibel
-    const isMabar = sapaan.includes("mabar");
-    const isMabarFlexible = /maba+r+/i.test(sapaan);
+    // Deteksi mabar fleksibel (jangan ganggu command eksplisit)
+    const isMabar = !isCmdEarly && sapaan.includes("mabar");
+    const isMabarFlexible = !isCmdEarly && /maba+r+/i.test(sapaan);
 
-    if (regexSapaan.test(sapaan) || isMabar || isMabarFlexible) {
+    if (!isCmdEarly && (regexSapaan.test(sapaan) || isMabar || isMabarFlexible)) {
         handledByRule = true;
 
         // ======================
@@ -309,9 +405,9 @@ export default async function messageHandler(m, sock, botContext = null) {
 
     // MULTI PREFIX: ! . / #
     const multiPrefix = ['!', '.', '/', '#'];
-    const isCommand = multiPrefix.includes(text[0]);
-    const fullArgs = isCommand ? text.slice(1).trim().split(/\s+/) : [];
-    const cmd = isCommand ? fullArgs[0].toLowerCase() : '';
+    const isCommand = Boolean(trimmedText && multiPrefix.includes(trimmedText[0]));
+    const fullArgs = isCommand ? trimmedText.slice(1).trim().split(/\s+/) : [];
+    const cmd = isCommand ? (fullArgs[0] || '').toLowerCase() : '';
     const args = fullArgs.slice(1); // <-- args sebagai array
 
     const senderName = resolveSpeakerUsername(msg, msg.pushName || '') || "Pengguna";
@@ -322,7 +418,7 @@ export default async function messageHandler(m, sock, botContext = null) {
     // REKAM FOTO MASUK SECARA PASIF UNTUK FITUR FOTO KE PDF ("stevia jadiin pdf" / ".img2pdf")
     if (unwrappedMsg?.imageMessage) {
         const photoState = recordIncomingUserPhoto({ chatId: from, senderJid, msg, unwrappedMsg });
-        if (photoState.inSession && !text) {
+        if (photoState.inSession && !trimmedText) {
             await sock.sendMessage(from, { react: { text: '📄', key: msg.key } }).catch(() => {});
         }
     }
@@ -349,7 +445,6 @@ export default async function messageHandler(m, sock, botContext = null) {
         }
     }
 
-    const botIdentity = resolveBotIdentity(sock, from);
     const customBotSlug = (botIdentity.isCustomName && botIdentity.triggerSlug && !['menu', 'allmenu', 'tutorial', 'owner', 'adminmenu', 'play', 'media', 'gam', 'vid', 'vids', 'apk', 'lirik', 'cuaca', 'stkr', 's', 'sticker', 'toimg', 'profil', 'daftar', 'slot', 'bom', 'mancing', 'jadibot', 'stopbot', 'delbot', 'statusbot', 'cekbot'].includes(botIdentity.triggerSlug))
         ? botIdentity.triggerSlug
         : '';
@@ -376,7 +471,7 @@ export default async function messageHandler(m, sock, botContext = null) {
             await sendTemperReply({ sock, msg, from, temper: burst });
             if (burst.block) return;
         }
-        const heavyCmds = ["media", "play", "gam", "vid", "vids", "apk", "lirik", "cuaca", "stiker", "s", "sticker", "brat", "stmm", "stnim", "stkrnim", "toimg"];
+        const heavyCmds = ["media", "play", "gam", "vid", "vids", "apk", "lirik", "cuaca", "stiker", "s", "sticker", "strss", "strssvid", "strssvideo", "strssgif", "strsshijau", "strsshitam", "stmm", "stnim", "stkrnim", "toimg"];
         if (heavyCmds.includes(cmd)) {
             const activeTask = getUserActiveTask(from, senderJid);
             if (activeTask && cmd !== "media" && cmd !== "play") {
@@ -589,7 +684,7 @@ export default async function messageHandler(m, sock, botContext = null) {
 
     // KONTROL GRUP NATURAL VIA STEVIA (mis. "stevia nyalakan notif", "stevia tutup grup", "stevia nyalakan antibot")
     if (!handledByRule && isFeatOn('localAI') && isFeatOn('groupModeration')) {
-        const steviaGroupCtrl = parseSteviaGroupControl(text);
+        const steviaGroupCtrl = parseSteviaGroupControl(trimmedText, botIdentity.botName);
         if (steviaGroupCtrl) {
             const grpBurst = recordCommandBurst(from, temperKey, senderName);
             if (grpBurst.silent) return;
@@ -657,15 +752,15 @@ export default async function messageHandler(m, sock, botContext = null) {
         return await groupTagHandler({ sock, msg, from, cmd, args, groupId });
     }
 
-    if (["stkr", "strss", "brat", "strssvid", "bratvid", "strsshijau", "brathijau", "stmm", "stnim", "stkrnim", "rstkr", "stikeraudio", "stkaudio", "stikersuara", "stiksuara", "stsuara", "stikermusik", "stkmusik", "stmusik", "rstaudio", "rsta", "toimg", "qc", "quotechat"].includes(cmd)) {
+    if (["stkr", "strss", "strssvid", "strssvideo", "strssgif", "strsshijau", "strsshitam", "stmm", "stnim", "stkrnim", "rstkr", "stikeraudio", "stkaudio", "stikersuara", "stiksuara", "stsuara", "stikermusik", "stkmusik", "stmusik", "rstaudio", "rsta", "toimg", "qc", "quotechat"].includes(cmd)) {
         if (!isFeatOn('stickers')) return await notifyFeatOff('Stiker');
     }
     if (cmd === "stkr") {
         await stickerFromImage({ sock, msg, from })
-    } else if (["strss", "brat", "strssvid", "bratvid", "strsshijau", "brathijau"].includes(cmd)) {
+    } else if (["strss", "strssvid", "strssvideo", "strssgif", "strsshijau", "strsshitam"].includes(cmd)) {
         const textSticker = args.join(" ")
-        const defaultTheme = (cmd === "strsshijau" || cmd === "brathijau") ? "green" : "white"
-        const defaultAnimated = (cmd === "strssvid" || cmd === "bratvid")
+        const defaultTheme = cmd === "strsshijau" ? "green" : (cmd === "strsshitam" ? "black" : "white")
+        const defaultAnimated = ["strssvid", "strssvideo", "strssgif"].includes(cmd)
         await stickerFromText({ sock, msg, from, text: textSticker, defaultTheme, defaultAnimated })
     } else if (cmd === "stmm") {
         const textMeme = args.join(" ")

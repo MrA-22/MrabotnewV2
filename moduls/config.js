@@ -60,9 +60,9 @@ function syncGroupConfigFromDisk(force = false) {
     return groupConfig;
 }
 
-// Getter terbaru (selalu sinkron dengan disk sekaligus memperbarui referensi live groupConfig)
+// Getter terbaru (sinkron dengan disk saat mtime berubah agar tidak parse JSON berulang kali per pesan)
 function getGroupConfig() {
-    return syncGroupConfigFromDisk(true);
+    return syncGroupConfigFromDisk(false);
 }
 
 function getWarns() {
